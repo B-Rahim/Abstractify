@@ -109,6 +109,15 @@ importers:
         specifier: ^4.0.0
         version: 4.5.0
 
+  spikes/pinned-layout:
+    dependencies:
+      '@abstractify/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@abstractify/layout':
+        specifier: workspace:*
+        version: link:../../packages/layout
+
   spikes/rf-perf:
     dependencies:
       '@xyflow/react':

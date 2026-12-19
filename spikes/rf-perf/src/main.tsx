@@ -6,6 +6,8 @@
 // or the buttons.
 import {
   Background,
+  Handle,
+  Position,
   ReactFlow,
   ReactFlowProvider,
   NodeChangeset,
@@ -26,6 +28,7 @@ const VISIBLE_ONLY = q.get('visible') === '1';
 const MEMO = q.get('memo') !== '0';
 /** Node to drag: a top-level frame by default; `?drag=r.0.0.0.0` drags a leaf. */
 const DRAG = q.get('drag') ?? 'r.0';
+// For larger graphs, drag the root's first child too; `?drag=r` drags everything.
 
 const LEAF = { w: 120, h: 54 };
 const PAD = { top: 40, side: 20, gap: 24 };
@@ -81,6 +84,8 @@ function Box({ data }: NodeProps<Node<Data>>) {
       }}
     >
       {data.label}
+      <Handle type="target" position={Position.Top} style={{ opacity: 0 }} />
+      <Handle type="source" position={Position.Bottom} style={{ opacity: 0 }} />
     </div>
   );
 }

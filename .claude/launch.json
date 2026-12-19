@@ -52,6 +52,16 @@
         "dev"
       ],
       "port": 5181
+    },
+    {
+      "name": "spike-rf-perf-prod",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "--filter",
+        "@abstractify/spike-rf-perf",
+        "prod"
+      ],
+      "port": 5182
     }
   ]
 }

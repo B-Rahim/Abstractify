@@ -6,6 +6,7 @@
   "description": "Throwaway prototype: React Flow speed with deeply nested frames (parentId sub-flows).",
   "scripts": {
     "dev": "vite --port 5181 --strictPort",
+    "prod": "vite build && vite preview --port 5182 --strictPort",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {

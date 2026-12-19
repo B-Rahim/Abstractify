@@ -2,7 +2,7 @@
  "version": 1,
  "views": {
   "": {
-   "hash": "0b4373be",
+   "hash": "fcf488b4",
    "view": {
     "id": "",
     "diagram": "system.abs",
@@ -663,7 +663,7 @@
    }
   },
   "node": {
-   "hash": "c13191bf",
+   "hash": "da97ba88",
    "view": {
     "id": "node",
     "diagram": "system.abs",
@@ -923,7 +923,7 @@
    }
   },
   "node.pwr": {
-   "hash": "69d387b9",
+   "hash": "2addff8b",
    "view": {
     "id": "node.pwr",
     "diagram": "system.abs",
@@ -1089,31 +1089,31 @@
    }
   },
   "radio": {
-   "hash": "3d22c4b4",
+   "hash": "6fda5a4b",
    "view": {
     "id": "radio",
     "diagram": "system.abs",
     "title": "LoRa link",
-    "width": 368,
-    "height": 185,
+    "width": 212,
+    "height": 343,
     "nodes": [
      {
       "id": "radio",
       "role": "frame",
       "label": "LoRa link",
       "drillable": true,
-      "x": 63,
-      "y": 24,
-      "width": 256,
-      "height": 137,
+      "x": 24,
+      "y": 48,
+      "width": 164,
+      "height": 247,
       "ports": [
        {
         "id": "uart",
         "label": "UART",
         "explicit": true,
-        "side": "left",
-        "x": 53,
-        "y": 99.5,
+        "side": "top",
+        "x": 101,
+        "y": 38,
         "width": 10,
         "height": 10
        },
@@ -1121,9 +1121,9 @@
         "id": "rf",
         "label": "RF",
         "explicit": true,
-        "side": "right",
-        "x": 319,
-        "y": 99.5,
+        "side": "bottom",
+        "x": 101,
+        "y": 295,
         "width": 10,
         "height": 10
        }
@@ -1135,8 +1135,8 @@
       "role": "element",
       "label": "Transceiver",
       "drillable": false,
-      "x": 85,
-      "y": 70,
+      "x": 46,
+      "y": 107,
       "width": 120,
       "height": 69,
       "ports": [],
@@ -1148,8 +1148,8 @@
       "role": "element",
       "label": "Antenna",
       "drillable": false,
-      "x": 225,
-      "y": 72.5,
+      "x": 70,
+      "y": 196,
       "width": 72,
       "height": 64,
       "ports": [],
@@ -1166,12 +1166,12 @@
       "direction": "forward",
       "points": [
        {
-        "x": 53,
-        "y": 104.5
+        "x": 106,
+        "y": 38
        },
        {
-        "x": 85,
-        "y": 104.5
+        "x": 106,
+        "y": 107
        }
       ],
       "sourcePort": "uart"
@@ -1184,12 +1184,12 @@
       "direction": "forward",
       "points": [
        {
-        "x": 205,
-        "y": 104.5
+        "x": 106,
+        "y": 176
        },
        {
-        "x": 225,
-        "y": 104.5
+        "x": 106,
+        "y": 196
        }
       ]
      },
@@ -1201,12 +1201,12 @@
       "direction": "forward",
       "points": [
        {
-        "x": 297,
-        "y": 104.5
+        "x": 106,
+        "y": 260
        },
        {
-        "x": 329,
-        "y": 104.5
+        "x": 106,
+        "y": 305
        }
       ],
       "targetPort": "rf"
@@ -1215,7 +1215,7 @@
    }
   },
   "backend": {
-   "hash": "9a64613c",
+   "hash": "76f202c7",
    "view": {
     "id": "backend",
     "diagram": "system.abs",
