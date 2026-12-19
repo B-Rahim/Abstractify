@@ -1,1 +1,154 @@
-# Abstractify DSL guide for agents (draft)
+# Abstractify DSL guide for agents
+
+Abstractify describes architecture and block diagrams as text. Write `.abs` files, run `abstractify check`, fix what it reports, then run `abstractify fmt`. Layout is automatic: never write positions.
+
+## A project
+
+```
+my-system/
+  abstractify.yml     # name, root diagram, enabled libraries
+  system.abs          # a diagram (the root)
+  modules.abs         # reusable modules, visible project-wide
+```
+
+```yaml
+name: Smart irrigation
+root: system.abs
+libraries: [software, hardware]
+```
+
+## Elements
+
+```
+id = kind "Label" { attributes and children }
+```
+
+- `id`: letters, digits, `_`, and `-` between them. Unique within its container.
+- `kind`: a core shape, a library kind, or a module name.
+- `"Label"`: optional, defaults to the id. Always double quotes.
+- Braces are optional. An element with children is a container.
+
+```
+backend = container "Cloud backend" {
+  description: "Receives telemetry"
+  api = service   "Ingest API"   { tech: "Go" }
+  db  = datastore "Telemetry DB" { tech: "PostgreSQL", tags: [critical] }
+  api -> db "writes"
+}
+```
+
+**Core shapes:** rectangle, rounded, circle, oval, diamond, hexagon, cylinder, parallelogram, document, cloud, person, package, queue, and `container` (a neutral frame).
+
+**Built-in libraries.** Enable them in `abstractify.yml`:
+
+- `software`: service, datastore, client, function, topic
+- `hardware`: mcu, sensor, actuator, regulator, ipblock, bus, connector
+
+## Attributes
+
+| Key | Value | Example |
+|---|---|---|
+| `description` | string, or `"""` for multi-line | `description: "One per field"` |
+| `tech` | string | `tech: "ESP32"` |
+| `link` | string (URL) | `link: "https://..."` |
+| `tooltip` | string | |
+| `collapsed` | `true`/`false` | `collapsed: true` shows a container as one block |
+| `tags` | list | `tags: [critical, external]` |
+| `style` | block | `style { fill: "#eef", stroke-dash: 4 }` |
+| `metadata` | block, any keys | `metadata { owner: "team-a" }` |
+
+Any other key is an error. Put your own keys in `metadata { }`.
+
+**Style keys:** fill, stroke, stroke-width, stroke-dash, border-radius, opacity, shadow, font, font-size, font-color, bold, italic, underline. Quote colours: `"#ff0000"` (an unquoted `#` starts a comment).
+
+## Connections
+
+```
+a -> b              # directed
+a <- b              # same as b -> a
+a <-> b             # both ways
+a -- b              # undirected (a bus, a wire)
+a -> b "label" { type: "REST", tags: [async] }
+bus1 = a -> b       # optional name
+a -> b -> c         # a chain; fmt expands it to one line per connection
+```
+
+- **References are paths.** A name is looked up in the current container first, then in the containers around it. Use dots to go inside: `node.pwr.batt`.
+- **Every referenced element must be declared.** A typo is an error, never a new box.
+- Write a connection inside the smallest container that holds both ends. `fmt` moves it there if you don't.
+
+## Modules and ports
+
+A module is defined once and placed many times. It is self-contained: inside it, only its own ports and parts are visible.
+
+```
+module RadioLink "Radio link" {
+  port uart "UART"
+  port rf   "RF"
+
+  tx  = rectangle "Transceiver"
+  ant = circle    "Antenna"
+
+  uart -> tx
+  tx -> ant
+  ant -> rf
+}
+```
+
+Place it like any kind, and connect through its ports:
+
+```
+radio = RadioLink "LoRa link"
+node.mcu <-> radio.uart "UART"
+```
+
+- `port` is only allowed in modules. A plain container gets its ports automatically from connections that cross its border.
+- Connecting to a module's internals (`radio.tx`) is an error. Use a port.
+- Instances start collapsed. Their bodies may only set attributes.
+
+## Styles by tag
+
+At the top level of a file:
+
+```
+styles {
+  tag critical { stroke-width: 3 }
+  tag external { stroke-dash: 4 }
+}
+```
+
+The effective style is the kind's style, then the tag styles, then inline `style { }`.
+
+## Files
+
+- A file is a diagram. An optional `title: "..."` goes at the top.
+- Elements are local to their file. To reuse a part in several diagrams, make it a module.
+- Comments start with `#`.
+
+## How to write a good diagram
+
+- Keep each level to roughly 5–12 elements. Group the rest into containers and set `collapsed: true` on the details readers can open later.
+- Use library kinds for meaning (`sensor`, `service`) and `tech:` for the technology, not the label.
+- Label connections with what flows ("ADC", "writes", "AXI-Stream"). Use `type:` for the protocol.
+
+## Errors
+
+`abstractify check` prints one problem per entry:
+
+```
+system.abs:12:9: error[unknown-kind]: unknown kind `sensr`. Did you mean `sensor`?
+  help: Kinds are core shapes (...), kinds from enabled libraries, or modules.
+```
+
+The format is `file:line:column: severity[code]: message`, then an optional `help:` line. Apply the suggestion and run `check` again until it prints `ok:`.
+
+| Code | Meaning |
+|---|---|
+| `syntax` | the text does not parse |
+| `unknown-kind`, `ambiguous-kind` | the kind does not exist, or two libraries define it |
+| `unknown-reference` | a connection names something not declared |
+| `unknown-port`, `module-internal` | wrong port, or a connection into a module's internals |
+| `duplicate-id` | two things with the same id in one container |
+| `unknown-attribute`, `unknown-style`, `invalid-value` | a wrong key or value |
+| `port-outside-module`, `instance-body`, `module-cycle` | a module rule is broken |
+| `unknown-library`, `missing-root` | a problem in abstractify.yml |
