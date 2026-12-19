@@ -2,7 +2,7 @@ import type { EditOp, EditResult } from '@abstractify/core';
 import type { Anchor, NodeMove } from '@abstractify/layout';
 import { useEffect, useRef, useState } from 'react';
 import { loadSnapshot, watchChanges, writeFile } from './api';
-import { EditorModel, type ModelState, type Placement } from './model';
+import { EditorModel, type ArrowChange, type ModelState, type Placement } from './model';
 
 export { sidecarFile, sidecarsToSave } from './model';
 
@@ -15,6 +15,8 @@ export interface Workspace extends ModelState {
   move(file: string, view: string, moves: NodeMove[]): void;
   resize(file: string, view: string, id: string, rect: { x: number; y: number; width: number; height: number }): void;
   anchor(file: string, view: string, edgeId: string, end: 'source' | 'target', anchor: Anchor | undefined): void;
+  /** Changes the loose arrows of a view (layout only); returns an added arrow's id. */
+  arrows(file: string, view: string, change: ArrowChange): string | undefined;
 }
 
 /**
@@ -73,6 +75,7 @@ export function useWorkspace(): { ws?: Workspace; error?: string } {
       move: (file, view, moves) => m.move(file, view, moves),
       resize: (file, view, id, rect) => m.resize(file, view, id, rect),
       anchor: (file, view, edgeId, end, anchor) => m.anchor(file, view, edgeId, end, anchor),
+      arrows: (file, view, change) => m.arrows(file, view, change),
     },
   };
 }

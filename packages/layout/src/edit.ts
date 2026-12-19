@@ -4,7 +4,7 @@
  */
 import type { Sidecar, SidecarView } from './index.js';
 import { anchorable, portOnBorder, withRoutes } from './reconcile.js';
-import type { Anchor, View, ViewEdge, ViewNode } from './types.js';
+import type { Anchor, ArrowEnd, View, ViewEdge, ViewNode } from './types.js';
 
 /** Frame padding; matches FRAME_OPTIONS in elk.ts. */
 const PAD = { top: 46, left: 22, right: 22, bottom: 22 };
@@ -297,9 +297,16 @@ export function applyIdDeltas(sidecar: Sidecar, idDeltas: Record<string, string 
       const tp = portId(e.targetPort);
       edges.push({ ...e, id: conn(e.id) ?? e.id, connection: c, source: s, target: t, ...(sp ? { sourcePort: sp } : {}), ...(tp ? { targetPort: tp } : {}) });
     }
+    // A loose arrow's end follows its node; on a deleted node it stays where it was, loose.
+    const end = (e: ArrowEnd): ArrowEnd => {
+      if (e.node === undefined) return e;
+      const n = id(e.node);
+      return n === null || !ids.has(n) ? { x: e.x, y: e.y } : { ...e, node: n };
+    };
+    const arrows = v.view.arrows?.map((a) => ({ ...a, source: end(a.source), target: end(a.target) }));
     const pinned = v.pinned?.map(id).filter((p): p is string => p !== null && ids.has(p));
     const sized = v.sized?.map(id).filter((p): p is string => p !== null && ids.has(p));
-    views[vid] = { hash: v.hash, view: { ...v.view, id: vid, nodes, edges }, ...(pinned?.length ? { pinned } : {}), ...(sized?.length ? { sized } : {}) };
+    views[vid] = { hash: v.hash, view: { ...v.view, id: vid, nodes, edges, ...(arrows ? { arrows } : {}) }, ...(pinned?.length ? { pinned } : {}), ...(sized?.length ? { sized } : {}) };
   }
   return { ...sidecar, views };
 }

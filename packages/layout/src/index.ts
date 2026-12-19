@@ -3,6 +3,7 @@ import { LAYOUT_FINGERPRINT, layoutGraph } from './elk.js';
 import type { View } from './types.js';
 import { measureView } from './measure-view.js';
 import { reconcile } from './reconcile.js';
+import { fitArrows } from './arrows.js';
 import { buildViewGraph, viewIds, type ViewGraph } from './views.js';
 
 export * from './types.js';
@@ -86,6 +87,9 @@ export async function layoutDiagram(diagram: Diagram, previous?: Sidecar | Sidec
       sized = sized.filter((p) => ids.has(p));
       relaidOut.push(id);
     }
+    // Loose arrows are drawings, not structure: they carry over, their attached ends following the nodes.
+    if (old?.view.arrows?.length && view !== old.view) view = { ...view, arrows: old.view.arrows };
+    view = fitArrows(view);
     views.push(view);
     sidecar.views[id] = { hash, view, ...(pinned.length ? { pinned } : {}), ...(sized.length ? { sized } : {}) };
   }
@@ -104,6 +108,7 @@ export async function relayoutView(diagram: Diagram, sidecar: Sidecar, viewId: s
 
 export { moveNodes, resizeNode, setAnchor, applyIdDeltas, type NodeMove } from './edit.js';
 export { anchorPoint, anchorable } from './reconcile.js';
+export { addArrow, fitArrows, moveArrow, removeArrows, setArrowEnd } from './arrows.js';
 
 /**
  * Everything the stored view holds besides coordinates: nodes, roles, labels,

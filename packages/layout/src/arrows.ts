@@ -1,0 +1,84 @@
+/**
+ * Loose arrows: drawn on the canvas, stored in the layout sidecar only
+ * (canvas feedback item 6). Their attached ends follow the nodes they are on.
+ */
+import type { Sidecar } from './index.js';
+import { anchorPoint } from './reconcile.js';
+import type { Arrow, ArrowEnd, View, ViewNode } from './types.js';
+
+type P = { x: number; y: number };
+const center = (n: ViewNode): P => ({ x: n.x + n.width / 2, y: n.y + n.height / 2 });
+
+/** Where a floating end leaves its node: the border, on the line from the node's centre towards `toward`. */
+function borderToward(n: ViewNode, toward: P): P {
+  const c = center(n);
+  const dx = toward.x - c.x;
+  const dy = toward.y - c.y;
+  if (!dx && !dy) return { x: Math.round(c.x), y: n.y };
+  const t = Math.min(dx ? n.width / 2 / Math.abs(dx) : Infinity, dy ? n.height / 2 / Math.abs(dy) : Infinity);
+  return { x: Math.round(c.x + dx * t), y: Math.round(c.y + dy * t) };
+}
+
+/**
+ * Puts every attached arrow end where its node is now. An end whose node is no
+ * longer in the view stays where it was, loose.
+ */
+export function fitArrows(view: View): View {
+  if (!view.arrows?.length) return view;
+  const byId = new Map(view.nodes.map((n) => [n.id, n]));
+  let changed = false;
+  const arrows = view.arrows.map((a) => {
+    // Where each end aims from: an anchored or loose end is a point; a floating one, its node's centre.
+    const aim = (e: ArrowEnd): P => {
+      const n = e.node ? byId.get(e.node) : undefined;
+      if (!n) return e;
+      return e.anchor ? anchorPoint(n, e.anchor) : center(n);
+    };
+    const fit = (e: ArrowEnd, other: ArrowEnd): ArrowEnd => {
+      if (e.node === undefined) return e;
+      const n = byId.get(e.node);
+      if (!n) return { x: e.x, y: e.y };
+      const p = e.anchor ? anchorPoint(n, e.anchor) : borderToward(n, aim(other));
+      return p.x === e.x && p.y === e.y ? e : { ...e, ...p };
+    };
+    const source = fit(a.source, a.target);
+    const target = fit(a.target, a.source);
+    if (source === a.source && target === a.target) return a;
+    changed = true;
+    return { ...a, source, target };
+  });
+  return changed ? { ...view, arrows } : view;
+}
+
+function withArrows(sidecar: Sidecar, viewId: string, f: (arrows: Arrow[]) => Arrow[]): Sidecar {
+  const entry = sidecar.views[viewId];
+  if (!entry) throw new Error(`no layout for view \`${viewId}\``);
+  const arrows = f(entry.view.arrows ?? []);
+  const { arrows: _, ...rest } = entry.view;
+  const view = fitArrows(arrows.length ? { ...rest, arrows } : rest);
+  return { ...sidecar, views: { ...sidecar.views, [viewId]: { ...entry, view } } };
+}
+
+/** Adds a loose arrow; returns the sidecar and the new arrow's id. */
+export function addArrow(sidecar: Sidecar, viewId: string, source: ArrowEnd, target: ArrowEnd): { sidecar: Sidecar; id: string } {
+  const taken = new Set((sidecar.views[viewId]?.view.arrows ?? []).map((a) => a.id));
+  let n = taken.size + 1;
+  while (taken.has(`arrow-${n}`)) n++;
+  const id = `arrow-${n}`;
+  return { sidecar: withArrows(sidecar, viewId, (as) => [...as, { id, source, target }]), id };
+}
+
+/** Moves one end of an arrow: to a point, or onto a node. */
+export function setArrowEnd(sidecar: Sidecar, viewId: string, id: string, end: 'source' | 'target', to: ArrowEnd): Sidecar {
+  return withArrows(sidecar, viewId, (as) => as.map((a) => (a.id === id ? { ...a, [end]: to } : a)));
+}
+
+/** Moves a whole arrow by (dx, dy); its ends come loose from their nodes (as in draw.io). */
+export function moveArrow(sidecar: Sidecar, viewId: string, id: string, dx: number, dy: number): Sidecar {
+  const by = (e: ArrowEnd): ArrowEnd => ({ x: Math.round(e.x + dx), y: Math.round(e.y + dy) });
+  return withArrows(sidecar, viewId, (as) => as.map((a) => (a.id === id ? { ...a, source: by(a.source), target: by(a.target) } : a)));
+}
+
+export function removeArrows(sidecar: Sidecar, viewId: string, ids: readonly string[]): Sidecar {
+  return withArrows(sidecar, viewId, (as) => as.filter((a) => !ids.includes(a.id)));
+}

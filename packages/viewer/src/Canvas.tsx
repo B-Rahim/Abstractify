@@ -24,7 +24,7 @@ import {
   type NodeProps,
 } from '@xyflow/react';
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { dropParent, key, type Anchor, type ConnectionInfo, type ElementInfo, type View, type ViewNode, type ViewerBundle } from './data';
+import { dropParent, key, type Anchor, type Arrow, type ConnectionInfo, type ElementInfo, type View, type ViewNode, type ViewerBundle } from './data';
 import { labelInsets, ShapeOutline } from './shapes';
 
 interface CanvasActions {
@@ -51,6 +51,14 @@ export interface CanvasEditing {
   rewire(edgeId: string, end: 'source' | 'target', node: string, anchor: Anchor | undefined): void;
   /** A kind was dropped from the library (drag data `application/x-abstractify-kind`). */
   dropKind(kind: string, at: { x: number; y: number }, parent: string): void;
+  /** A loose arrow was dropped from the library (drag data `application/x-abstractify-arrow`), starting here. */
+  dropArrow(at: { x: number; y: number }): void;
+  /** An end of a loose arrow was dragged: onto a node (at a connection point, or floating), or to a point. */
+  moveArrowEnd(arrowId: string, end: 'source' | 'target', to: { node: string; anchor: Anchor | undefined } | { x: number; y: number }): void;
+  /** A loose arrow was dragged by its line. */
+  moveArrow(arrowId: string, dx: number, dy: number): void;
+  selectedArrow?: string | undefined;
+  selectArrow(arrowId: string | undefined): void;
   /** Double-click on empty canvas. */
   paneDoubleClick(at: { x: number; y: number }, parent: string, screen: { x: number; y: number }): void;
   /** Node whose label is being edited in place. */
@@ -68,6 +76,7 @@ export interface CanvasEditing {
 }
 
 export const KIND_MIME = 'application/x-abstractify-kind';
+export const ARROW_MIME = 'application/x-abstractify-arrow';
 
 /**
  * draw.io's fixed connection points, only where the drawn outline lies on its
@@ -109,6 +118,8 @@ function dropTargetAt(clientX: number, clientY: number): { node: string; anchor:
 const SIDE_POS: Record<Anchor['side'], Position> = { left: Position.Left, right: Position.Right, top: Position.Top, bottom: Position.Bottom };
 
 interface Rewire {
+  /** A connection's edge, or a loose arrow. */
+  kind: 'edge' | 'arrow';
   edge: string;
   end: 'source' | 'target';
   /** The end that stays, and where the dragged one is now (view coordinates). */
@@ -120,7 +131,7 @@ const Editing = createContext<{
   editing: CanvasEditing | undefined;
   dropTarget: string | undefined;
   viewId: string;
-  startRewire?: (edge: string, end: 'source' | 'target', e: React.PointerEvent) => void;
+  startRewire?: StartRewire;
 }>({ editing: undefined, dropTarget: undefined, viewId: '' });
 
 type NodeData = {
@@ -276,17 +287,18 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
   rewireCtx.current = { view, editing, pointer };
   const endRewire = useRef<() => void>(undefined);
   useEffect(() => () => endRewire.current?.(), []);
-  const startRewire = useCallback((edgeId: string, end: 'source' | 'target', e: React.PointerEvent) => {
+  const startRewire = useCallback((kind: 'edge' | 'arrow', edgeId: string, end: 'source' | 'target', e: React.PointerEvent) => {
     const { view: v, editing: ed, pointer: at } = rewireCtx.current;
-    const ve = v.edges.find((x) => x.id === edgeId);
-    if (!ve || !ed || e.button !== 0) return;
+    const ve = kind === 'edge' ? v.edges.find((x) => x.id === edgeId) : undefined;
+    const arrow = kind === 'arrow' ? v.arrows?.find((x) => x.id === edgeId) : undefined;
+    if (!(ve || arrow) || !ed || e.button !== 0) return;
     e.stopPropagation();
     e.preventDefault();
     endRewire.current?.();
     const dot = e.currentTarget as HTMLElement;
     dot.setPointerCapture(e.pointerId);
-    const fixed = end === 'source' ? ve.points[ve.points.length - 1]! : ve.points[0]!;
-    setRewire({ edge: edgeId, end, fixed, at: at(e) });
+    const fixed = ve ? (end === 'source' ? ve.points[ve.points.length - 1]! : ve.points[0]!) : arrow![end === 'source' ? 'target' : 'source'];
+    setRewire({ kind, edge: edgeId, end, fixed: { x: fixed.x, y: fixed.y }, at: at(e) });
     // What a release here would attach to, marked while dragging (hover doesn't
     // reach other elements while the handle holds the pointer).
     let marked: [Element, string][] = [];
@@ -319,9 +331,15 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
     const up = (u: PointerEvent) => {
       stop();
       const t = dropTargetAt(u.clientX, u.clientY);
+      const ed2 = rewireCtx.current.editing;
+      // A loose arrow's end goes wherever it is dropped: onto a shape, or onto empty canvas.
+      if (arrow) {
+        const p = rewireCtx.current.pointer(u);
+        return ed2?.moveArrowEnd(edgeId, end, t ?? { x: Math.round(p.x), y: Math.round(p.y) });
+      }
       // Not onto the edge's other end: a connection from a part to itself is never drawn (as with connect).
-      const other = end === 'source' ? ve.target : ve.source;
-      if (t && t.node !== other) rewireCtx.current.editing?.rewire(edgeId, end, t.node, t.anchor);
+      const other = end === 'source' ? ve!.target : ve!.source;
+      if (t && t.node !== other) ed2?.rewire(edgeId, end, t.node, t.anchor);
     };
     const key = (k: KeyboardEvent) => k.key === 'Escape' && (k.stopPropagation(), stop());
     dot.addEventListener('pointermove', move);
@@ -387,6 +405,11 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
           editing.paneDoubleClick(at, dropParent(view, at, undefined, accepts), { x: e.clientX, y: e.clientY });
         }}
         onDragOver={(e) => {
+          if (editing && e.dataTransfer.types.includes(ARROW_MIME)) {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'copy';
+            return;
+          }
           if (editing && e.dataTransfer.types.includes(KIND_MIME)) {
             e.preventDefault();
             e.dataTransfer.dropEffect = 'copy';
@@ -396,6 +419,11 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
         }}
         onDragLeave={() => setDropTarget(undefined)}
         onDrop={(e) => {
+          if (editing && e.dataTransfer.types.includes(ARROW_MIME)) {
+            e.preventDefault();
+            const at = pointer(e);
+            return editing.dropArrow({ x: Math.round(at.x), y: Math.round(at.y) });
+          }
           const kind = e.dataTransfer.getData(KIND_MIME);
           setDropTarget(undefined);
           if (!editing || !kind) return;
@@ -479,7 +507,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
           }
           if (to && to !== state.fromNode.id) editing.connect(state.fromNode.id, to, { source: anchorOf(state.fromHandle?.id), target: toAnchor });
         }}
-        onEdgeClick={(_, edge) => editing?.selectEdge(edge.id)}
+        onEdgeClick={(_, edge) => (editing?.selectArrow(undefined), editing?.selectEdge(edge.id))}
         elementsSelectable={selecting}
         selectionOnDrag={selecting}
         selectionKeyCode={null}
@@ -493,10 +521,10 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
         minZoom={0.1}
         maxZoom={3}
         proOptions={{ hideAttribution: true }}
-        onPaneClick={() => (actions?.select(undefined), editing?.selectEdge(undefined))}
+        onPaneClick={() => (actions?.select(undefined), editing?.selectEdge(undefined), editing?.selectArrow(undefined))}
         onNodeClick={(e, n) => {
           // Editing: React Flow's selection (click, shift-click, box) is the selection; a stub still goes to its part.
-          if (editing && (tool === 'hand' || (n.data as NodeData).node.role !== 'stub')) return editing.selectEdge(undefined);
+          if (editing && (tool === 'hand' || (n.data as NodeData).node.role !== 'stub')) return (editing.selectEdge(undefined), editing.selectArrow(undefined));
           if (!e.shiftKey) actions?.select(n.id);
         }}
         onNodeDoubleClick={(_, n) => ((n.data as NodeData).node.drillable ? actions?.open(n.id) : (n.data as NodeData).node.role !== 'stub' && editing?.startRename(n.id))}
@@ -508,7 +536,8 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
         {editing && <ToolBar tool={tool} onTool={setTool} />}
         {/* Stays mounted while an end is dragged: the handle holds the pointer capture. */}
         {editing?.selectedEdge && <EdgeEnds edge={view.edges.find((e) => e.id === editing.selectedEdge)} start={startRewire} dragging={rewire?.edge === editing.selectedEdge ? rewire.end : undefined} />}
-        {rewire && (
+        {view.arrows?.length ? <Arrows arrows={view.arrows} editing={selecting ? editing : undefined} rewire={rewire?.kind === 'arrow' ? rewire : undefined} start={startRewire} pointer={pointer} /> : null}
+        {rewire?.kind === 'edge' && (
           <ViewportPortal>
             <svg className="rewire-line" style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible', pointerEvents: 'none' }}>
               <line x1={rewire.fixed.x} y1={rewire.fixed.y} x2={rewire.at.x} y2={rewire.at.y} />
@@ -797,23 +826,111 @@ function ToolBar({ tool, onTool }: { tool: CanvasTool; onTool: (t: CanvasTool) =
  * layer above the nodes, so a connection point under an end can't take the
  * press, and at the same size on screen at any zoom.
  */
-function EdgeEnds({ edge, start, dragging }: { edge: View['edges'][number] | undefined; start: (edge: string, end: 'source' | 'target', e: React.PointerEvent) => void; dragging: 'source' | 'target' | undefined }) {
-  const { zoom } = useViewport();
+type StartRewire = (kind: 'edge' | 'arrow', id: string, end: 'source' | 'target', e: React.PointerEvent) => void;
+
+function EdgeEnds({ edge, start, dragging }: { edge: View['edges'][number] | undefined; start: StartRewire; dragging: 'source' | 'target' | undefined }) {
   if (!edge || edge.points.length < 2) return null;
   return (
     <ViewportPortal>
-      {(['source', 'target'] as const).map((end) => {
-        const p = end === 'source' ? edge.points[0]! : edge.points[edge.points.length - 1]!;
-        return (
-          <div
-            key={end}
-            className={`edge-end nodrag nopan${dragging === end ? ' dragging' : ''}`}
-            title="Drag onto a connection point, or a shape's body to float"
-            style={{ transform: `translate(${p.x}px, ${p.y}px) scale(${1 / zoom}) translate(-50%, -50%)` }}
-            onPointerDown={(e) => start(edge.id, end, e)}
-          />
-        );
-      })}
+      <EndDots
+        ends={{ source: edge.points[0]!, target: edge.points[edge.points.length - 1]! }}
+        title="Drag onto a connection point, or a shape's body to float"
+        dragging={dragging}
+        onStart={(end, e) => start('edge', edge.id, end, e)}
+      />
+    </ViewportPortal>
+  );
+}
+
+/** Two draggable dots at a line's ends, the same size on screen at any zoom. */
+function EndDots({ ends, title, dragging, onStart }: { ends: Record<'source' | 'target', { x: number; y: number }>; title: string; dragging: 'source' | 'target' | undefined; onStart: (end: 'source' | 'target', e: React.PointerEvent) => void }) {
+  const { zoom } = useViewport();
+  return (
+    <>
+      {(['source', 'target'] as const).map((end) => (
+        <div
+          key={end}
+          className={`edge-end nodrag nopan${dragging === end ? ' dragging' : ''}`}
+          title={title}
+          style={{ transform: `translate(${ends[end].x}px, ${ends[end].y}px) scale(${1 / zoom}) translate(-50%, -50%)` }}
+          onPointerDown={(e) => onStart(end, e)}
+        />
+      ))}
+    </>
+  );
+}
+
+/**
+ * Loose arrows (draw.io's free arrow): drawings kept in the layout, above the
+ * shapes. While editing with the select tool, a click selects one; the
+ * selected one is moved by its line, and its ends by their dots (onto a
+ * shape's connection point or body, or anywhere).
+ */
+function Arrows({ arrows, editing, rewire, start, pointer }: { arrows: Arrow[]; editing: CanvasEditing | undefined; rewire: Rewire | undefined; start: StartRewire; pointer: (e: { clientX: number; clientY: number }) => { x: number; y: number } }) {
+  const [shift, setShift] = useState<{ id: string; dx: number; dy: number }>();
+  const grab = (a: Arrow, e: React.PointerEvent) => {
+    if (!editing || e.button !== 0) return;
+    e.stopPropagation();
+    e.preventDefault();
+    editing.selectEdge(undefined);
+    editing.selectArrow(a.id);
+    const line = e.currentTarget as SVGLineElement;
+    line.setPointerCapture(e.pointerId);
+    const from = pointer(e);
+    let d = { dx: 0, dy: 0 };
+    const move = (m: PointerEvent) => {
+      const p = pointer(m);
+      d = { dx: Math.round(p.x - from.x), dy: Math.round(p.y - from.y) };
+      setShift({ id: a.id, ...d });
+    };
+    const stop = (commit: boolean) => {
+      line.removeEventListener('pointermove', move);
+      line.removeEventListener('pointerup', up);
+      line.removeEventListener('pointercancel', cancel);
+      setShift(undefined);
+      if (commit && (d.dx || d.dy)) editing.moveArrow(a.id, d.dx, d.dy);
+    };
+    const up = () => stop(true);
+    const cancel = () => stop(false);
+    line.addEventListener('pointermove', move);
+    line.addEventListener('pointerup', up);
+    line.addEventListener('pointercancel', cancel);
+  };
+  const ends = (a: Arrow) => {
+    const s = shift?.id === a.id ? shift : undefined;
+    const at = (end: 'source' | 'target') =>
+      rewire?.edge === a.id && rewire.end === end ? rewire.at : s ? { x: a[end].x + s.dx, y: a[end].y + s.dy } : a[end];
+    return { source: at('source'), target: at('target') };
+  };
+  const selected = arrows.find((a) => a.id === editing?.selectedArrow);
+  return (
+    <ViewportPortal>
+      <svg className={`abs-arrows${editing ? ' editable' : ''}`} style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible', pointerEvents: 'none' }}>
+        <defs>
+          <marker id="abs-arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="context-stroke" />
+          </marker>
+        </defs>
+        {arrows.map((a) => {
+          const { source: p, target: q } = ends(a);
+          const on = a.id === editing?.selectedArrow;
+          return (
+            <g key={a.id} className={`abs-arrow${on ? ' selected' : ''}`} data-arrow={a.id}>
+              <line className="arrow-line" x1={p.x} y1={p.y} x2={q.x} y2={q.y} markerEnd="url(#abs-arrowhead)" />
+              {editing && <line className="arrow-hit nodrag nopan" x1={p.x} y1={p.y} x2={q.x} y2={q.y} onPointerDown={(e) => grab(a, e)} />}
+            </g>
+          );
+        })}
+      </svg>
+      {selected && editing && (
+        // The dragged dot stays where the drag started (hidden, holding the pointer): under the pointer it would hide the drop target.
+        <EndDots
+          ends={shift?.id === selected.id ? ends(selected) : selected}
+          title="Drag onto a shape to attach, or anywhere"
+          dragging={rewire?.edge === selected.id ? rewire.end : undefined}
+          onStart={(end, e) => start('arrow', selected.id, end, e)}
+        />
+      )}
     </ViewportPortal>
   );
 }
