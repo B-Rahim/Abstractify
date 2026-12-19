@@ -1,4 +1,4 @@
-import { CstUtils, GrammarUtils, isLeafCstNode, type AstNode, type CstNode } from 'langium';
+import { AstUtils, CstUtils, GrammarUtils, isLeafCstNode, type AstNode } from 'langium';
 import { buildProject, type ProjectInput } from './build.js';
 import { formatText } from './format.js';
 import * as ast from './generated/ast.js';
@@ -33,8 +33,8 @@ export interface EditSuccess {
   text: string;
   /** False when the edit changed nothing (the text may still differ by formatting). */
   changed: boolean;
-  /** Old element path -> new path, for every element whose path changed. */
-  idDeltas: Record<string, string>;
+  /** Old element path -> new path, for every element whose path changed. Deleted ones map to `null`. */
+  idDeltas: Record<string, string | null>;
   /** Old connection id -> new id, for every connection whose id changed. Deleted ones map to `null`. */
   connectionDeltas: Record<string, string | null>;
   /** Comments removed together with deleted statements. */
@@ -58,11 +58,12 @@ export function applyEdits(project: ProjectInput, file: string, ops: EditOp[]): 
   const src = project.files.find((f) => f.file === file);
   if (!src) return fail(`no file \`${file}\` in the project`);
   let text = src.text;
-  let idDeltas: Record<string, string> = {};
+  let idDeltas: Record<string, string | null> = {};
   let connectionDeltas: Record<string, string | null> = {};
   const dropped: string[] = [];
   let changed = false;
-  for (const op of ops) {
+  for (const raw of ops) {
+    const op = withUnixNewlines(raw);
     let r: EditResult;
     try {
       r = editOnce(project, file, text, op);
@@ -77,7 +78,20 @@ export function applyEdits(project: ProjectInput, file: string, ops: EditOp[]): 
     dropped.push(...r.droppedComments);
     changed ||= r.changed;
   }
-  return { ok: true, text, changed, idDeltas, connectionDeltas, droppedComments: dropped };
+  // Report only what changed for things that existed before the batch.
+  const before = build(project, file, src.text).diagrams.find((d) => d.file === file);
+  const paths = new Set(before ? [...walkElements(before.elements)].map((e) => e.path) : []);
+  const ids = new Set(before?.connections.map((c) => c.id) ?? []);
+  const keep = <T>(d: Record<string, T>, known: Set<string>) => Object.fromEntries(Object.entries(d).filter(([k, v]) => known.has(k) && v !== k));
+  return { ok: true, text, changed, idDeltas: keep(idDeltas, paths), connectionDeltas: keep(connectionDeltas, ids), droppedComments: dropped };
+}
+
+/** Pasted text may carry `\r\n`; the DSL stores `\n`. */
+function withUnixNewlines<T>(v: T): T {
+  if (typeof v === 'string') return v.replace(/\r\n?/g, '\n') as T;
+  if (Array.isArray(v)) return v.map(withUnixNewlines) as T;
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, withUnixNewlines(x)])) as T;
+  return v;
 }
 
 function compose<T extends string | null>(a: Record<string, T>, b: Record<string, T>): Record<string, T> {
@@ -97,7 +111,7 @@ function fail(error: string): EditFailure {
 
 interface Plan {
   text: string;
-  idDeltas: Record<string, string>;
+  idDeltas: Record<string, string | null>;
   dropped: string[];
   expect: Expectation;
 }
@@ -161,7 +175,8 @@ class Index {
     this.walk(this.doc.items, '');
     const byOffset = new Map<number, ast.Connection>();
     for (const n of CstUtils.streamCst(this.doc.$cstNode!)) {
-      if (ast.isConnection(n.astNode) && n.astNode.$cstNode === n) byOffset.set(n.offset, n.astNode);
+      // Connections inside a module definition belong to the module, which is shared: never edited here.
+      if (ast.isConnection(n.astNode) && n.astNode.$cstNode === n && !AstUtils.getContainerOfType(n.astNode, ast.isModule)) byOffset.set(n.offset, n.astNode);
     }
     for (const c of diagram.connections) {
       if (c.span.file !== file) continue;
@@ -192,7 +207,7 @@ class Index {
   connection(id: string): ConnInfo {
     const c = this.conns.find((x) => x.model.id === id);
     if (c) return c;
-    if (this.diagramConnections.some((x) => x.id === id)) throw new EditError(`connection \`${id}\` is part of a chain or a module; it cannot be edited here`);
+    if (this.diagramConnections.some((x) => x.id === id)) throw new EditError(`connection \`${id}\` is part of a module; edit the module instead`);
     throw new EditError(`no connection \`${id}\` in ${this.file}`);
   }
 
@@ -209,13 +224,25 @@ class Index {
     if (t.slice(lineStart, start).trim() === '') start = lineStart;
     while (start > 0) {
       const prevStart = start < 2 ? 0 : t.lastIndexOf('\n', start - 2) + 1;
-      if (!t.slice(prevStart, start).trim().startsWith('#')) break;
+      if (!this.isCommentLine(prevStart)) break;
       start = prevStart;
     }
     const eol = lineEnd(t, end);
     const rest = t.slice(end, eol);
-    if (rest.trim() === '' || rest.trim().startsWith('#')) end = Math.min(t.length, eol + 1);
+    const restLead = rest.length - rest.trimStart().length;
+    if (rest.trim() === '' || comments(this.doc).some((c) => c.offset === end + restLead)) end = Math.min(t.length, eol + 1);
     return { start, end };
+  }
+
+  /** Offsets of comment tokens, to tell comment lines from `#` inside a string. */
+  private commentStarts?: Set<number>;
+
+  /** Whether the line starting at `lineStart` holds only a comment. */
+  isCommentLine(lineStart: number): boolean {
+    this.commentStarts ??= new Set(comments(this.doc).map((c) => c.offset));
+    const line = this.text.slice(lineStart, lineEnd(this.text, lineStart));
+    const lead = line.length - line.trimStart().length;
+    return line.trim() !== '' && this.commentStarts.has(lineStart + lead);
   }
 
   commentsIn(start: number, end: number): string[] {
@@ -263,16 +290,17 @@ function splice(text: string, edits: Splice[]): string {
  */
 function insertInto(idx: Index, parent: string, stmt: string, what: 'part' | 'attribute' | 'connection'): Splice[] {
   const t = idx.text;
-  if (!parent) return [insertBefore(t, t.length, stmt)];
+  if (!parent) return [insertBefore(idx, t, t.length, stmt)];
   const p = idx.element(parent);
   if (what === 'part' && idx.isInstance(p)) throw new EditError(`\`${parent}\` is an instance of module \`${p.node.kind}\`; add parts to the module instead`);
   const cst = p.node.$cstNode!;
   if (p.node.body) {
-    return [insertBefore(t, p.node.body.$cstNode!.end - 1, stmt)];
+    return [insertBefore(idx, t, p.node.body.$cstNode!.end - 1, stmt)];
   }
   // `a = k "A" # note` becomes `a = k "A" { stmt } # note`: the formatter keeps
   // the comment with `a` (trailing, or above it if the body spans lines).
-  return [{ start: cst.end, end: cst.end, text: stmt.includes('\n') ? ` {\n${stmt}\n}` : ` { ${stmt} }` }];
+  // A statement that may hold a comment goes on its own lines: the comment would swallow the `}`.
+  return [{ start: cst.end, end: cst.end, text: stmt.includes('\n') || stmt.includes('#') ? ` {\n${stmt}\n}` : ` { ${stmt} }` }];
 }
 
 /**
@@ -281,7 +309,7 @@ function insertInto(idx: Index, parent: string, stmt: string, what: 'part' | 'at
  * above any comment-only and blank lines directly before, so comments that end
  * a body or the file stay last. Returns the offset and whether it is a line start.
  */
-function insertionPoint(t: string, at: number): { at: number; lineStart: boolean } {
+function insertionPoint(idx: Index, t: string, at: number): { at: number; lineStart: boolean } {
   const lineStart = at < 1 ? 0 : t.lastIndexOf('\n', at - 1) + 1;
   if (t.slice(lineStart, at).trim() !== '') return { at, lineStart: false };
   let best = lineStart;
@@ -289,15 +317,16 @@ function insertionPoint(t: string, at: number): { at: number; lineStart: boolean
   while (ls > 0) {
     const prevStart = ls < 2 ? 0 : t.lastIndexOf('\n', ls - 2) + 1;
     const line = t.slice(prevStart, ls - 1).trim();
-    if (line !== '' && !line.startsWith('#')) break;
-    if (line.startsWith('#')) best = prevStart;
+    const isComment = idx.isCommentLine(prevStart);
+    if (line !== '' && !isComment) break;
+    if (isComment) best = prevStart;
     ls = prevStart;
   }
   return { at: best, lineStart: true };
 }
 
-function insertBefore(t: string, at: number, stmt: string): Splice {
-  const p = insertionPoint(t, at);
+function insertBefore(idx: Index, t: string, at: number, stmt: string): Splice {
+  const p = insertionPoint(idx, t, at);
   return { start: p.at, end: p.at, text: p.lineStart ? `${stmt}\n` : `\n${stmt}\n` };
 }
 
@@ -316,6 +345,7 @@ function checkKind(kind: string): void {
 
 /** A DSL string literal. Control characters other than newline and tab cannot be written. */
 export function quote(s: string): string {
+  s = s.replace(/\r\n?/g, '\n');
   // eslint-disable-next-line no-control-regex
   if (/[\u0000-\u0008\u000b-\u001f\u007f]/.test(s)) throw new EditError('text may not contain control characters other than newline and tab');
   return '"' + s.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n').replace(/\t/g, '\\t') + '"';
@@ -444,29 +474,36 @@ function setInBlock(
   blockOf: (a: ast.Attribute) => ast.Block | undefined,
 ): Splice[] {
   const [k1, k2] = splitKey(key);
-  const a = entries.find((x) => x.key === k1);
+  // A key written twice is an error, but the model merges the copies: the new
+  // value goes into the first copy and the key is removed from the others.
+  const same = entries.filter((x) => x.key === k1);
+  const cut = (n: AstNode): Splice => ({ ...rangeOfEntry(idx, n), text: '' });
   if (!k2) {
-    if (a) {
-      const r = rangeOfEntry(idx, a);
-      return [{ start: r.start, end: r.end, text: value === undefined ? '' : attrText(k1, value) }];
-    }
-    return value === undefined ? [] : insert(attrText(k1, value));
+    if (!same.length) return value === undefined ? [] : insert(attrText(k1, value));
+    const [first, ...rest] = same;
+    return [{ ...rangeOfEntry(idx, first!), text: value === undefined ? '' : attrText(k1, value) }, ...rest.map(cut)];
   }
-  const block = a ? blockOf(a) : undefined;
-  if (a && !block) throw new EditError(`\`${k1}\` is not a block, so \`${key}\` cannot be set`);
-  if (!block) return value === undefined ? [] : insert(attrText(k1, { [k2]: value }));
-  const entry = block.entries.find((x) => x.key === k2);
-  if (entry) {
-    const r = rangeOfEntry(idx, entry);
-    return [{ start: r.start, end: r.end, text: value === undefined ? '' : attrText(k2, value) }];
-  }
-  if (value === undefined) return [];
-  const close = block.$cstNode!.end - 1;
+  const blocks = same.map((x) => {
+    const b = blockOf(x);
+    if (!b) throw new EditError(`\`${k1}\` is not a block, so \`${key}\` cannot be set`);
+    return b;
+  });
+  if (!blocks.length) return value === undefined ? [] : insert(attrText(k1, { [k2]: value }));
+  const hits = blocks.flatMap((b) => b.entries.filter((x) => x.key === k2));
+  const edits = hits.map(cut);
+  if (value === undefined) return edits;
+  if (hits.length) return [{ ...rangeOfEntry(idx, hits[0]!), text: attrText(k2, value) }, ...edits.slice(1)];
+  const close = blocks[0]!.$cstNode!.end - 1;
   return [{ start: close, end: close, text: ` ${attrText(k2, value)} ` }];
 }
 
+/** Comments inside replaced text (e.g. in a list) go with it. */
+function droppedBy(idx: Index, edits: Splice[]): string[] {
+  return edits.flatMap((e) => (e.end > e.start ? idx.commentsIn(e.start, e.end) : []));
+}
+
 /** An attribute's own text, with its trailing `,` if any, but not its comments. */
-function rangeOfEntry(idx: Index, a: ast.Attribute): { start: number; end: number } {
+function rangeOfEntry(_idx: Index, a: AstNode): { start: number; end: number } {
   const cst = a.$cstNode!;
   return { start: cst.offset, end: cst.end };
 }
@@ -477,12 +514,12 @@ function setAttribute(idx: Index, path: string, key: string, value: AttrValue | 
   if (!path) {
     const entries = idx.doc.items.filter(ast.isAttribute);
     const edits = setInBlock(idx, entries, key, value, (stmt) => insertInto(idx, '', stmt, 'attribute'), isBlock);
-    return { text: splice(idx.text, edits), ...none, expect: { kind: 'none' } };
+    return { text: splice(idx.text, edits), idDeltas: {}, dropped: droppedBy(idx, edits), expect: { kind: 'diagram', field: key, value } };
   }
   const e = idx.element(path);
   const entries = (e.node.body?.items ?? []).filter(ast.isAttribute);
   const edits = setInBlock(idx, entries, key, value, (stmt) => insertInto(idx, path, stmt, 'attribute'), isBlock);
-  return { text: splice(idx.text, edits), ...none, expect: { kind: 'element', path, field: key, value, loose: key === 'collapsed' && value === undefined } };
+  return { text: splice(idx.text, edits), idDeltas: {}, dropped: droppedBy(idx, edits), expect: { kind: 'element', path, field: key, value, loose: key === 'collapsed' && value === undefined } };
 }
 
 function setConnectionAttribute(idx: Index, id: string, key: string, value: AttrValue | undefined): Plan {
@@ -497,7 +534,7 @@ function setConnectionAttribute(idx: Index, id: string, key: string, value: Attr
     return [{ start: end, end, text: ` { ${stmt} }` }];
   };
   const edits = setInBlock(idx, entries, key, value, insert, (a) => (ast.isBlock(a.value) ? a.value : undefined));
-  return { text: splice(idx.text, edits), idDeltas: {}, dropped: [], expect: { kind: 'connection', id, field: key, value } };
+  return { text: splice(idx.text, edits), idDeltas: {}, dropped: droppedBy(idx, edits), expect: { kind: 'connection', id, field: key, value } };
 }
 
 function deleteElement(idx: Index, path: string): Plan {
@@ -513,7 +550,9 @@ function deleteElement(idx: Index, path: string): Plan {
     edits.push({ start: cr.start, end: cr.end, text: '' });
     dropped.push(...idx.commentsIn(cr.start, cr.end));
   }
-  return { text: splice(idx.text, edits), idDeltas: {}, dropped, expect: { kind: 'deleteElement', path } };
+  const idDeltas: Record<string, null> = {};
+  for (const e of idx.diagramElements) if (inside(e.path)) idDeltas[e.path] = null;
+  return { text: splice(idx.text, edits), idDeltas, dropped, expect: { kind: 'deleteElement', path } };
 }
 
 /**
@@ -551,7 +590,11 @@ function relocate(idx: Index, op: Extract<EditOp, { op: 'rename' } | { op: 'move
     const r = idx2.stmtRange(el2.node);
     const stmt = text.slice(r.start, r.end).trim();
     return splice(text, [{ start: r.start, end: r.end, text: '' }, ...insertInto(idx2, newParent, stmt, 'part')]);
-  }, { idDeltas, expect: { kind: 'remap', map } });
+  }, {
+    idDeltas,
+    // An element without a label shows its id, so its label follows a rename.
+    expect: { kind: 'remap', map, ...(op.op === 'rename' && el.node.label === undefined ? { relabel: { path: newPath, label: newId } } : {}) },
+  });
 }
 
 function reconnect(idx: Index, op: Extract<EditOp, { op: 'reconnect' }>): Plan {
@@ -559,13 +602,12 @@ function reconnect(idx: Index, op: Extract<EditOp, { op: 'reconnect' }>): Plan {
   for (const ep of [op.from, op.to]) if (ep) idx.element(ep.path);
   const from = op.from ?? c.model.from;
   const to = op.to ?? c.model.to;
-  const target = c;
   return rewriteConnections(
     idx,
     (p) => p,
     (t) => t,
     { idDeltas: {}, expect: { kind: 'reconnect', id: op.id, from, to } },
-    (ci) => (ci === target ? (c.node.steps[0]!.op === '<-' ? [to, from] : [from, to]) : undefined),
+     (ci) => (ci === c ? (c.node.steps[0]!.op === '<-' ? [to, from] : [from, to]) : undefined),
   );
 }
 
@@ -648,7 +690,8 @@ type Expectation =
   | { kind: 'none' }
   | { kind: 'addElement'; path: string; op: Extract<EditOp, { op: 'addElement' }> }
   | { kind: 'element'; path: string; field: string; value: AttrValue | undefined; loose?: boolean }
-  | { kind: 'remap'; map: (p: string) => string }
+  | { kind: 'remap'; map: (p: string) => string; relabel?: { path: string; label: string } }
+  | { kind: 'diagram'; field: string; value: AttrValue | undefined }
   | { kind: 'deleteElement'; path: string }
   | { kind: 'connect'; sig: { from: Endpoint; to: Endpoint; direction: Connection['direction']; label: string | undefined } }
   | { kind: 'reconnect'; id: string; from: Endpoint; to: Endpoint }
@@ -738,6 +781,8 @@ function verify(idx: Index, plan: Plan, file: string, text: string, after: Proje
   const diagram = after.diagrams.find((d) => d.file === file)!;
   const ex = plan.expect;
 
+  if (ex.kind === 'diagram' && ex.field === 'title' && diagram.title !== (ex.value ?? diagram.title)) refuse('the title would not come out as written');
+
   // Elements.
   const map = ex.kind === 'remap' ? ex.map : (p: string) => p;
   const gone = (p: string) => ex.kind === 'deleteElement' && (p === ex.path || p.startsWith(ex.path + '.'));
@@ -746,6 +791,7 @@ function verify(idx: Index, plan: Plan, file: string, text: string, after: Proje
     if (gone(e.path)) continue;
     let sig = elementSig(e);
     if (ex.kind === 'element' && e.path === ex.path) sig = withField(sig, ex.field, ex.value);
+    if (ex.kind === 'remap' && ex.relabel?.path === map(e.path)) sig = { ...sig, label: ex.relabel.label };
     wantEls.set(map(e.path), sig);
   }
   const gotEls = new Map([...walkElements(diagram.elements)].map((e) => [e.path, elementSig(e)]));
@@ -758,9 +804,12 @@ function verify(idx: Index, plan: Plan, file: string, text: string, after: Proje
   }
   const loose = ex.kind === 'element' && ex.loose ? ex.path : undefined;
   for (const [p, sig] of wantEls) {
+    if (loose && (p === loose || p.startsWith(loose + '.'))) {
+      if (p === loose && !gotEls.has(p)) refuse(`\`${p}\` would disappear`);
+      continue;
+    }
     const g = gotEls.get(p);
     if (!g) refuse(`\`${p}\` would disappear`);
-    if (loose && (p === loose || p.startsWith(loose + '.'))) continue;
     if (stable(g) !== stable(sig)) refuse(`\`${p}\` would change unexpectedly`);
   }
   for (const p of gotEls.keys()) if (!wantEls.has(p) && !(loose && p.startsWith(loose + '.'))) refuse(`\`${p}\` would appear unexpectedly`);
@@ -780,7 +829,14 @@ function verify(idx: Index, plan: Plan, file: string, text: string, after: Proje
     const s = ex.sig;
     wantConns.push({ id: undefined, sig: stable({ from: endText(s.from), to: endText(s.to), direction: s.direction, label: s.label, name: undefined, type: undefined, description: undefined, tags: [], style: {}, metadata: {} }) });
   }
-  const gotConns = diagram.connections.map((c) => ({ id: c.id, sig: stable(connectionSig(c)) }));
+  // Connections inside a new or re-kinded module instance come from the module, not from this edit.
+  const fresh = ex.kind === 'addElement' ? ex.path : loose;
+  const fromModule = (c: Connection) => !!fresh && c.span.file !== file && [c.from.path, c.to.path].every((p) => p.startsWith(fresh + '.') || p === fresh);
+  for (let i = wantConns.length - 1; i >= 0; i--) {
+    const c = idx.diagramConnections.find((x) => x.id === wantConns[i]!.id);
+    if (c && fromModule(c)) wantConns.splice(i, 1);
+  }
+  const gotConns = diagram.connections.filter((c) => !fromModule(c)).map((c) => ({ id: c.id, sig: stable(connectionSig(c)) }));
   const deltas: Record<string, string | null> = {};
   const unmatched = [...gotConns];
   for (const w of wantConns) {
@@ -790,6 +846,6 @@ function verify(idx: Index, plan: Plan, file: string, text: string, after: Proje
     if (w.id && w.id !== g.id) deltas[w.id] = g.id;
   }
   if (unmatched.length) refuse(`a connection would appear unexpectedly (${unmatched[0]!.id})`);
-  for (const c of idx.diagramConnections) if (!wantConns.some((w) => w.id === c.id)) deltas[c.id] = null;
+  for (const c of idx.diagramConnections) if (!fromModule(c) && !wantConns.some((w) => w.id === c.id)) deltas[c.id] = null;
   return deltas;
 }

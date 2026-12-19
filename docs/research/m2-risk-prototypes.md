@@ -78,7 +78,7 @@ An independent agent reviewed the three prototypes. It added 71 adversarial test
 - The formatter printed an element with the id `port` as a port declaration. Fixed on main.
 - The canvas-speed prototype drew no edges, which invalidated its first numbers. It was re-measured.
 
-**To fix in slice 1 (edit operations):**
+**To fix in slice 1 (edit operations):** all done in slice 1; see ADR-0020 "As built".
 - **Comment ownership when splicing.**
   - A trailing comment on a body-less element moves to the next element when the element gets a body.
   - An end-of-file comment is adopted by an appended statement.
