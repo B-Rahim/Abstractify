@@ -54,8 +54,11 @@
 }
 
 /* ---------------------------------------------------------------- canvas editing */
-.editing .react-flow__node { cursor: grab; }
-.editing .react-flow__node.dragging { cursor: grabbing; }
+/* The cursor is the chosen tool's icon, whatever is under it or being moved:
+   the arrow in Select, the hand in Hand. Only points and handles that do
+   something of their own (connect, resize, buttons) show their own cursor. */
+.editing.tool-select .react-flow__pane, .editing.tool-select .react-flow__node, .editing.tool-select .abs-node,
+.editing.tool-select .abs-arrows .arrow-hit, .editing.tool-select .edge-end { cursor: default; }
 .react-flow__connectionline path { stroke: var(--accent); stroke-width: 1.8; stroke-dasharray: 5 4; }
 .abs-node.drop-target { outline: 2px dashed var(--accent); outline-offset: 3px; }
 .rename-box { font: inherit; font-weight: 600; font-size: 13px; width: 100%; min-width: 60px; box-sizing: border-box; padding: 2px 4px; border: 1px solid var(--accent); border-radius: 4px; background: var(--bg); color: inherit; pointer-events: all; }
@@ -105,8 +108,8 @@
 .canvas-tools button { display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
 .canvas-tools button:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 7%, transparent); }
 .canvas-tools button.on { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
-.editing.tool-hand .react-flow__pane, .editing.tool-hand .react-flow__node { cursor: grab; }
-.editing.tool-hand .react-flow__pane.dragging { cursor: grabbing; }
+.editing.tool-hand .react-flow__pane, .editing.tool-hand .react-flow__node, .editing.tool-hand .abs-node { cursor: grab; }
+.editing.tool-hand .react-flow__pane.dragging, .editing.tool-hand .react-flow__pane.dragging .abs-node { cursor: grabbing; }
 /* The selection box. */
 .editing .react-flow__selection { background: color-mix(in srgb, var(--accent) 10%, transparent); border: 1px dashed var(--accent); }
 .editing .react-flow__nodesselection-rect { display: none; }
