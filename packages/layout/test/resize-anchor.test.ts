@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyEdit, buildProject, type ProjectInput } from '@abstractify/core';
-import { applyIdDeltas, anchorPoint, layoutDiagram, resizeNode, setAnchor, type Sidecar } from '../src/index.js';
+import { applyIdDeltas, anchorPoint, layoutDiagram, moveNodes, resizeNode, setAnchor, type Sidecar } from '../src/index.js';
 
 const TEXT = 'web = rectangle "Web"\napi = rectangle "API"\nbox = container "Box" {\n  db = cylinder "DB"\n  cache = cylinder "Cache"\n}\nweb -> api\napi -> box.db\n';
 const project = (text: string): ProjectInput => ({ name: 't', root: 'main.abs', libraries: [], files: [{ file: 'main.abs', text }] }) as unknown as ProjectInput;
@@ -71,5 +71,25 @@ describe('setAnchor', () => {
     const { sidecar } = await layoutDiagram(diagram(TEXT));
     const s = setAnchor(setAnchor(sidecar, '', 'web->api', 'source', { side: 'bottom', at: 0.5 }), '', 'web->api', 'source', undefined);
     expect(edge(s, 'web->api').sourceAnchor).toBeUndefined();
+  });
+});
+
+describe('connections keep their points when a box moves (user report, round 3)', () => {
+  it('floating ends are fixed where they are, on both ends, by a move and by a resize', async () => {
+    const { sidecar: s0 } = await layoutDiagram(diagram('a = rectangle "A"\nb = rectangle "B"\na -> b\n'));
+    const e0 = s0.views['']!.view.edges[0]!;
+    expect(e0.sourceAnchor ?? e0.targetAnchor).toBeUndefined();
+    // Where each end sits on its box, as a fraction: the same after the move.
+    const spot = (n: { x: number; y: number; width: number; height: number }, p: { x: number; y: number }) => [(p.x - n.x) / n.width, (p.y - n.y) / n.height].map((v) => Math.round(v * 100) / 100);
+    const b0 = node(s0, 'b');
+    const s1 = moveNodes(s0, '', [{ id: 'b', x: b0.x + 260, y: b0.y + 140 }]);
+    const e1 = edge(s1, e0.id);
+    expect(spot(node(s1, 'a'), e1.points[0]!)).toEqual(spot(node(s0, 'a'), e0.points[0]!));
+    expect(spot(node(s1, 'b'), e1.points.at(-1)!)).toEqual(spot(b0, e0.points.at(-1)!));
+    expect(e1.points.at(-1)).toEqual(anchorPoint(node(s1, 'b'), e1.targetAnchor!));
+    // A resize keeps them too (as fractions of the new size).
+    const b1 = node(s1, 'b');
+    const s2 = resizeNode(s1, '', 'b', { ...b1, width: b1.width * 2 });
+    expect(edge(s2, e0.id).targetAnchor).toEqual(e1.targetAnchor);
   });
 });

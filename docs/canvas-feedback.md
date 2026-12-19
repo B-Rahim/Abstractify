@@ -18,3 +18,10 @@ Reported by the user from real use of the editor. Each item is fixed at its caus
 | 7 | A right-hand panel to change a box's colour, text, font style, etc. | Planned | M2 slice 6 (Properties and Style) | |
 | 8 | After moving a block, its connections change how they attach to other blocks, in odd ways. | Bug | fixed | A floating end also tried a "facing" point, the middle of the span both boxes share. When they share none, that point was clamped to 10 px from a corner, and won as the shortest. Now it's offered only when the spans overlap. |
 | 9 | A connection's end can't be moved to another connection point (only deleted). | Bug | fixed | Three causes: the end handles shrank with zoom (3 px at 0.3); a connection point under an end took the press; and hiding the handle when a drag started ended the drag. They are now drawn above the nodes at a fixed size, and stay mounted while dragged. |
+
+## Round 3 (2026-12-19)
+
+| # | Report | Kind | Status | Cause and fix |
+|---|---|---|---|---|
+| 10 | Moving a box changes the point its connections attach to. | Bug | fixed | Laid-out connections had floating ends, so every move let the router pick new points. Now, when a box moves or is resized, each floating end of its connections is fixed where it is (draw.io). Floating only means the router picks the first point. |
+| 11 | While dragging a connection's end, the other connection points aren't shown. | Bug | fixed | Points were shown only during a new connection (React Flow's own state). Now every shape shows its points while an end is dragged, and the point or shape it would attach to is marked. |

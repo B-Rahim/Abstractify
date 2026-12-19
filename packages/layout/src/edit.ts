@@ -162,7 +162,7 @@ export function setAnchor(sidecar: Sidecar, viewId: string, edgeId: string, end:
  * children inside (never shrink), routes are drawn again where needed, and the
  * touched nodes are recorded as pinned (and sized).
  */
-function finish(sidecar: Sidecar, viewId: string, entry: SidecarView, nodes: Map<string, ViewNode>, edges: ViewEdge[], force: Set<string>, mark: { pinned: string[]; sized?: string[] }): Sidecar {
+function finish(sidecar: Sidecar, viewId: string, entry: SidecarView, nodes: Map<string, ViewNode>, input: ViewEdge[], force: Set<string>, mark: { pinned: string[]; sized?: string[] }): Sidecar {
   // Positions before frames grow: routes are compared against this.
   const beforeGrowth = [...nodes.values()].map((n) => ({ ...n }));
   const children = new Map<string, ViewNode[]>();
@@ -185,12 +185,49 @@ function finish(sidecar: Sidecar, viewId: string, entry: SidecarView, nodes: Map
       f.height = h;
     }
   }
+  // Connections stay where they attach when a box moves or changes size (draw.io).
+  const edges = keepEnds(entry.view, nodes, input);
   const next: View = { ...entry.view, nodes: [...nodes.values()], edges };
   // Compared with the view before frames grew: routes to a grown frame are drawn again too.
   const after = withRoutes(next, { ...entry.view, nodes: beforeGrowth, edges }, force);
   const pinned = [...new Set([...(entry.pinned ?? []), ...mark.pinned])];
   const sized = [...new Set([...(entry.sized ?? []), ...(mark.sized ?? [])])];
   return { ...sidecar, views: { ...sidecar.views, [viewId]: { ...entry, view: after, pinned, ...(sized.length ? { sized } : {}) } } };
+}
+
+/**
+ * Fixes each floating end of a connection whose box moved or changed size at
+ * the point it is on now (side, and fraction along it), so the human's move
+ * doesn't make the router pick new points. Floating only means "the router
+ * chooses", which it does when a connection is drawn or laid out again.
+ */
+function keepEnds(before: View, nodes: Map<string, ViewNode>, edges: ViewEdge[]): ViewEdge[] {
+  const old = new Map(before.nodes.map((n) => [n.id, n]));
+  const changed = (id: string) => {
+    const a = old.get(id);
+    const b = nodes.get(id);
+    return !!a && !!b && (a.x !== b.x || a.y !== b.y || a.width !== b.width || a.height !== b.height);
+  };
+  return edges.map((e) => {
+    if (!changed(e.source) && !changed(e.target)) return e;
+    const out = { ...e };
+    for (const end of ['source', 'target'] as const) {
+      const key = end === 'source' ? 'sourceAnchor' : 'targetAnchor';
+      const n = old.get(end === 'source' ? e.source : e.target);
+      const p = end === 'source' ? e.points[0] : e.points[e.points.length - 1];
+      if (out[key] || !n || !p || !anchorable(before, e, end)) continue;
+      out[key] = anchorAt(n, p);
+    }
+    return out;
+  });
+}
+
+/** The anchor of a point on (or next to) a node's border: the nearest side, and how far along it. */
+function anchorAt(n: { x: number; y: number; width: number; height: number }, p: { x: number; y: number }): Anchor {
+  const d = { left: Math.abs(p.x - n.x), right: Math.abs(p.x - n.x - n.width), top: Math.abs(p.y - n.y), bottom: Math.abs(p.y - n.y - n.height) };
+  const side = (Object.keys(d) as Anchor['side'][]).reduce((a, b) => (d[b] < d[a] ? b : a));
+  const f = side === 'left' || side === 'right' ? (p.y - n.y) / Math.max(n.height, 1) : (p.x - n.x) / Math.max(n.width, 1);
+  return { side, at: Math.round(Math.min(1, Math.max(0, f)) * 1000) / 1000 };
 }
 
 /**
