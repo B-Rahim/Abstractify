@@ -25,3 +25,11 @@ Reported by the user from real use of the editor. Each item is fixed at its caus
 |---|---|---|---|---|
 | 10 | Moving a box changes the point its connections attach to. | Bug | fixed | Laid-out connections had floating ends, so every move let the router pick new points. Now, when a box moves or is resized, each floating end of its connections is fixed where it is (draw.io). Floating only means the router picks the first point. |
 | 11 | While dragging a connection's end, the other connection points aren't shown. | Bug | fixed | Points were shown only during a new connection (React Flow's own state). Now every shape shows its points while an end is dragged, and the point or shape it would attach to is marked. |
+
+## Round 4 (2026-12-19)
+
+| # | Report | Kind | Status | Cause and fix |
+|---|---|---|---|---|
+| 12 | While dragging a connection's end, every shape shows its points; only the shape under the pointer should (draw.io). | Bug | fixed | The rule showed all points during the drag. Now the shape under the pointer is marked and only it shows its points (blocks show none: they connect through ports). |
+| 13 | Several boxes can't be selected: no box select over empty space, no Shift-click; nor moved or deleted together. | Missing feature | fixed | The editor had one selected box, and React Flow's own selection was off. Now there are Select (V) and Hand (H) tools. Select: a box over empty space or Shift-click selects several; dragging one moves them all; Delete deletes them in one edit. Hand: drag pans. The wheel button and Space+drag pan in both. The editor owns the selection: React Flow only reports what the user did (a first version let both own it, and they fed each other in a loop). |
+| 14 | Found while testing: when the text and the layout file both change on disk (e.g. `git checkout`), an open editor can write its own layout over the new one. Its save is checked against a version, which should have refused it. | Bug | open | |
