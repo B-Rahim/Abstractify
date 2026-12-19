@@ -1,5 +1,5 @@
 import { applyEdits, buildProject, type Diagnostic, type EditOp, type EditResult, type Project, type SourceFile } from '@abstractify/core';
-import { applyIdDeltas, buildBundle, moveNodes, resizeNode, setAnchor, upgradeSidecar, type Anchor, type NodeMove, type Sidecar, type ViewerBundle } from '@abstractify/layout';
+import { addArrow, applyIdDeltas, buildBundle, moveArrow, moveNodes, removeArrows, resizeNode, setAnchor, setArrowEnd, upgradeSidecar, type Anchor, type ArrowEnd, type NodeMove, type Sidecar, type ViewerBundle } from '@abstractify/layout';
 import type { Change, LayoutFor, Snapshot, WriteResult } from './api';
 
 /** Layout sidecar of a diagram file: `system.abs` → `system.layout.json` (as the CLI names it). */
@@ -35,7 +35,16 @@ export interface Placement {
   view: string;
   moves?: NodeMove[];
   anchors?: AnchorSet[];
+  /** Loose arrows the edit replaces (one that became a connection). */
+  removeArrows?: string[];
 }
+
+/** A change to the loose arrows of a view (layout only). */
+export type ArrowChange =
+  | { op: 'add'; source: ArrowEnd; target: ArrowEnd }
+  | { op: 'end'; id: string; end: 'source' | 'target'; to: ArrowEnd }
+  | { op: 'move'; id: string; dx: number; dy: number }
+  | { op: 'remove'; ids: string[] };
 
 /** Applies a placement to a laid-out sidecar; what is not in the view is skipped. */
 function applyPlacement(sc: Sidecar, p: Placement): Sidecar | undefined {
@@ -45,6 +54,11 @@ function applyPlacement(sc: Sidecar, p: Placement): Sidecar | undefined {
   const moves = (p.moves ?? []).filter((m) => ids.has(m.id));
   let out = moves.length ? moveNodes(sc, p.view, moves) : sc;
   let changed = moves.length > 0;
+  const gone = (p.removeArrows ?? []).filter((id) => v.arrows?.some((a) => a.id === id));
+  if (gone.length) {
+    out = removeArrows(out, p.view, gone);
+    changed = true;
+  }
   for (const a of p.anchors ?? []) {
     const e = out.views[p.view]!.view.edges.find((x) => x.connection === a.connection);
     if (!e) continue;
@@ -85,6 +99,12 @@ export class EditorModel {
    * be laid out for the old text.
    */
   private textAhead: Record<string, string | null> = {};
+  /**
+   * Per diagram file: how many times its layout was replaced by someone else's
+   * (another tab, git, a refused save). A layout built before that is not saved:
+   * it would put back what they replaced.
+   */
+  private replaced: Record<string, number> = {};
   /** Files with text changes not yet confirmed by the server. */
   private dirty = new Set<string>();
   /** Per dirty file: the layout matching each text sent or to be sent, to know the confirmed one. */
@@ -119,6 +139,7 @@ export class EditorModel {
     this.versions = { ...snap.versions };
     this.sidecars = {};
     this.saved = {};
+    for (const f of new Set([...Object.keys(this.replaced), ...Object.keys(snap.sidecars)])) this.replaced[f] = (this.replaced[f] ?? 0) + 1;
     for (const [file, sc] of Object.entries(snap.sidecars)) {
       this.sidecars[file] = upgradeSidecar(sc as Sidecar);
       this.saved[file] = JSON.stringify(sc);
@@ -138,6 +159,7 @@ export class EditorModel {
   /** Builds and lays out the project, then places what was dropped and saves changed layouts. */
   async rebuild(status: string, place?: { file: string } & Placement): Promise<void> {
     const gen = ++this.gen;
+    const from = { ...this.replaced };
     const files: SourceFile[] = [...this.files].map(([file, text]) => ({ file, text }));
     const project = buildProject({ ...this.snap.project, files });
     const broken = [...new Set(project.diagnostics.filter((d) => d.code === 'syntax').map((d) => d.span.file))];
@@ -169,7 +191,7 @@ export class EditorModel {
     // to the old text here, it would lose what only the new text has.
     const waiting = [...broken, ...Object.keys(this.textAhead)];
     for (const [file, layout] of Object.entries(sidecars)) if (!waiting.includes(file)) this.sidecars[file] = layout;
-    for (const [file, layout] of sidecarsToSave(this.saved, sidecars, waiting)) this.saveLayout(file, layout, this.files.get(file));
+    for (const [file, layout] of sidecarsToSave(this.saved, sidecars, waiting)) this.saveLayout(file, layout, this.files.get(file), from[file] ?? 0);
     this.last = { project, bundle };
     this.publish({ project, bundle, ...common, status });
   }
@@ -247,6 +269,21 @@ export class EditorModel {
     void this.rebuild(anchor ? 'attached' : 'detached');
   }
 
+  /** Adds, moves or removes loose arrows (layout only). Returns the id of an added arrow. */
+  arrows(file: string, view: string, c: ArrowChange): string | undefined {
+    const sc = this.sidecars[file];
+    const v = sc?.views[view]?.view;
+    if (!sc || !v) return undefined;
+    if (c.op !== 'add' && !(c.op === 'remove' ? c.ids : [c.id]).some((id) => v.arrows?.some((a) => a.id === id))) return undefined;
+    let id: string | undefined;
+    if (c.op === 'add') ({ sidecar: this.sidecars[file], id } = addArrow(sc, view, c.source, c.target));
+    else if (c.op === 'end') this.sidecars[file] = setArrowEnd(sc, view, c.id, c.end, c.to);
+    else if (c.op === 'move') this.sidecars[file] = moveArrow(sc, view, c.id, c.dx, c.dy);
+    else this.sidecars[file] = removeArrows(sc, view, c.ids);
+    void this.rebuild(c.op === 'add' ? 'added an arrow' : c.op === 'remove' ? 'deleted an arrow' : 'moved an arrow');
+    return id;
+  }
+
   /** A change made by someone else: on disk, or in another tab. */
   external(c: Change): void {
     if (c.file.endsWith('.layout.json')) {
@@ -256,6 +293,7 @@ export class EditorModel {
         const parsed = JSON.parse(c.text) as Sidecar;
         this.sidecars[file] = upgradeSidecar(parsed);
         this.saved[file] = JSON.stringify(parsed);
+        this.replaced[file] = (this.replaced[file] ?? 0) + 1;
         if (c.version) this.versions[c.file] = c.version;
       } catch {
         return;
@@ -333,14 +371,16 @@ export class EditorModel {
    * and for that text as the server has it. If either changed elsewhere (git,
    * an agent, another tab), theirs is kept and this one dropped.
    */
-  private saveLayout(file: string, layout: Sidecar, text: string | undefined): void {
+  private saveLayout(file: string, layout: Sidecar, text: string | undefined, from: number): void {
     const json = JSON.stringify(layout);
     const path = sidecarFile(file);
     this.enqueue(async () => {
       if (this.saved[file] === json) return;
       // Laid out for text that has changed since (a newer rebuild saves its own),
-      // that isn't saved yet (this runs again after it), or that the server has replaced.
+      // that isn't saved yet (the rebuild after its save saves the layout), or that the server has replaced.
       if (this.files.get(file) !== text || this.dirty.has(file) || file in this.textAhead) return;
+      // Built from a layout someone else has replaced since (the rebuild their layout started saves its own).
+      if ((this.replaced[file] ?? 0) !== from) return;
       const r = await this.io.write(path, JSON.stringify(layout, null, 1) + '\n', this.versions[path] ?? null, { file, version: this.versions[file] ?? null });
       if (r.ok) {
         this.saved[file] = json;
@@ -349,6 +389,7 @@ export class EditorModel {
       }
       if (!('conflict' in r)) return this.publish({ ...this.state!, status: `could not save the layout of ${file}: ${r.error}` });
       // Changed elsewhere: take their layout.
+      this.replaced[file] = (this.replaced[file] ?? 0) + 1;
       if (r.version) this.versions[path] = r.version;
       else delete this.versions[path];
       try {

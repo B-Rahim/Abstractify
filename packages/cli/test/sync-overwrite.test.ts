@@ -107,3 +107,42 @@ describe('text and layout changed together outside the editor (item 14)', () => 
     expect(at('web')).toEqual({ x: 640, y: 20 });
   });
 });
+
+describe('a layout save queued before another tab\'s layout arrives (found with loose arrows)', () => {
+  it('is dropped: it was built from the layout the other tab replaced', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'abs-sync-'));
+    dirs.push(dir);
+    writeFileSync(join(dir, 'abstractify.yml'), YML);
+    writeFileSync(join(dir, 'main.abs'), T1);
+    writeFileSync(join(dir, 'other.abs'), 'q = rectangle "Q"\n');
+    const ws = new Workspace(dir);
+    // Tab B's writes wait at a gate, so its saves queue up behind one another.
+    let open!: () => void;
+    const gate = new Promise<void>((r) => (open = r));
+    let gated = false;
+    const b = new EditorModel(ws.snapshot(), { write: async (...a: Parameters<Workspace['write']>) => (gated && (await gate), ws.write(...a)) }, () => {});
+    await b.rebuild('loaded');
+    await settle(b);
+    const read = (f: string) => readFileSync(join(dir, f), 'utf8');
+    // B moves something in another diagram: that save waits at the gate, holding the queue.
+    gated = true;
+    b.move('other.abs', '', [{ id: 'q', x: 300, y: 300 }]);
+    await new Promise((r) => setTimeout(r, 50));
+    // Tab A writes new text, then a layout for it with a human's positions.
+    const L2 = await otherLayout();
+    const t = ws.write('main.abs', T2, versionOf(T1));
+    expect(t.ok).toBe(true);
+    const l = ws.write('main.layout.json', L2, versionOf(read('main.layout.json')), { file: 'main.abs', version: versionOf(T2) });
+    expect(l.ok).toBe(true);
+    // B hears the text first and lays it out with its old layout (its save queues), then hears the layout.
+    b.external({ file: 'main.abs', text: T2, version: versionOf(T2) });
+    await new Promise((r) => setTimeout(r, 1500)); // laid out, save queued behind the gate
+    b.external({ file: 'main.layout.json', text: L2, version: versionOf(L2) });
+    open();
+    await settle(b);
+    const at = (id: string) => (JSON.parse(read('main.layout.json')) as Sidecar).views['']!.view.nodes.find((x) => x.id === id);
+    expect(at('web')).toMatchObject({ x: 900, y: 900 });
+    expect(at('extra')).toMatchObject({ x: 1200, y: 40 });
+    expect(JSON.parse(read('other.layout.json')).views[''].view.nodes[0]).toMatchObject({ x: 300, y: 300 });
+  });
+});

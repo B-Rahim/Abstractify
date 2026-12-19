@@ -10,6 +10,8 @@ export interface View {
   /** Parents before children, so renderers can draw frames first. */
   nodes: ViewNode[];
   edges: ViewEdge[];
+  /** Loose arrows drawn on the canvas (layout only, not in the DSL). */
+  arrows?: Arrow[];
 }
 
 export type NodeRole =
@@ -80,4 +82,27 @@ export interface ViewEdge {
   sourceAnchor?: Anchor;
   targetAnchor?: Anchor;
   labelBox?: { x: number; y: number; width: number; height: number };
+}
+
+/**
+ * An end of a loose arrow: a point in the view, or attached to a node (at a
+ * connection point, or floating on its border). An attached end's `x`/`y` is
+ * where it is drawn now, kept so it stays there if the node goes away.
+ */
+export interface ArrowEnd {
+  x: number;
+  y: number;
+  node?: string;
+  anchor?: Anchor;
+}
+
+/**
+ * A loose arrow (draw.io's free arrow): drawn on the canvas, kept only in the
+ * layout sidecar. It is a drawing note, not part of the model: once both ends
+ * are attached to parts, the editor makes it a connection in the DSL.
+ */
+export interface Arrow {
+  id: string;
+  source: ArrowEnd;
+  target: ArrowEnd;
 }

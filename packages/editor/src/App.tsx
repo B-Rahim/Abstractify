@@ -1,7 +1,7 @@
 import type { EditOp, Element } from '@abstractify/core';
 import { Details, Search } from '@abstractify/viewer/app';
-import { Canvas, KIND_MIME, type CanvasEditing } from '@abstractify/viewer/canvas';
-import { key, readHash, writeHash, type Place } from '@abstractify/viewer/data';
+import { ARROW_MIME, Canvas, KIND_MIME, type CanvasEditing } from '@abstractify/viewer/canvas';
+import { key, readHash, writeHash, type ArrowEnd, type Place } from '@abstractify/viewer/data';
 import { ShapeOutline } from '@abstractify/viewer/shapes';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { childIds, kindChoices, matchKinds, parentOf, shapeChoices, slug, uniqueId, type KindChoice } from './edits';
@@ -22,6 +22,7 @@ export function App({ ws }: { ws: Workspace }) {
   const [showProblems, setShowProblems] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const [selectedEdge, setSelectedEdge] = useState<string>();
+  const [selectedArrow, setSelectedArrow] = useState<string>();
   /** Nodes selected along with the main selection (box select, Shift-click), in the view they were picked in. */
   const [also, setAlso] = useState<{ view: string; ids: string[] }>();
   const [renaming, setRenaming] = useState<string>();
@@ -91,6 +92,7 @@ export function App({ ws }: { ws: Workspace }) {
       peek: open,
       select: (id: string | undefined) => {
         setSelectedEdge(undefined);
+        setSelectedArrow(undefined);
         select(id);
       },
       hover: setHovered,
@@ -140,6 +142,7 @@ export function App({ ws }: { ws: Workspace }) {
   // A selected connection or a label being edited belongs to the view it was in.
   useEffect(() => {
     setSelectedEdge(undefined);
+    setSelectedArrow(undefined);
     setRenaming(undefined);
   }, [current.file, current.view]);
 
@@ -196,6 +199,38 @@ export function App({ ws }: { ws: Workspace }) {
         });
       },
       dropKind: (kind, at, parent) => create(kind, parent, at),
+      dropArrow(at) {
+        // draw.io's palette arrow: a short horizontal one, centred where it was dropped.
+        const id = ws.arrows(file, current.view, { op: 'add', source: { x: at.x - 60, y: at.y }, target: { x: at.x + 60, y: at.y } });
+        if (id) (select(undefined), setSelectedEdge(undefined), setSelectedArrow(id));
+      },
+      moveArrowEnd(id, end, to) {
+        const a = view?.arrows?.find((x) => x.id === id);
+        if (!a) return;
+        const next: ArrowEnd = 'node' in to ? { x: a[end].x, y: a[end].y, node: to.node, ...(to.anchor ? { anchor: to.anchor } : {}) } : to;
+        const [s, t] = end === 'source' ? [next, a.target] : [a.source, next];
+        // Both ends on parts: the drawing becomes a connection in the DSL, its ends where they were attached.
+        const from = s.node !== undefined ? elementAt(s.node) : undefined;
+        const toEl = t.node !== undefined ? elementAt(t.node) : undefined;
+        if (from && toEl && from !== toEl) {
+          const r = ws.edit(file, [{ op: 'connect', from: { path: from }, to: { path: toEl } }], {
+            status: `the arrow is now a connection: ${elementOf(from)?.label ?? from} → ${elementOf(toEl)?.label ?? toEl}`,
+            place: (res) => {
+              const connection = res.created.connections[0];
+              const anchors: AnchorSet[] = connection ? [...(s.anchor ? [{ connection, end: 'source' as const, anchor: s.anchor }] : []), ...(t.anchor ? [{ connection, end: 'target' as const, anchor: t.anchor }] : [])] : [];
+              return { view: current.view, anchors, removeArrows: [id] };
+            },
+          });
+          if (r.ok) return setSelectedArrow(undefined);
+        }
+        ws.arrows(file, current.view, { op: 'end', id, end, to: next });
+      },
+      moveArrow: (id, dx, dy) => void ws.arrows(file, current.view, { op: 'move', id, dx, dy }),
+      selectedArrow,
+      selectArrow(id) {
+        setSelectedArrow(id);
+        if (id) (select(undefined), setSelectedEdge(undefined));
+      },
       paneDoubleClick: (at, parent, screen) => setPicker({ at, parent, screen }),
       renaming,
       startRename: (id) => {
@@ -224,7 +259,7 @@ export function App({ ws }: { ws: Workspace }) {
       selectedEdge,
       selectEdge(id) {
         setSelectedEdge(id);
-        if (id) select(undefined);
+        if (id) (select(undefined), setSelectedArrow(undefined));
       },
       selection,
       setSelection(ids) {
@@ -237,6 +272,7 @@ export function App({ ws }: { ws: Workspace }) {
         const top = ids.filter((id) => !covered(id));
         if (!top.length) return select(undefined);
         setSelectedEdge(undefined);
+        setSelectedArrow(undefined);
         const main = current.selected && top.includes(current.selected) ? current.selected : top[0]!;
         select(main);
         setAlso({ view: current.view, ids: top.filter((id) => id !== main) });
@@ -252,10 +288,15 @@ export function App({ ws }: { ws: Workspace }) {
         ws.edit(file, [{ op: 'setAttribute', path, key: 'collapsed', ...(value !== undefined ? { value } : {}) }], { status: `${collapse ? 'collapsed' : 'expanded'} ${info.label}` });
       },
     };
-  }, [editable, view, ws, file, current.view, current.selected, elementOf, follow, create, renaming, selectedEdge, select, diagramModel, selection]);
+  }, [editable, view, ws, file, current.view, current.selected, elementOf, follow, create, renaming, selectedEdge, selectedArrow, select, diagramModel, selection]);
 
   const remove = useCallback(() => {
     if (!editing) return;
+    if (selectedArrow) {
+      setSelectedArrow(undefined);
+      ws.arrows(file, current.view, { op: 'remove', ids: [selectedArrow] });
+      return;
+    }
     if (selectedEdge) {
       const edge = view?.edges.find((e) => e.id === selectedEdge);
       setSelectedEdge(undefined);
@@ -274,7 +315,7 @@ export function App({ ws }: { ws: Workspace }) {
     if (inside > 0 && !confirm(`Delete ${what} and the ${inside} element${inside > 1 ? 's' : ''} inside ${paths.length === 1 ? 'it' : 'them'}?`)) return;
     const r = ws.edit(file, paths.map((path) => ({ op: 'deleteElement' as const, path })), { status: `deleted ${what}` });
     if (r.ok) follow(undefined);
-  }, [editing, selectedEdge, view, ws, file, nodeOf, selection, current.view, diagramModel, follow]);
+  }, [editing, selectedEdge, selectedArrow, view, ws, file, nodeOf, selection, current.view, diagramModel, follow]);
 
   const up = useCallback(() => {
     if (!current.view) return;
@@ -291,6 +332,7 @@ export function App({ ws }: { ws: Workspace }) {
       } else if (e.key === 'Escape') {
         if (typing) (e.target as HTMLInputElement).blur();
         else if (picker) setPicker(undefined);
+        else if (selectedArrow) setSelectedArrow(undefined);
         else if (selectedEdge) setSelectedEdge(undefined);
         else if (current.selected) select(undefined);
         else up();
@@ -300,7 +342,7 @@ export function App({ ws }: { ws: Workspace }) {
       else if (e.key === 'F2' && current.selected && editing) {
         e.preventDefault();
         editing.startRename(current.selected);
-      } else if (e.key === 'Delete' && editing && (selectedEdge || current.selected)) {
+      } else if (e.key === 'Delete' && editing && (selectedArrow || selectedEdge || current.selected)) {
         // Only Delete deletes: Backspace goes up a level, as in the viewer.
         e.preventDefault();
         remove();
@@ -308,7 +350,7 @@ export function App({ ws }: { ws: Workspace }) {
     };
     addEventListener('keydown', onKey);
     return () => removeEventListener('keydown', onKey);
-  }, [current, select, up, open, nodeOf, picker, selectedEdge, editing, remove]);
+  }, [current, select, up, open, nodeOf, picker, selectedEdge, selectedArrow, editing, remove]);
 
   const crumbs = useMemo(() => {
     const out = [{ label: bundle.diagrams.find((d) => d.file === current.file)?.title || current.file, view: '' }];
@@ -490,6 +532,13 @@ function Library({ choices }: { choices: KindChoice[] }) {
             </li>
           );
         })}
+        <li className="arrow-tile" draggable title="Arrow: drag onto the canvas. It becomes a connection once both ends are on shapes" aria-label="Arrow" onDragStart={(e) => (e.dataTransfer.setData(ARROW_MIME, 'arrow'), (e.dataTransfer.effectAllowed = 'copy'))}>
+          <svg width={48} height={40} viewBox="0 0 48 40" aria-hidden="true">
+            <line x1={6} y1={20} x2={38} y2={20} stroke="currentColor" strokeWidth={1.4} />
+            <path d="M36,15 L44,20 L36,25 z" fill="currentColor" />
+          </svg>
+          <span>Arrow</span>
+        </li>
       </ul>
     </section>
   );

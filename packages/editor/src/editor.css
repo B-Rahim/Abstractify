@@ -95,3 +95,10 @@
 .editing .react-flow__selection { background: color-mix(in srgb, var(--accent) 10%, transparent); border: 1px dashed var(--accent); }
 .editing .react-flow__nodesselection-rect { display: none; }
 .multi-selected { margin: 10px 12px 0; padding: 6px 9px; border-radius: 6px; font-size: 12px; color: var(--muted); background: color-mix(in srgb, var(--accent) 9%, transparent); }
+
+/* Loose arrows while editing: a wide invisible line takes the press. */
+.abs-arrows.editable .arrow-hit { stroke: transparent; stroke-width: 12; pointer-events: stroke; cursor: move; }
+.abs-arrows.editable .abs-arrow:hover .arrow-line { stroke: var(--accent); }
+/* While an end is dragged, the pointer is over the arrow itself: let the drop find the shape beneath. */
+.editing.rewiring .abs-arrows .arrow-hit { pointer-events: none; }
+.library .arrow-tile svg { color: currentColor; }

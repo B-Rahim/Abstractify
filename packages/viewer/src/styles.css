@@ -197,3 +197,7 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
 .problems .help { color: var(--muted); font-size: 13px; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* Loose arrows: drawings kept in the layout, above the shapes. */
+.abs-arrow .arrow-line { stroke: var(--edge); stroke-width: 1.6; fill: none; }
+.abs-arrow.selected .arrow-line { stroke: var(--accent); stroke-width: 2.4; }
