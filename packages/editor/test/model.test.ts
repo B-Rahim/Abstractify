@@ -1,0 +1,130 @@
+import { describe, expect, it } from 'vitest';
+import type { Sidecar } from '@abstractify/layout';
+import type { Snapshot, WriteResult } from '../src/api';
+import { EditorModel, type ModelState } from '../src/model';
+
+const TEXT = 'web = rectangle "Web"\napi = rectangle "API"\nbox = container "Box" {\n  db = cylinder "DB"\n}\nweb -> api\n';
+
+/** A server in memory: versioned files, like packages/cli's Workspace. */
+function setup(text = TEXT) {
+  const disk = new Map<string, string>([['main.abs', text]]);
+  let n = 0;
+  const versions = new Map<string, string>([['main.abs', 'v0']]);
+  const writes: string[] = [];
+  const io = {
+    async write(file: string, t: string, base: string | null): Promise<WriteResult> {
+      writes.push(file);
+      if (!file.endsWith('.layout.json') && (versions.get(file) ?? null) !== base) return { ok: false, conflict: true, text: disk.get(file) ?? null, version: versions.get(file) ?? null };
+      disk.set(file, t);
+      const v = `v${++n}`;
+      versions.set(file, v);
+      return { ok: true, version: v };
+    },
+  };
+  const snap: Snapshot = { project: { name: 't', root: 'main.abs', libraries: [], files: [{ file: 'main.abs', text }] } as unknown as Snapshot['project'], versions: { 'main.abs': 'v0' }, sidecars: {} };
+  const states: ModelState[] = [];
+  const m = new EditorModel(snap, io, (s) => states.push(s));
+  const layout = () => JSON.parse(disk.get('main.layout.json')!) as Sidecar;
+  const node = (id: string, view = '') => layout().views[view]!.view.nodes.find((x) => x.id === id);
+  /** Simulates another program changing the file on disk. */
+  const external = (t: string) => {
+    disk.set('main.abs', t);
+    versions.set('main.abs', `x${++n}`);
+    return versions.get('main.abs')!;
+  };
+  return { m, disk, writes, states, layout, node, external, last: () => states[states.length - 1]! };
+}
+
+const settle = async (m: EditorModel) => {
+  for (let i = 0; i < 5; i++) {
+    await m.flush();
+    await new Promise((r) => setTimeout(r, 30));
+  }
+};
+
+describe('EditorModel', () => {
+  it('creates an element where it was dropped, pinned, and saves text and layout', async () => {
+    const t = setup();
+    await t.m.rebuild('loaded');
+    await settle(t.m);
+    const r = t.m.edit('main.abs', [{ op: 'addElement', parent: 'box', id: 'cache', kind: 'cylinder', label: 'Cache' }], { place: () => ({ view: '', moves: [{ id: 'box.cache', x: 600, y: 400 }] }) });
+    expect(r.ok).toBe(true);
+    await settle(t.m);
+    expect(t.disk.get('main.abs')).toContain('cache = cylinder "Cache"');
+    const cache = t.node('box.cache')!;
+    expect([cache.x, cache.y]).toEqual([600, 400]);
+    expect(t.layout().views['']!.pinned).toContain('box.cache');
+    // The frame grew around it.
+    const box = t.node('box')!;
+    expect(box.x + box.width).toBeGreaterThanOrEqual(600 + cache.width);
+  });
+
+  it('keeps a dragged position through a rename and a re-parent', async () => {
+    const t = setup();
+    await t.m.rebuild('loaded');
+    await settle(t.m);
+    t.m.move('main.abs', '', [{ id: 'web', x: 700, y: 30 }]);
+    await settle(t.m);
+    expect(t.node('web')).toMatchObject({ x: 700, y: 30 });
+    t.m.edit('main.abs', [{ op: 'rename', path: 'web', id: 'site' }]);
+    await settle(t.m);
+    expect(t.disk.get('main.abs')).toContain('site -> api');
+    expect(t.node('site')).toMatchObject({ x: 700, y: 30 });
+    t.m.edit('main.abs', [{ op: 'move', path: 'api', parent: 'box' }], { place: (r) => ({ view: '', moves: [{ id: r.idDeltas['api']!, x: 400, y: 300 }] }) });
+    await settle(t.m);
+    expect(t.disk.get('main.abs')).toMatch(/box = container "Box" \{[^}]*api = rectangle "API"/);
+    expect(t.node('box.api')).toMatchObject({ x: 400, y: 300 });
+  });
+
+  it('connects and deletes', async () => {
+    const t = setup();
+    await t.m.rebuild('loaded');
+    t.m.edit('main.abs', [{ op: 'connect', from: { path: 'api' }, to: { path: 'box.db' }, label: 'reads' }]);
+    await settle(t.m);
+    expect(t.disk.get('main.abs')).toContain('api -> box.db "reads"');
+    expect(t.layout().views['']!.view.edges.map((e) => e.connection)).toHaveLength(2);
+    t.m.edit('main.abs', [{ op: 'deleteElement', path: 'box.db' }]);
+    await settle(t.m);
+    expect(t.disk.get('main.abs')).not.toContain('db');
+    expect(t.node('box.db')).toBeUndefined();
+  });
+
+  it('drops its edit when the file changed elsewhere, and shows theirs', async () => {
+    const t = setup();
+    await t.m.rebuild('loaded');
+    await settle(t.m);
+    t.external(TEXT + 'extra = rectangle\n');
+    t.m.edit('main.abs', [{ op: 'setLabel', path: 'web', label: 'Website' }]);
+    await settle(t.m);
+    expect(t.disk.get('main.abs')).toContain('extra = rectangle');
+    expect(t.disk.get('main.abs')).not.toContain('Website');
+    expect(t.m.text('main.abs')).toContain('extra = rectangle');
+    expect(t.last().status).toMatch(/changed elsewhere/);
+    // And the next edit is made on top of theirs.
+    t.m.edit('main.abs', [{ op: 'setLabel', path: 'web', label: 'Website' }]);
+    await settle(t.m);
+    expect(t.disk.get('main.abs')).toMatch(/Website[\s\S]*extra/);
+  });
+
+  it('ignores an external change to a file it is saving (the save meets it as a conflict)', async () => {
+    const t = setup();
+    await t.m.rebuild('loaded');
+    await settle(t.m);
+    t.m.edit('main.abs', [{ op: 'setLabel', path: 'web', label: 'Website' }]);
+    const v = t.external(TEXT + 'other = rectangle\n');
+    t.m.external({ file: 'main.abs', text: TEXT + 'other = rectangle\n', version: v });
+    await settle(t.m);
+    expect(t.disk.get('main.abs')).toContain('other = rectangle');
+    expect(t.m.text('main.abs')).toContain('other = rectangle');
+  });
+
+  it('pauses editing while a file does not parse', async () => {
+    const t = setup();
+    await t.m.rebuild('loaded');
+    await settle(t.m);
+    t.m.external({ file: 'main.abs', text: TEXT + 'broken = = {\n', version: 'x' });
+    await settle(t.m);
+    const r = t.m.edit('main.abs', [{ op: 'setLabel', path: 'web', label: 'W' }]);
+    expect(r.ok).toBe(false);
+  });
+});

@@ -1,0 +1,272 @@
+import { applyEdits, buildProject, type Diagnostic, type EditOp, type EditResult, type Project, type SourceFile } from '@abstractify/core';
+import { applyIdDeltas, buildBundle, moveNodes, upgradeSidecar, type NodeMove, type Sidecar, type ViewerBundle } from '@abstractify/layout';
+import type { Change, Snapshot, WriteResult } from './api';
+
+/** Layout sidecar of a diagram file: `system.abs` → `system.layout.json` (as the CLI names it). */
+export const sidecarFile = (file: string) => file.replace(/\.abs$/, '') + '.layout.json';
+export const diagramOf = (sidecar: string) => sidecar.replace(/\.layout\.json$/, '.abs');
+
+export interface ModelState {
+  project: Project;
+  bundle: ViewerBundle;
+  /** Problems in the files as they are now (the bundle may be an older, valid state). */
+  diagnostics: Diagnostic[];
+  /** Files whose syntax is broken: the canvas may show an older state of them, and editing pauses. */
+  stale: string[];
+  /** Why the project settings could not be read, if they could not. */
+  configError?: string;
+  /** Last thing that happened, for the status line. */
+  status: string;
+}
+
+/** Nodes to put where the user dropped them once the edit is laid out (ids as they are after the edit). */
+export interface Placement {
+  view: string;
+  moves: NodeMove[];
+}
+
+export interface Io {
+  write(file: string, text: string, base: string | null): Promise<WriteResult>;
+}
+
+/**
+ * Layouts worth saving after a rebuild: changed ones, of files that parse. A
+ * file with a syntax error is laid out from a partial parse; saving that would
+ * drop the views (and pins) of everything the parser missed.
+ */
+export function sidecarsToSave(saved: Record<string, string | undefined>, laidOut: Record<string, Sidecar>, broken: readonly string[]): [string, Sidecar][] {
+  return Object.entries(laidOut).filter(([file, sc]) => !broken.includes(file) && saved[file] !== JSON.stringify(sc));
+}
+
+/**
+ * The editor's working copy of the project (ADR-0022): file texts and
+ * layouts, built and laid out here, saved through `io`. Canvas edits change
+ * the text (ADR-0020) and the layout (ADR-0021) together.
+ */
+export class EditorModel {
+  private files: Map<string, string>;
+  private versions: Record<string, string>;
+  /** Working layouts, per diagram file. */
+  private sidecars: Record<string, Sidecar | undefined> = {};
+  /** What the server has, per diagram file, as JSON. */
+  private saved: Record<string, string | undefined> = {};
+  /** Files with text changes not yet confirmed by the server. */
+  private dirty = new Set<string>();
+  /** Per dirty file: the layout matching each text sent or to be sent, to know the confirmed one. */
+  private layoutOf = new Map<string, Map<string, Sidecar | undefined>>();
+  /** Per dirty file: the layout matching the text the server last confirmed (restored on a conflict). */
+  private confirmed = new Map<string, Sidecar | undefined>();
+  /** Drops to place once their edit is laid out, whichever rebuild gets there first. */
+  private pending: ({ file: string } & Placement)[] = [];
+  private queue: Promise<void> = Promise.resolve();
+  private gen = 0;
+  private last: { project: Project; bundle: ViewerBundle } | undefined;
+  private snap!: Snapshot;
+  state: ModelState | undefined;
+
+  constructor(
+    snap: Snapshot,
+    private io: Io,
+    private emit: (s: ModelState) => void,
+  ) {
+    this.files = new Map();
+    this.versions = {};
+    this.reset(snap);
+  }
+
+  /** Takes a fresh snapshot from the server (first load, settings changed, reconnected). */
+  reset(snap: Snapshot): void {
+    // Edits not yet confirmed stay: their saves are queued or on their way, and
+    // will meet any newer text on the server as a conflict.
+    const keep = new Map([...this.dirty].map((f) => [f, { text: this.files.get(f), version: this.versions[f], layout: this.sidecars[f] }]));
+    this.snap = snap;
+    this.files = new Map(snap.project.files.map((f) => [f.file, f.text]));
+    this.versions = { ...snap.versions };
+    this.sidecars = {};
+    this.saved = {};
+    for (const [file, sc] of Object.entries(snap.sidecars)) {
+      this.sidecars[file] = upgradeSidecar(sc as Sidecar);
+      this.saved[file] = JSON.stringify(sc);
+    }
+    for (const [file, k] of keep) {
+      if (k.text !== undefined) this.files.set(file, k.text);
+      if (k.version !== undefined) this.versions[file] = k.version;
+      else delete this.versions[file];
+      this.sidecars[file] = k.layout;
+    }
+  }
+
+  text(file: string): string | undefined {
+    return this.files.get(file);
+  }
+
+  /** Builds and lays out the project, then places what was dropped and saves changed layouts. */
+  async rebuild(status: string, place?: { file: string } & Placement): Promise<void> {
+    const gen = ++this.gen;
+    const files: SourceFile[] = [...this.files].map(([file, text]) => ({ file, text }));
+    const project = buildProject({ ...this.snap.project, files });
+    const broken = [...new Set(project.diagnostics.filter((d) => d.code === 'syntax').map((d) => d.span.file))];
+    const configError = this.snap.configError;
+    const common = { diagnostics: project.diagnostics, stale: broken, ...(configError ? { configError } : {}) };
+    if (broken.length && this.last) {
+      // Keep showing the last valid state until the text parses again.
+      this.publish({ ...this.last, ...common, status: `${broken.join(', ')} has a syntax error` });
+      return;
+    }
+    if (place) this.pending.push(place);
+    let { bundle, sidecars } = await buildBundle(project, this.sidecars);
+    if (gen !== this.gen) return; // a newer rebuild started: it places what was dropped
+    const places = this.pending;
+    let placed = false;
+    for (const p of places) {
+      const sc = sidecars[p.file];
+      const ids = new Set(sc?.views[p.view]?.view.nodes.map((n) => n.id) ?? []);
+      const moves = p.moves.filter((m) => ids.has(m.id));
+      if (!sc || !moves.length) continue;
+      sidecars = { ...sidecars, [p.file]: moveNodes(sc, p.view, moves) };
+      placed = true;
+    }
+    if (placed) {
+      ({ bundle, sidecars } = await buildBundle(project, sidecars)); // only reuses: nothing to lay out
+      if (gen !== this.gen) return;
+    }
+    this.pending = this.pending.filter((p) => !places.includes(p));
+    for (const [file, layout] of Object.entries(sidecars)) if (!broken.includes(file)) this.sidecars[file] = layout;
+    for (const [file, layout] of sidecarsToSave(this.saved, sidecars, broken)) this.saveLayout(file, layout);
+    this.last = { project, bundle };
+    this.publish({ project, bundle, ...common, status });
+  }
+
+  /**
+   * Applies canvas edits to one diagram file: the text changes at once (and is
+   * saved), the layout follows renamed and moved elements, and `place` puts
+   * new or re-parented nodes where they were dropped.
+   */
+  edit(file: string, ops: EditOp[], opts: { status?: string; place?: (r: Extract<EditResult, { ok: true }>) => Placement | undefined } = {}): EditResult {
+    if (this.state?.stale.length) return { ok: false, error: 'Fix the syntax error first: editing is paused while a file does not parse.' };
+    const text = this.files.get(file);
+    if (text === undefined) return { ok: false, error: `no file ${file}` };
+    const files = [...this.files].map(([f, t]) => ({ file: f, text: t }));
+    const r = applyEdits({ ...this.snap.project, files }, file, ops);
+    if (!r.ok) {
+      if (this.state) this.publish({ ...this.state, status: r.error });
+      return r;
+    }
+    if (!r.changed && r.text === text) return r;
+    if (!this.dirty.has(file)) {
+      this.confirmed.set(file, this.sidecars[file]);
+      this.layoutOf.set(file, new Map());
+    }
+    this.files.set(file, r.text);
+    const sc = this.sidecars[file];
+    if (sc) this.sidecars[file] = applyIdDeltas(sc, r.idDeltas, r.connectionDeltas);
+    this.layoutOf.get(file)!.set(r.text, this.sidecars[file]);
+    // Drops still waiting to be placed follow renames and moves.
+    const follow = (id: string) => (id in r.idDeltas ? r.idDeltas[id] : id);
+    this.pending = this.pending.map((p) => (p.file !== file ? p : { ...p, view: follow(p.view) ?? p.view, moves: p.moves.flatMap((m) => (follow(m.id) ? [{ ...m, id: follow(m.id)! }] : [])) }));
+    this.saveText(file);
+    const place = opts.place?.(r);
+    void this.rebuild(opts.status ?? 'edited', place ? { file, ...place } : undefined);
+    return r;
+  }
+
+  /** Moves nodes the user dragged (layout only; the text does not change). */
+  move(file: string, view: string, moves: NodeMove[]): void {
+    const sc = this.sidecars[file];
+    // The canvas may still show the view from before an edit: drop moves of nodes it renamed or removed.
+    const ids = new Set(sc?.views[view]?.view.nodes.map((n) => n.id) ?? []);
+    const known = moves.filter((m) => ids.has(m.id));
+    if (!sc || !known.length) return;
+    this.sidecars[file] = moveNodes(sc, view, known);
+    void this.rebuild('moved');
+  }
+
+  /** A change made by someone else: on disk, or in another tab. */
+  external(c: Change): void {
+    if (c.file.endsWith('.layout.json')) {
+      if (c.text === null) return;
+      const file = diagramOf(c.file);
+      try {
+        const parsed = JSON.parse(c.text) as Sidecar;
+        this.sidecars[file] = upgradeSidecar(parsed);
+        this.saved[file] = JSON.stringify(parsed);
+      } catch {
+        return;
+      }
+      void this.rebuild('layout changed in another tab');
+      return;
+    }
+    // Our own unsaved edit of this file will meet the change as a conflict, and take it then.
+    if (this.dirty.has(c.file)) return;
+    if (c.text === null) {
+      this.files.delete(c.file);
+      delete this.versions[c.file];
+    } else {
+      this.files.set(c.file, c.text);
+      if (c.version) this.versions[c.file] = c.version;
+    }
+    void this.rebuild(c.by ? `${c.file} changed in another tab` : `${c.file} changed on disk`);
+  }
+
+  /** Resolves once everything queued is saved (for tests and for leaving the page). */
+  flush(): Promise<void> {
+    return this.queue;
+  }
+
+  private publish(s: ModelState): void {
+    this.state = s;
+    this.emit(s);
+  }
+
+  private enqueue(job: () => Promise<void>): void {
+    this.queue = this.queue.then(job).catch((e: unknown) => this.publish({ ...this.state!, status: `could not save: ${e instanceof Error ? e.message : String(e)}` }));
+  }
+
+  /** Saves a file's latest text against the version it was edited from. */
+  private saveText(file: string): void {
+    this.dirty.add(file);
+    this.enqueue(async () => {
+      if (!this.dirty.has(file)) return; // an earlier queued save already sent the latest text
+      const text = this.files.get(file)!;
+      const r = await this.io.write(file, text, this.versions[file] ?? null);
+      if (r.ok) {
+        this.versions[file] = r.version;
+        const layouts = this.layoutOf.get(file);
+        if (layouts?.has(text)) this.confirmed.set(file, layouts.get(text));
+        if (this.files.get(file) === text) this.settle(file);
+        return;
+      }
+      const before = this.confirmed.get(file);
+      this.settle(file);
+      if ('conflict' in r) {
+        // Someone else changed the file since: theirs wins, ours is dropped, and so is
+        // what the layout learned from our edits (renamed ids, drops to place).
+        this.sidecars[file] = before;
+        this.pending = this.pending.filter((p) => p.file !== file);
+        if (r.text === null) this.files.delete(file);
+        else this.files.set(file, r.text);
+        if (r.version) this.versions[file] = r.version;
+        else delete this.versions[file];
+        await this.rebuild(`${file} was changed elsewhere: your last edit was not saved`);
+      } else {
+        this.publish({ ...this.state!, status: r.error });
+      }
+    });
+  }
+
+  private settle(file: string): void {
+    this.dirty.delete(file);
+    this.layoutOf.delete(file);
+    this.confirmed.delete(file);
+  }
+
+  private saveLayout(file: string, layout: Sidecar): void {
+    const json = JSON.stringify(layout);
+    this.enqueue(async () => {
+      if (this.saved[file] === json) return;
+      const r = await this.io.write(sidecarFile(file), JSON.stringify(layout, null, 1) + '\n', null);
+      if (r.ok) this.saved[file] = json;
+      else this.publish({ ...this.state!, status: `could not save the layout of ${file}` });
+    });
+  }
+}

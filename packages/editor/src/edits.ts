@@ -1,0 +1,75 @@
+import { findElement, type Diagram, type Project } from '@abstractify/core';
+
+/**
+ * Pure helpers for canvas editing: which frame a drop lands in, fresh ids,
+ * and the kinds the library and the quick picker offer.
+ */
+
+/** Ids follow the DSL's identifier rule; a label becomes `snake_case`. */
+export function slug(label: string): string {
+  const s = label
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  if (!s) return 'item';
+  return /^[a-z_]/.test(s) ? s : `n_${s}`;
+}
+
+/** `base`, or `base2`, `base3`… whichever is not taken. */
+export function uniqueId(taken: ReadonlySet<string>, base: string): string {
+  if (!taken.has(base)) return base;
+  for (let i = 2; ; i++) if (!taken.has(`${base}${i}`)) return `${base}${i}`;
+}
+
+/** Ids already used directly inside `parent` (`''` for the top level). */
+export function childIds(diagram: Diagram, parent: string): Set<string> {
+  const level = parent ? (findElement(diagram.elements, parent)?.children ?? []) : diagram.elements;
+  return new Set(level.map((e) => e.id));
+}
+
+/** Parent path of an element path. */
+export const parentOf = (path: string) => (path.includes('.') ? path.slice(0, path.lastIndexOf('.')) : '');
+
+export { dropParent } from '@abstractify/viewer/data';
+
+export interface KindChoice {
+  /** What goes in the DSL: `service`, `rectangle`, or a module name. */
+  name: string;
+  label: string;
+  /** Library name, `module`, or `shape` for the core shapes. */
+  group: string;
+  shape: string;
+}
+
+/** Everything that can be created: library kinds first, then modules, then plain shapes. */
+export function kindChoices(project: Project): KindChoice[] {
+  const lib: KindChoice[] = [];
+  const shapes: KindChoice[] = [];
+  // A library kind is listed under `lib.kind` and, unless two libraries share
+  // the name, under `kind` too: offer it once, by its shortest name.
+  const names = new Map<object, string>();
+  for (const [name, k] of Object.entries(project.kinds)) {
+    const had = names.get(k);
+    if (!had || name.length < had.length) names.set(k, name);
+  }
+  for (const [k, name] of names) {
+    const info = k as Project['kinds'][string];
+    if (info.library) lib.push({ name, label: info.label, group: info.library, shape: info.shape });
+    else shapes.push({ name, label: info.label, group: 'shape', shape: info.shape });
+  }
+  const modules = project.modules.map((m) => ({ name: m, label: m, group: 'module', shape: 'rectangle' }));
+  const byLabel = (a: KindChoice, b: KindChoice) => a.group.localeCompare(b.group) || a.label.localeCompare(b.label);
+  return [...lib.sort(byLabel), ...modules.sort(byLabel), ...shapes.sort(byLabel)];
+}
+
+/** Picker search: every word must appear in the label, name or group. */
+export function matchKinds(choices: KindChoice[], query: string): KindChoice[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return choices;
+  return choices.filter((c) => {
+    const hay = `${c.label} ${c.name} ${c.group}`.toLowerCase();
+    return words.every((w) => hay.includes(w));
+  });
+}

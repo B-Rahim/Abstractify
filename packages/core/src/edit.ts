@@ -518,6 +518,16 @@ function setAttribute(idx: Index, path: string, key: string, value: AttrValue | 
   }
   const e = idx.element(path);
   const entries = (e.node.body?.items ?? []).filter(ast.isAttribute);
+  // Removing the only thing in a body removes the body: `x = k "X" {}` would be noise.
+  const body = e.node.body;
+  if (value === undefined && body && body.items.length === 1 && entries[0]?.key === key) {
+    const cst = body.$cstNode!;
+    if (!idx.commentsIn(cst.offset, cst.end).length) {
+      let start = cst.offset;
+      while (start > 0 && /[ \t]/.test(idx.text[start - 1]!)) start--;
+      return { text: splice(idx.text, [{ start, end: cst.end, text: '' }]), idDeltas: {}, dropped: [], expect: { kind: 'element', path, field: key, value, loose: key === 'collapsed' } };
+    }
+  }
   const edits = setInBlock(idx, entries, key, value, (stmt) => insertInto(idx, path, stmt, 'attribute'), isBlock);
   return { text: splice(idx.text, edits), idDeltas: {}, dropped: droppedBy(idx, edits), expect: { kind: 'element', path, field: key, value, loose: key === 'collapsed' && value === undefined } };
 }
