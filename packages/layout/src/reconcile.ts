@@ -69,8 +69,8 @@ export function reconcile(prev: View, pinned: ReadonlySet<string>, g: ViewGraph,
     const at = kept ? rel(old!, prevById) : rel(n, freshById);
     // Kept frames keep their size and only grow when their children need it.
     // Other nodes take their measured size: a pin is a position, not a size.
-    const w = kept && n.role === 'frame' ? old!.width : n.width;
-    const h = kept && n.role === 'frame' ? old!.height : n.height;
+    const w = kept && n.role === 'frame' ? Math.max(old!.width, n.width) : n.width;
+    const h = kept && n.role === 'frame' ? Math.max(old!.height, n.height) : n.height;
     const box: Box = { id: n.id, parent: n.parent, x: Math.round(at.x), y: Math.round(at.y), w: Math.round(w), h: Math.round(h), kept, pinned: kept && pinned.has(n.id) };
     if (kept) box.orig = { x: box.x, y: box.y, w: Math.round(old!.width), h: Math.round(old!.height) };
     boxes.set(n.id, box);
@@ -102,6 +102,15 @@ export function reconcile(prev: View, pinned: ReadonlySet<string>, g: ViewGraph,
       continue;
     }
     const isSet = new Set<Box>(kids.filter((k) => k.kept));
+    if (!frame) {
+      // A frame that grew up or left may have crossed the view's margin: move it back in.
+      for (const k of isSet) {
+        if (k.pinned || (k.x >= MARGIN && k.y >= MARGIN) || (k.orig && k.x >= k.orig.x && k.y >= k.orig.y)) continue;
+        k.x = Math.max(k.x, Math.min(MARGIN, k.orig?.x ?? MARGIN));
+        k.y = Math.max(k.y, Math.min(MARGIN, k.orig?.y ?? MARGIN));
+        if (!pushed.includes(k.id)) pushed.push(k.id);
+      }
+    }
     separate([...isSet], pushed, conflicts);
 
     const neighbours = (b: Box) =>
@@ -253,8 +262,10 @@ function clearance(a: Box, b: Box): number {
 function fit(f: Box, kids: Box[]): void {
   const bb = bounds(kids);
   if (!bb) return;
-  const dx = Math.max(0, PAD.left - bb.x);
-  const dy = Math.max(0, PAD.top - bb.y);
+  // Up to 2 px short of the padding is rounding (ELK's sizes vs ours): only the border itself must hold.
+  const short = (need: number, have: number) => (need - have > 2 || have < 0 ? Math.max(0, need - have) : 0);
+  const dx = short(PAD.left, bb.x);
+  const dy = short(PAD.top, bb.y);
   if (f.pinned) {
     for (const k of kids) {
       k.x += dx;
@@ -268,8 +279,12 @@ function fit(f: Box, kids: Box[]): void {
       k.y += dy;
     }
   }
-  f.w = Math.max(f.w + (f.pinned ? 0 : dx), bb.x + dx + bb.w + PAD.right);
-  f.h = Math.max(f.h + (f.pinned ? 0 : dy), bb.y + dy + bb.h + PAD.bottom);
+  const w = f.w + (f.pinned ? 0 : dx);
+  const h = f.h + (f.pinned ? 0 : dy);
+  f.w = w + short(bb.x + dx + bb.w + PAD.right, w);
+  f.h = h + short(bb.y + dy + bb.h + PAD.bottom, h);
+  if (bb.x + dx + bb.w > f.w) f.w = bb.x + dx + bb.w + PAD.right;
+  if (bb.y + dy + bb.h > f.h) f.h = bb.y + dy + bb.h + PAD.bottom;
 }
 
 function assemble(fresh: View, prev: View, boxes: Map<string, Box>): View {
@@ -332,7 +347,17 @@ export function withRoutes(view: View, prev: View | undefined, force: ReadonlySe
   for (const e of view.edges) {
     const old = prevEdges.get(e.id);
     if (!force.has(e.id) && old && old.source === e.source && old.target === e.target && old.sourcePort === e.sourcePort && old.targetPort === e.targetPort && same(e.source) && same(e.target) && !crossesAny(old.points, obstaclesFor(e))) {
-      kept.set(e.id, { ...e, points: old.points, ...(old.labelBox ? { labelBox: old.labelBox } : {}) });
+      const k: ViewEdge = { ...e, points: old.points };
+      delete k.labelBox;
+      if (e.labelBox) {
+        // Same label: same box. New or changed label: centred on the kept route.
+        if (old.labelBox && old.label === e.label) k.labelBox = old.labelBox;
+        else {
+          const m = labelAnchor(old.points);
+          k.labelBox = { ...e.labelBox, x: Math.round(m.x - e.labelBox.width / 2), y: Math.round(m.y - e.labelBox.height / 2) };
+        }
+      }
+      kept.set(e.id, k);
     } else todo.push(e);
   }
   const reqs: RouteRequest[] = todo.map((e) => ({
@@ -353,9 +378,12 @@ export function withRoutes(view: View, prev: View | undefined, force: ReadonlySe
     }
     return out;
   });
-  const xs = [...view.nodes.flatMap((n) => [n.x + n.width]), ...edges.flatMap((e) => e.points.map((p) => p.x))];
-  const ys = [...view.nodes.flatMap((n) => [n.y + n.height]), ...edges.flatMap((e) => e.points.map((p) => p.y))];
-  return { ...view, edges, width: Math.ceil(Math.max(0, ...xs) + MARGIN), height: Math.ceil(Math.max(0, ...ys) + MARGIN) };
+  const xs = [...view.nodes.map((n) => n.x + n.width), ...edges.flatMap((e) => [...e.points.map((p) => p.x), ...(e.labelBox ? [e.labelBox.x + e.labelBox.width] : [])])];
+  const ys = [...view.nodes.map((n) => n.y + n.height), ...edges.flatMap((e) => [...e.points.map((p) => p.y), ...(e.labelBox ? [e.labelBox.y + e.labelBox.height] : [])])];
+  const need = { w: Math.ceil(Math.max(0, ...xs)), h: Math.ceil(Math.max(0, ...ys)) };
+  // The previous size stays while it covers everything with no more than the margin to spare.
+  const size = (want: number, was: number | undefined) => (was !== undefined && was >= want && was <= want + MARGIN ? was : want + MARGIN);
+  return { ...view, edges, width: size(need.w, prev?.width), height: size(need.h, prev?.height) };
 }
 
 const rectOf = (n: { x: number; y: number; width: number; height: number }): Rect => ({ x: n.x, y: n.y, width: n.width, height: n.height });

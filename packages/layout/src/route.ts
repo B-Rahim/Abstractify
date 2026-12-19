@@ -168,11 +168,32 @@ function starts(end: RouteEnd, other: Rect, margin: number): Start[] {
   return out;
 }
 
+/**
+ * Routes within a window around the two ends first (a route rarely needs to
+ * go far), then over everything if the window has no way through.
+ */
 function routeOne(req: RouteRequest, opt: RouteOptions, used: Map<string, number>): Point[] {
-  const margin = opt.margin ?? 12;
+  const a = req.source.rect;
+  const b = req.target.rect;
+  const pad = 240;
+  const win = { x0: Math.min(a.x, b.x) - pad, y0: Math.min(a.y, b.y) - pad, x1: Math.max(a.x + a.width, b.x + b.width) + pad, y1: Math.max(a.y + a.height, b.y + b.height) + pad };
+  return routeIn(req, opt, used, win) ?? routeIn(req, opt, used, undefined) ?? straight(req);
+}
+
+type Window = { x0: number; y0: number; x1: number; y1: number };
+
+function routeIn(req: RouteRequest, opt: RouteOptions, used: Map<string, number>, win: Window | undefined): Point[] | undefined {
   const bendCost = opt.bend ?? 40;
   const sharedCost = opt.shared ?? 0.6;
-  const obstacles = [...req.obstacles];
+  // An obstacle that overlaps an end (a node dropped onto another) cannot be avoided: ignore it.
+  const overlap = (o: Rect, r: Rect) => o.x < r.x + r.width && r.x < o.x + o.width && o.y < r.y + r.height && r.y < o.y + o.height;
+  const obstacles = req.obstacles.filter(
+    (o) => (req.source.inward || !overlap(o, req.source.rect)) && (req.target.inward || !overlap(o, req.target.rect)) && (!win || (o.x < win.x1 && o.x + o.width > win.x0 && o.y < win.y1 && o.y + o.height > win.y0)),
+  );
+  // An obstacle closer to an end than the margin: keep half the gap instead, so the end can still leave.
+  const gap = (o: Rect, r: Rect) => Math.max(o.x - (r.x + r.width), r.x - (o.x + o.width), o.y - (r.y + r.height), r.y - (o.y + o.height));
+  let margin = opt.margin ?? 12;
+  for (const o of obstacles) for (const end of [req.source, req.target]) if (!end.inward) margin = Math.min(margin, Math.max(1, gap(o, end.rect) / 2));
   if (!req.source.inward) obstacles.push(req.source.rect);
   if (!req.target.inward) obstacles.push(req.target.rect);
   const inflated = obstacles.map((o) => ({ x0: o.x - margin, y0: o.y - margin, x1: o.x + o.width + margin, y1: o.y + o.height + margin }));
@@ -180,7 +201,7 @@ function routeOne(req: RouteRequest, opt: RouteOptions, used: Map<string, number
 
   const S = starts(req.source, req.target.rect, margin).filter((s) => !inside(s.stub.x, s.stub.y));
   const T = starts(req.target, req.source.rect, margin).filter((s) => !inside(s.stub.x, s.stub.y));
-  if (!S.length || !T.length) return straight(req);
+  if (!S.length || !T.length) return undefined;
 
   // Grid lines: obstacle borders at the margin, channel midlines, and the stubs.
   const xs = new Set<number>();
@@ -194,10 +215,20 @@ function routeOne(req: RouteRequest, opt: RouteOptions, used: Map<string, number
     ys.add(r1(s.stub.y));
   }
   const all = [...S, ...T].map((s) => s.stub);
-  const minX = Math.min(...[...xs], ...all.map((p) => p.x)) - margin * 3;
-  const maxX = Math.max(...[...xs], ...all.map((p) => p.x)) + margin * 3;
-  const minY = Math.min(...[...ys], ...all.map((p) => p.y)) - margin * 3;
-  const maxY = Math.max(...[...ys], ...all.map((p) => p.y)) + margin * 3;
+  let minX = Math.min(...[...xs], ...all.map((p) => p.x)) - margin * 3;
+  let maxX = Math.max(...[...xs], ...all.map((p) => p.x)) + margin * 3;
+  let minY = Math.min(...[...ys], ...all.map((p) => p.y)) - margin * 3;
+  let maxY = Math.max(...[...ys], ...all.map((p) => p.y)) + margin * 3;
+  if (win) {
+    // Stay inside the window: obstacles outside it were left out.
+    minX = Math.max(minX, win.x0);
+    maxX = Math.min(maxX, win.x1);
+    minY = Math.max(minY, win.y0);
+    maxY = Math.min(maxY, win.y1);
+    for (const v of [...xs]) if (v < minX || v > maxX) xs.delete(v);
+    for (const v of [...ys]) if (v < minY || v > maxY) ys.delete(v);
+    if (all.some((p) => p.x < minX || p.x > maxX || p.y < minY || p.y > maxY)) return undefined;
+  }
   xs.add(r1(minX)).add(r1(maxX));
   ys.add(r1(minY)).add(r1(maxY));
   const withMidlines = (set: Set<number>) => {
@@ -294,7 +325,7 @@ function routeOne(req: RouteRequest, opt: RouteOptions, used: Map<string, number
       }
     }
   }
-  if (best < 0) return straight(req);
+  if (best < 0) return undefined;
 
   const path: Point[] = [];
   for (let st = best; st >= 0; st = prev[st]!) {
@@ -329,13 +360,24 @@ export function simplify(pts: Point[]): Point[] {
   return out;
 }
 
-/** Fallback when no route exists: a Z between the facing sides. */
+/** Fallback when no route exists (an end walled in): a Z between the facing borders. */
 function straight(req: RouteRequest): Point[] {
-  const c = (r: Rect) => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 });
-  const a = req.source.port ?? c(req.source.rect);
-  const b = req.target.port ?? c(req.target.rect);
-  const mid = (a.y + b.y) / 2;
-  return simplify([a, { x: a.x, y: mid }, { x: b.x, y: mid }, b]);
+  const s = req.source.rect;
+  const t = req.target.rect;
+  const cs = { x: s.x + s.width / 2, y: s.y + s.height / 2 };
+  const ct = { x: t.x + t.width / 2, y: t.y + t.height / 2 };
+  if (Math.abs(ct.y - cs.y) >= Math.abs(ct.x - cs.x)) {
+    const down = ct.y > cs.y;
+    const a = req.source.port ?? { x: cs.x, y: down ? s.y + s.height : s.y };
+    const b = req.target.port ?? { x: ct.x, y: down ? t.y : t.y + t.height };
+    const mid = (a.y + b.y) / 2;
+    return simplify([a, { x: a.x, y: mid }, { x: b.x, y: mid }, b]);
+  }
+  const right = ct.x > cs.x;
+  const a = req.source.port ?? { x: right ? s.x + s.width : s.x, y: cs.y };
+  const b = req.target.port ?? { x: right ? t.x : t.x + t.width, y: ct.y };
+  const mid = (a.x + b.x) / 2;
+  return simplify([a, { x: mid, y: a.y }, { x: mid, y: b.y }, b]);
 }
 
 /** Midpoint of the longest segment, where a label goes. */

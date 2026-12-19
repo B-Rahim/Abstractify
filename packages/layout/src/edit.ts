@@ -32,7 +32,12 @@ export function moveNodes(sidecar: Sidecar, viewId: string, moves: NodeMove[]): 
   const subtree = (id: string): string[] => [id, ...(children.get(id) ?? []).flatMap(subtree)];
 
   const moved = new Map<string, { dx: number; dy: number }>();
-  for (const m of moves) {
+  // Frames before their children, so a child's target position is where it ends up.
+  const depthOf = (id: string): number => {
+    const n = nodes.get(id);
+    return n?.parent ? 1 + depthOf(n.parent) : 0;
+  };
+  for (const m of [...moves].sort((a, b) => depthOf(a.id) - depthOf(b.id))) {
     const n = nodes.get(m.id);
     if (!n) throw new Error(`no node \`${m.id}\` in view \`${viewId}\``);
     let x = Math.round(m.x);
@@ -60,6 +65,9 @@ export function moveNodes(sidecar: Sidecar, viewId: string, moves: NodeMove[]): 
       moved.set(id, { dx: dx + (was?.dx ?? 0), dy: dy + (was?.dy ?? 0) });
     }
   }
+
+  // Moved positions before frames grow: routes are compared against this.
+  const beforeGrowth = [...nodes.values()].map((n) => ({ ...n }));
 
   // Frames grow right and down to keep their children inside; never shrink.
   const depth = (n: ViewNode): number => (n.parent ? 1 + depth(nodes.get(n.parent)!) : 0);
@@ -98,8 +106,8 @@ export function moveNodes(sidecar: Sidecar, viewId: string, moves: NodeMove[]): 
     return out;
   });
   const next: View = { ...entry.view, nodes: [...nodes.values()], edges: shifted };
-  // Compared with itself, only `force` and covered routes are drawn again.
-  const after = withRoutes(next, next, force);
+  // Compared with the moved view before frames grew: routes to a grown frame are drawn again too.
+  const after = withRoutes(next, { ...entry.view, nodes: beforeGrowth, edges: shifted }, force);
   const pinned = [...new Set([...(entry.pinned ?? []), ...moves.map((m) => m.id)])];
   return { ...sidecar, views: { ...sidecar.views, [viewId]: { ...entry, view: after, pinned } } };
 }
@@ -141,7 +149,8 @@ export function applyIdDeltas(sidecar: Sidecar, idDeltas: Record<string, string 
       const nid = id(n.id);
       if (nid === null) continue;
       const out: ViewNode = { ...n, id: nid, ports: n.ports.flatMap((p) => {
-        const pid = id(p.id);
+        // Explicit ports are named by the module, not by a path.
+        const pid = p.explicit ? p.id : id(p.id);
         if (pid === null) return [];
         const inner = p.inner === undefined ? undefined : path(p.inner);
         return [{ ...p, id: pid, ...(inner === undefined ? {} : inner === null ? { inner: undefined } : { inner }) }];
@@ -165,8 +174,9 @@ export function applyIdDeltas(sidecar: Sidecar, idDeltas: Record<string, string 
       const s = id(e.source);
       const t = id(e.target);
       if (c === null || s === null || t === null || !ids.has(s) || !ids.has(t)) continue;
-      const sp = e.sourcePort === undefined ? undefined : id(e.sourcePort);
-      const tp = e.targetPort === undefined ? undefined : id(e.targetPort);
+      const portId = (p: string | undefined) => (p === undefined ? undefined : p.includes(':') ? id(p) : p);
+      const sp = portId(e.sourcePort);
+      const tp = portId(e.targetPort);
       edges.push({ ...e, id: conn(e.id) ?? e.id, connection: c, source: s, target: t, ...(sp ? { sourcePort: sp } : {}), ...(tp ? { targetPort: tp } : {}) });
     }
     const pinned = v.pinned?.map(id).filter((p): p is string => p !== null && ids.has(p));

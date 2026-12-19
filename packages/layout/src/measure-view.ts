@@ -26,7 +26,9 @@ export function measureView(g: ViewGraph, diagram: string, prev: View): View | u
       if (kids.length && !kids.some((k) => old.get(k.id)?.parent === gn.id)) return false;
       ({ width, height } = was && was.role === 'frame' ? was : leafSize(gn));
     } else if (ports.length) {
-      if (!was || was.role !== gn.role || was.label !== gn.label || was.context !== gn.context) return false;
+      // ELK sizes a node with ports around them: keep the old size unless the content now needs more.
+      const min = leafSize(gn);
+      if (!was || was.role !== gn.role || was.label !== gn.label || was.context !== gn.context || min.width > was.width || min.height > was.height) return false;
       ({ width, height } = was);
     } else {
       ({ width, height } = leafSize(gn));
