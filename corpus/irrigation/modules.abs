@@ -1,0 +1,14 @@
+# Reusable radio module: a transceiver and its antenna behind two ports.
+module RadioLink "Radio link" {
+  description: "LoRa transceiver with external antenna"
+
+  port uart "UART"
+  port rf   "RF"
+
+  tx  = rectangle "Transceiver" { tech: "SX1276" }
+  ant = circle    "Antenna"
+
+  uart -> tx
+  tx -> ant
+  ant -> rf
+}

@@ -1,0 +1,60 @@
+# Smart irrigation system, written in D2 for comparison.
+# D2 has no collapse, no drill-down and no reusable modules with ports,
+# so the radio module is inlined and "Power" is always expanded.
+direction: right
+
+node: Field node {
+  tooltip: Solar-powered unit, one per field zone
+  mcu: "Controller\nESP32"
+  soil: "Soil moisture\nCapacitive probe"
+  rain: Rain gauge
+  valve: "Water valve\n12 V solenoid"
+  pwr: Power {
+    panel: "Solar panel\n6 W"
+    mppt: Charge controller
+    batt: "Battery\nLiFePO4 3.2 V"
+    ldo: 3.3 V regulator
+    panel -> mppt
+    mppt -> batt
+    batt -> ldo
+  }
+  soil -> mcu: ADC
+  rain -> mcu: pulse counter
+  mcu -> valve: GPIO
+  pwr.ldo -> mcu: 3.3 V
+}
+
+radio: LoRa link {
+  tx: "Transceiver\nSX1276"
+  ant: Antenna {shape: circle}
+  tx -> ant
+}
+
+backend: Cloud backend {
+  gateway: "Network server\nChirpStack"
+  api: "Ingest API\nGo"
+  db: "Telemetry DB\nTimescaleDB" {
+    shape: cylinder
+    style.stroke-width: 3
+  }
+  rules: "Rules engine\nPython"
+  queue: "Commands\nMQTT" {shape: queue}
+  gateway -> api: decoded uplinks
+  api -> db: writes
+  rules -> db: reads
+  rules -> queue: watering commands
+  queue -> gateway: downlinks
+}
+
+farmer: Farmer {shape: person}
+app: "Mobile app\nReact Native"
+weather: Weather service {
+  shape: cloud
+  link: https://example.com/weather-api
+}
+
+node.mcu <-> radio.tx: UART
+radio.ant <-> backend.gateway: LoRaWAN {style.stroke-dash: 4}
+backend.rules -> weather: forecast
+farmer -> app
+app -> backend.api: HTTPS
