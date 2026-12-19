@@ -152,6 +152,13 @@ export function App({ ws }: { ws: Workspace }) {
   const editing: CanvasEditing | undefined = useMemo(() => {
     if (!editable) return undefined;
     const elementAt = (id: string) => view?.nodes.find((n) => n.id === id)?.element;
+    // A connection end: an element, or one of a module instance's declared ports (`radio.uart`).
+    const endpoint = (path: string, port: string | undefined) => (port ? { path, port } : { path });
+    const endLabel = (path: string, port: string | undefined) => {
+      const el = elementOf(path);
+      const name = el?.label ?? path;
+      return port ? `${name} (${el?.ports?.find((p) => p.id === port)?.label ?? port})` : name;
+    };
     return {
       move(moves, into) {
         const path = into && elementAt(into.node);
@@ -162,12 +169,12 @@ export function App({ ws }: { ws: Workspace }) {
         });
         if (r.ok && current.selected === path) follow(r.idDeltas[path] ?? path);
       },
-      connect(source, target, anchors) {
+      connect(source, target, anchors, ports) {
         const from = elementAt(source);
         const to = elementAt(target);
         if (!from || !to || from === to) return;
-        ws.edit(file, [{ op: 'connect', from: { path: from }, to: { path: to } }], {
-          status: `connected ${elementOf(from)?.label ?? from} → ${elementOf(to)?.label ?? to}`,
+        ws.edit(file, [{ op: 'connect', from: endpoint(from, ports?.source), to: endpoint(to, ports?.target) }], {
+          status: `connected ${endLabel(from, ports?.source)} → ${endLabel(to, ports?.target)}`,
           // Where the line was drawn from and to, once the new connection is laid out.
           place: (r) => {
             const connection = r.created.connections[0];
@@ -178,19 +185,25 @@ export function App({ ws }: { ws: Workspace }) {
         });
       },
       resize: (id, rect) => ws.resize(file, current.view, id, rect),
-      rewire(edgeId, end, nodeId, anchor) {
+      rewire(edgeId, end, nodeId, anchor, port) {
         const edge = view?.edges.find((e) => e.id === edgeId);
         if (!edge) return;
         const current_ = end === 'source' ? edge.source : edge.target;
-        // Same node: only where it attaches changes (layout).
-        if (nodeId === current_) return ws.anchor(file, current.view, edgeId, end, anchor);
+        // A module's declared port is named by the module; inferred ports carry a prefix (`in:…`).
+        const onPort = end === 'source' ? edge.sourcePort : edge.targetPort;
+        const declared = onPort && !onPort.includes(':') ? onPort : undefined;
+        if (nodeId === current_ && port === declared) {
+          // Same node, same port (or none): only where it attaches changes (layout).
+          if (!port) ws.anchor(file, current.view, edgeId, end, anchor);
+          return;
+        }
         const to = elementAt(nodeId);
         if (!to) return;
         // Another node: the connection itself changes (text), and its ends keep their points.
         const other: 'source' | 'target' = end === 'source' ? 'target' : 'source';
         const otherAnchor = end === 'source' ? edge.targetAnchor : edge.sourceAnchor;
-        ws.edit(file, [{ op: 'reconnect', id: edge.connection, [end === 'source' ? 'from' : 'to']: { path: to } }], {
-          status: `reconnected to ${elementOf(to)?.label ?? to}`,
+        ws.edit(file, [{ op: 'reconnect', id: edge.connection, [end === 'source' ? 'from' : 'to']: endpoint(to, port) }], {
+          status: `reconnected to ${endLabel(to, port)}`,
           place: (r) => {
             const connection = r.connectionDeltas[edge.connection] ?? edge.connection;
             const set: AnchorSet[] = [
@@ -210,14 +223,14 @@ export function App({ ws }: { ws: Workspace }) {
       moveArrowEnd(id, end, to) {
         const a = view?.arrows?.find((x) => x.id === id);
         if (!a) return;
-        const next: ArrowEnd = 'node' in to ? { x: a[end].x, y: a[end].y, node: to.node, ...(to.anchor ? { anchor: to.anchor } : {}) } : to;
+        const next: ArrowEnd = 'node' in to ? { x: a[end].x, y: a[end].y, node: to.node, ...(to.port ? { port: to.port } : to.anchor ? { anchor: to.anchor } : {}) } : to;
         const [s, t] = end === 'source' ? [next, a.target] : [a.source, next];
         // Both ends on parts: the drawing becomes a connection in the DSL, its ends where they were attached.
         const from = s.node !== undefined ? elementAt(s.node) : undefined;
         const toEl = t.node !== undefined ? elementAt(t.node) : undefined;
         if (from && toEl && from !== toEl) {
-          const r = ws.edit(file, [{ op: 'connect', from: { path: from }, to: { path: toEl } }], {
-            status: `the arrow is now a connection: ${elementOf(from)?.label ?? from} → ${elementOf(toEl)?.label ?? toEl}`,
+          const r = ws.edit(file, [{ op: 'connect', from: endpoint(from, s.port), to: endpoint(toEl, t.port) }], {
+            status: `the arrow is now a connection: ${endLabel(from, s.port)} → ${endLabel(toEl, t.port)}`,
             place: (res) => {
               const connection = res.created.connections[0];
               const anchors: AnchorSet[] = connection ? [...(s.anchor ? [{ connection, end: 'source' as const, anchor: s.anchor }] : []), ...(t.anchor ? [{ connection, end: 'target' as const, anchor: t.anchor }] : [])] : [];

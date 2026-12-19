@@ -7,7 +7,13 @@ import { anchorPoint } from './reconcile.js';
 import type { Arrow, ArrowEnd, View, ViewNode } from './types.js';
 
 type P = { x: number; y: number };
-const center = (n: ViewNode): P => ({ x: n.x + n.width / 2, y: n.y + n.height / 2 });
+const center = (n: { x: number; y: number; width: number; height: number }): P => ({ x: Math.round(n.x + n.width / 2), y: Math.round(n.y + n.height / 2) });
+/** Where an end on a node is fixed, if it is: at its port, or its anchor. */
+function fixedAt(n: ViewNode, e: ArrowEnd): P | undefined {
+  const port = e.port !== undefined ? n.ports.find((p) => p.id === e.port) : undefined;
+  if (port) return center(port);
+  return e.anchor ? anchorPoint(n, e.anchor) : undefined;
+}
 
 /** Where a floating end leaves its node: the border, on the line from the node's centre towards `toward`. */
 function borderToward(n: ViewNode, toward: P): P {
@@ -32,13 +38,13 @@ export function fitArrows(view: View): View {
     const aim = (e: ArrowEnd): P => {
       const n = e.node ? byId.get(e.node) : undefined;
       if (!n) return e;
-      return e.anchor ? anchorPoint(n, e.anchor) : center(n);
+      return fixedAt(n, e) ?? center(n);
     };
     const fit = (e: ArrowEnd, other: ArrowEnd): ArrowEnd => {
       if (e.node === undefined) return e;
       const n = byId.get(e.node);
       if (!n) return { x: e.x, y: e.y };
-      const p = e.anchor ? anchorPoint(n, e.anchor) : borderToward(n, aim(other));
+      const p = fixedAt(n, e) ?? borderToward(n, aim(other));
       return p.x === e.x && p.y === e.y ? e : { ...e, ...p };
     };
     const source = fit(a.source, a.target);

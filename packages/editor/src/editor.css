@@ -112,3 +112,9 @@
 /* While an end is dragged, the pointer is over the arrow itself: let the drop find the shape beneath. */
 .editing.rewiring .abs-arrows .arrow-hit { pointer-events: none; }
 .library .arrow-tile svg { color: currentColor; }
+
+/* A module instance's declared ports are its connection points: a ring over the port. */
+.editing .abs-port-point { width: 15px !important; height: 15px !important; }
+.editing .abs-port-point::before { width: 13px; height: 13px; background: transparent; border: 1.8px solid var(--accent); border-radius: 3px; transform: translate(-50%, -50%); box-sizing: border-box; }
+.editing .abs-port-point::after { display: none; }
+.editing.rewiring .abs-port-point.drop-at::before, .react-flow__node .abs-port-point.connectingto::before { width: 17px; height: 17px; }

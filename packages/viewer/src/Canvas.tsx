@@ -43,18 +43,22 @@ const Actions = createContext<CanvasActions | null>(null);
 export interface CanvasEditing {
   /** Nodes were dragged to these top-left corners. `into`: one node was dropped into another container (its element path, or the view's). */
   move(moves: { id: string; x: number; y: number }[], into?: { node: string; parent: string }): void;
-  /** A connection was dragged from one node to another; an anchor is set where it starts or ends on a connection point. */
-  connect(source: string, target: string, anchors: { source?: Anchor | undefined; target?: Anchor | undefined }): void;
+  /**
+   * A connection was dragged from one node to another; an anchor is set where it
+   * starts or ends on a connection point, a port where it starts or ends on a
+   * module's declared port (the module instance's own points).
+   */
+  connect(source: string, target: string, anchors: { source?: Anchor | undefined; target?: Anchor | undefined }, ports?: { source?: string | undefined; target?: string | undefined }): void;
   /** A node was resized to this rectangle (view coordinates). */
   resize(nodeId: string, rect: { x: number; y: number; width: number; height: number }): void;
-  /** An end of a selected edge was dragged: onto a connection point (anchor) or a node's body (floating). */
-  rewire(edgeId: string, end: 'source' | 'target', node: string, anchor: Anchor | undefined): void;
+  /** An end of a selected edge was dragged: onto a connection point (anchor), a module's port, or a node's body (floating). */
+  rewire(edgeId: string, end: 'source' | 'target', node: string, anchor: Anchor | undefined, port?: string): void;
   /** A kind was dropped from the library (drag data `application/x-abstractify-kind`). */
   dropKind(kind: string, at: { x: number; y: number }, parent: string): void;
   /** A loose arrow was dropped from the library (drag data `application/x-abstractify-arrow`), starting here. */
   dropArrow(at: { x: number; y: number }): void;
   /** An end of a loose arrow was dragged: onto a node (at a connection point, or floating), or to a point. */
-  moveArrowEnd(arrowId: string, end: 'source' | 'target', to: { node: string; anchor: Anchor | undefined } | { x: number; y: number }): void;
+  moveArrowEnd(arrowId: string, end: 'source' | 'target', to: DropTarget | { x: number; y: number }): void;
   /** A loose arrow was dragged by its line. */
   moveArrow(arrowId: string, dx: number, dy: number): void;
   selectedArrow?: string | undefined;
@@ -95,6 +99,9 @@ export function connectionPoints(shape: string): Anchor[] {
   return (['top', 'right', 'bottom', 'left'] as const).flatMap((side) => (per[side] ?? []).map((at) => ({ side, at })));
 }
 const handleId = (a: Anchor) => `${a.side}:${a.at}`;
+/** A module instance's declared port, as a connection point. */
+const portHandleId = (port: string) => `port:${port}`;
+const portOf = (id: string | null | undefined): string | undefined => (id?.startsWith('port:') ? id.slice(5) : undefined);
 const anchorOf = (id: string | null | undefined): Anchor | undefined => {
   const [side, at] = (id ?? '').split(':');
   return side && at && ['left', 'right', 'top', 'bottom'].includes(side) ? { side: side as Anchor['side'], at: Number(at) } : undefined;
@@ -104,13 +111,23 @@ const anchorOf = (id: string | null | undefined): Anchor | undefined => {
  * the connection point under the pointer if any. Not a frame's empty inside
  * (releasing there must not connect to the frame), nor a stub.
  */
-function dropTargetAt(clientX: number, clientY: number): { node: string; anchor: Anchor | undefined } | undefined {
+export interface DropTarget {
+  node: string;
+  anchor: Anchor | undefined;
+  /** A module instance's declared port. */
+  port?: string;
+}
+function dropTargetAt(clientX: number, clientY: number): DropTarget | undefined {
   const hit = document.elementFromPoint(clientX, clientY);
   const el = hit?.closest('.react-flow__node');
   const node = el?.getAttribute('data-id');
   if (!el || !node) return undefined;
   const handle = hit?.closest('.abs-point');
-  if (handle) return { node, anchor: anchorOf(handle.getAttribute('data-handleid')) };
+  if (handle) {
+    const id = handle.getAttribute('data-handleid');
+    const port = portOf(id);
+    return port ? { node, anchor: undefined, port } : { node, anchor: anchorOf(id) };
+  }
   if (el.querySelector(':scope > .role-frame') || el.querySelector(':scope > .role-stub')) return undefined;
   return { node, anchor: undefined };
 }
@@ -339,7 +356,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
       }
       // Not onto the edge's other end: a connection from a part to itself is never drawn (as with connect).
       const other = end === 'source' ? ve!.target : ve!.source;
-      if (t && t.node !== other) ed2?.rewire(edgeId, end, t.node, t.anchor);
+      if (t && t.node !== other) ed2?.rewire(edgeId, end, t.node, t.anchor, t.port);
     };
     const key = (k: KeyboardEvent) => k.key === 'Escape' && (k.stopPropagation(), stop());
     dot.addEventListener('pointermove', move);
@@ -499,13 +516,15 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
           // On a connection point: fixed there. On a node's body: floating (draw.io).
           let to = state.toNode?.id;
           let toAnchor = anchorOf(state.toHandle?.id);
+          let toPort = portOf(state.toHandle?.id);
           if (!to) {
             const c = clientOf(e);
             const t = dropTargetAt(c.clientX, c.clientY);
             to = t?.node;
             toAnchor = t?.anchor;
+            toPort = t?.port;
           }
-          if (to && to !== state.fromNode.id) editing.connect(state.fromNode.id, to, { source: anchorOf(state.fromHandle?.id), target: toAnchor });
+          if (to && to !== state.fromNode.id) editing.connect(state.fromNode.id, to, { source: anchorOf(state.fromHandle?.id), target: toAnchor }, { source: portOf(state.fromHandle?.id), target: toPort });
         }}
         onEdgeClick={(_, edge) => (editing?.selectArrow(undefined), editing?.selectEdge(edge.id))}
         elementsSelectable={selecting}
@@ -593,8 +612,11 @@ function AbsNode({ id, data, width: liveW, height: liveH }: NodeProps<Node<NodeD
   const style = info?.style ?? {};
   const shape = node.role === 'block' ? 'rectangle' : node.role === 'frame' ? 'rectangle' : (info?.shape ?? 'rectangle');
   const canEdit = !!editing && node.role !== 'stub';
-  // A block's connections attach through its ports (ADR-0006): no points to fix them to.
-  const points = canEdit && node.role !== 'block' ? connectionPoints(shape) : [];
+  // A module instance is connected through its declared ports (ADR-0006): they are its points.
+  // Anything else, collapsed or not, has draw.io's points on its outline.
+  const instance = !!info?.instanceOf;
+  const points = canEdit && !instance ? connectionPoints(shape) : [];
+  const portPoints = canEdit && instance ? node.ports.filter((p) => p.explicit) : [];
   const handles = (
     <>
       {/* React Flow draws edges between handles; ours follow the stored routes, these are only their nominal ends. */}
@@ -611,6 +633,17 @@ function AbsNode({ id, data, width: liveW, height: liveH }: NodeProps<Node<NodeD
             title="Drag to connect"
           />
         ))}
+      {portPoints.map((p) => (
+        <Handle
+          key={portHandleId(p.id)}
+          id={portHandleId(p.id)}
+          type="source"
+          position={SIDE_POS[p.side]}
+          className="abs-point abs-port-point"
+          style={{ left: p.x - node.x + p.width / 2, top: p.y - node.y + p.height / 2, right: 'auto', bottom: 'auto', transform: 'translate(-50%, -50%)' }}
+          title={`${p.label}: drag to connect through this port`}
+        />
+      ))}
       {canEdit && node.element !== viewId && (
         <NodeResizer
           nodeId={id}

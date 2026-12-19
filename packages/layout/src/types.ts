@@ -94,6 +94,8 @@ export interface ArrowEnd {
   y: number;
   node?: string;
   anchor?: Anchor;
+  /** On a module instance: the declared port it is on (instead of an anchor). */
+  port?: string;
 }
 
 /**
