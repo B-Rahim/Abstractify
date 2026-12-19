@@ -170,6 +170,12 @@ describe('two-way sync spike', () => {
     editAndVerify(commented, commented.text, { op: 'delete', path: 'gw.radio' });
   });
 
+  it('refuses parts inside a module instance', () => {
+    const f = corpus('irrigation', 'system.abs');
+    expect(applyEdit(f.file, f.text, { op: 'add', parent: 'radio', id: 'x', kind: 'rectangle' }, { modules: ['RadioLink'] }).error).toMatch(/module instance/);
+    expect(applyEdit(f.file, f.text, { op: 'move', path: 'node.mcu', parent: 'radio' }, { modules: ['RadioLink'] }).error).toMatch(/module instance/);
+  });
+
   it('refuses invalid edits', () => {
     expect(applyEdit(commented.file, commented.text, { op: 'move', path: 'gw', parent: 'gw.cpu' }).error).toMatch(/into itself/);
     expect(applyEdit(commented.file, commented.text, { op: 'rename', path: 'gw.cpu', id: 'radio' }).error).toMatch(/already exists/);

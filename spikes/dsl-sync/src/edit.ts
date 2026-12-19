@@ -39,11 +39,17 @@ interface Splice {
   text: string;
 }
 
-export function applyEdit(file: string, source: string, op: Op): EditResult {
+export interface EditContext {
+  /** Project-wide module names: their instances take attributes only, no parts. */
+  modules?: string[];
+}
+
+export function applyEdit(file: string, source: string, op: Op, ctx: EditContext = {}): EditResult {
   const norm = formatText(file, source);
   if (norm.error) return { error: norm.error };
   const text = norm.text!;
   const idx = new Index(file, text);
+  idx.modules = new Set(ctx.modules ?? []);
 
   let out: { text: string; idDeltas?: Record<string, string>; dropped?: string[] } | { error: string };
   switch (op.op) {
@@ -96,6 +102,7 @@ class Index {
   doc: ast.Document;
   elems = new Map<string, ElemInfo>();
   conns: ConnInfo[] = [];
+  modules = new Set<string>();
 
   constructor(
     public file: string,
@@ -190,7 +197,7 @@ function insertInto(idx: Index, parent: string, stmt: string): Splice | { error:
   if (!parent) return { start: idx.text.length, end: idx.text.length, text: `\n${stmt}\n` };
   const p = idx.elems.get(parent);
   if (!p) return { error: `no element \`${parent}\`` };
-  if (p.node.instanceOf) return { error: 'internal' };
+  if (idx.modules.has(p.node.kind)) return { error: `\`${parent}\` is a module instance; add parts to module \`${p.node.kind}\` instead` };
   const cst = p.node.$cstNode!;
   if (p.node.body) {
     const close = p.node.body.$cstNode!.end - 1;
@@ -315,6 +322,7 @@ function relocate(file: string, idx: Index, op: Extract<Op, { op: 'rename' } | {
   } else {
     const r = idx2.stmtRange(el2.node);
     const stmt = text.slice(r.start, r.end).trim();
+    idx2.modules = idx.modules;
     const ins = insertInto(idx2, newParent, stmt);
     if ('error' in ins) return ins;
     text = splice(text, [{ start: r.start, end: r.end, text: '' }, ins]);
