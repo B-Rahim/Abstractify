@@ -1,0 +1,29 @@
+{
+  "name": "@abstractify/editor",
+  "version": "0.0.1",
+  "type": "module",
+  "description": "Abstractify browser editor, served by `abstractify serve`.",
+  "exports": {
+    "./index.html": "./dist/index.html"
+  },
+  "files": ["dist"],
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p tsconfig.json --noEmit && vite build",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@abstractify/core": "workspace:*",
+    "@abstractify/layout": "workspace:*",
+    "@abstractify/viewer": "workspace:*",
+    "@xyflow/react": "^13.1.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "vite": "^8.4.4"
+  }
+}

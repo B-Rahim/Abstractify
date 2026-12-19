@@ -4,9 +4,15 @@
   "type": "module",
   "description": "Abstractify read-only viewer, built into one self-contained HTML file.",
   "exports": {
-    "./template": "./dist/index.html"
+    "./template": "./dist/index.html",
+    "./canvas": "./src/Canvas.tsx",
+    "./app": "./src/App.tsx",
+    "./data": "./src/data.ts",
+    "./styles.css": "./src/styles.css"
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "dev": "vite",
     "build": "tsc -p tsconfig.json --noEmit && vite build",

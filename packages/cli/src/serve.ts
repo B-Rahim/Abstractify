@@ -1,73 +1,151 @@
-import { watch } from 'node:fs';
-import { createServer, type ServerResponse } from 'node:http';
-import { resolve } from 'node:path';
-import { formatDiagnostic } from '@abstractify/core';
-import { bundleProject, console_, renderHtml, viewerTemplate, type Output } from './commands.js';
+import { randomBytes } from 'node:crypto';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { console_, type Output } from './commands.js';
+import { Workspace, type Change } from './workspace.js';
 
 /**
- * `abstractify serve`: read-only viewer with live reload (ADR-0012). Every
- * change to a project file rebuilds the page and tells open tabs to reload.
+ * `abstractify serve`: the browser editor for the project in `dir` (ADR-0012).
+ *
+ * The server only reads and writes text; the editor parses, edits and lays out
+ * in the browser. API:
+ *   GET  /api/project  the project files, their versions and layout sidecars
+ *   PUT  /api/file     `{ file, text, base }`: write if the file is still at `base`;
+ *                      409 with the current text otherwise
+ *   GET  /api/events   server-sent events: files changed by someone else
+ *
+ * It listens on 127.0.0.1 by default. A web page from another site must not be
+ * able to read or write the project: requests whose Host is not this server
+ * (DNS rebinding) or whose Origin is another site are refused, and writes must
+ * be JSON (which a cross-site form cannot send without a preflight). Every API
+ * call also carries a token that only the page this server served knows.
  */
-export async function serve(dir: string, opts: { port: number; host: string }, io: Output = console_): Promise<void> {
-  const root = resolve(dir);
+export async function serve(dir: string, opts: { port: number; host: string; editorDir?: string }, io: Output = console_): Promise<Server> {
+  const ws = new Workspace(dir);
+  const token = randomBytes(18).toString('base64url');
+  const assets = opts.editorDir ?? editorDist();
   const clients = new Set<ServerResponse>();
-  let page = '';
-
-  // One rebuild at a time: a change during a rebuild queues one more, so an
-  // older, slower rebuild can never overwrite a newer page or sidecar.
-  let running = false;
-  let dirty = false;
-  const rebuild = async (): Promise<void> => {
-    if (running) {
-      dirty = true;
-      return;
-    }
-    running = true;
-    try {
-      const { project, bundle } = await bundleProject(root);
-      // Read on every rebuild, so a rebuilt viewer is picked up without a restart.
-      page = renderHtml(viewerTemplate(), bundle, RELOAD_SCRIPT);
-      const errors = project.diagnostics.length;
-      io.out(errors ? `rebuilt with ${errors} problem(s):` : 'rebuilt');
-      for (const d of project.diagnostics) io.err(formatDiagnostic(d));
-    } catch (e) {
-      io.err(`rebuild failed: ${e instanceof Error ? e.message : String(e)}`);
-    }
-    running = false;
-    if (dirty) {
-      dirty = false;
-      return rebuild();
-    }
-    for (const c of clients) c.write('data: reload\n\n');
+  const send = (c: Change) => {
+    for (const res of clients) res.write(`data: ${JSON.stringify(c)}\n\n`);
   };
-  await rebuild();
-
-  let timer: NodeJS.Timeout | undefined;
-  watch(root, { recursive: true }, (_event, name) => {
-    // Sidecars are written by the rebuild itself.
-    if (!name || /\.layout\.json$/.test(name) || /(^|[\\/])(out|node_modules|\.git)([\\/]|$)/.test(name)) return;
-    if (!/\.(abs|ya?ml)$/.test(name)) return;
-    clearTimeout(timer);
-    timer = setTimeout(() => void rebuild(), 120);
+  ws.watch((c) => {
+    io.out(`${c.file} changed on disk`);
+    send(c);
   });
 
   const server = createServer((req, res) => {
-    if (req.url === '/events') {
+    void handle(req, res).catch((e: unknown) => {
+      io.err(`request failed: ${e instanceof Error ? e.message : String(e)}`);
+      if (!res.headersSent) json(res, 500, { error: 'internal error' });
+      else res.end();
+    });
+  });
+
+  const handle = async (req: IncomingMessage, res: ServerResponse) => {
+    const port = (server.address() as { port: number } | null)?.port ?? opts.port;
+    if (!trustedHost(req.headers.host, port, opts.host)) return void res.writeHead(403).end('forbidden host');
+    const origin = req.headers.origin;
+    if (origin && origin !== `http://${req.headers.host}`) return void res.writeHead(403).end('forbidden origin');
+    const url = new URL(req.url ?? '/', 'http://x');
+    // EventSource cannot set headers: the event stream takes the token in the query.
+    if (url.pathname.startsWith('/api/') && (req.headers['x-abstractify-token'] ?? url.searchParams.get('token')) !== token) return json(res, 403, { error: 'missing or wrong token' });
+
+    if (url.pathname === '/api/project' && req.method === 'GET') return json(res, 200, ws.snapshot());
+    if (url.pathname === '/api/events' && req.method === 'GET') {
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
       res.write(': connected\n\n');
       clients.add(res);
       req.on('close', () => clients.delete(res));
       return;
     }
-    if (req.url === '/' || req.url?.startsWith('/?')) {
-      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
-      res.end(page);
-      return;
+    if (url.pathname === '/api/file' && req.method === 'PUT') {
+      if (!/^application\/json\b/.test(req.headers['content-type'] ?? '')) return json(res, 415, { error: 'send JSON' });
+      const body = await readBody(req, 16 * 1024 * 1024);
+      let msg: { file?: unknown; text?: unknown; base?: unknown };
+      try {
+        msg = JSON.parse(body) as typeof msg;
+      } catch {
+        return json(res, 400, { error: 'invalid JSON' });
+      }
+      if (typeof msg.file !== 'string' || typeof msg.text !== 'string' || !(typeof msg.base === 'string' || msg.base === null)) {
+        return json(res, 400, { error: 'expected { file, text, base }' });
+      }
+      const r = ws.write(msg.file, msg.text, msg.base);
+      return json(res, r.ok ? 200 : 'conflict' in r ? 409 : 400, r);
     }
-    res.writeHead(404).end('not found');
-  });
+    if (url.pathname.startsWith('/api/')) return json(res, 404, { error: 'not found' });
+    if (req.method !== 'GET') return void res.writeHead(405).end();
+    return staticFile(res, assets, url.pathname, token);
+  };
+
   await new Promise<void>((ok) => server.listen(opts.port, opts.host, ok));
-  io.out(`serving ${root} at http://${opts.host}:${opts.port}/ (Ctrl+C to stop)`);
+  const port = (server.address() as { port: number }).port;
+  io.out(`editing ${ws.root} at http://${opts.host === '0.0.0.0' ? 'localhost' : opts.host}:${port}/ (Ctrl+C to stop)`);
+  server.on('close', () => ws.close());
+  return server;
 }
 
-const RELOAD_SCRIPT = `<script>new EventSource('/events').onmessage = () => location.reload();</script>`;
+/** Host names a browser uses to reach this server; anything else is a rebinding attack. */
+function trustedHost(host: string | undefined, port: number, bound: string): boolean {
+  if (!host) return false;
+  const names = new Set(['localhost', '127.0.0.1', '[::1]', bound.includes(':') ? `[${bound}]` : bound]);
+  return [...names].some((n) => host === `${n}:${port}` || (port === 80 && host === n));
+}
+
+function json(res: ServerResponse, status: number, body: unknown): void {
+  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+  res.end(JSON.stringify(body));
+}
+
+function readBody(req: IncomingMessage, limit: number): Promise<string> {
+  return new Promise((ok, fail) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    req.on('data', (c: Buffer) => {
+      size += c.length;
+      if (size > limit) {
+        fail(new Error('request too large'));
+        req.destroy();
+      } else chunks.push(c);
+    });
+    req.on('end', () => ok(Buffer.concat(chunks).toString('utf8')));
+    req.on('error', fail);
+  });
+}
+
+const TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.json': 'application/json',
+  '.woff2': 'font/woff2',
+  '.png': 'image/png',
+};
+
+function staticFile(res: ServerResponse, dir: string, path: string, token: string): void {
+  let rel: string;
+  try {
+    rel = normalize(decodeURIComponent(path)).replace(/^[\\/]+/, '');
+  } catch {
+    return void res.writeHead(400).end();
+  }
+  let full = resolve(dir, rel || 'index.html');
+  if (!full.startsWith(resolve(dir) + sep) && full !== resolve(dir)) return void res.writeHead(404).end();
+  // Unknown paths are the editor's own routes.
+  if (!existsSync(full) || statSync(full).isDirectory()) full = join(dir, 'index.html');
+  if (!existsSync(full)) return void res.writeHead(500).end('The editor is not built. Run `pnpm --filter @abstractify/editor build` first.');
+  const immutable = /[\\/]assets[\\/]/.test(full);
+  res.writeHead(200, { 'content-type': TYPES[extname(full)] ?? 'application/octet-stream', 'cache-control': immutable ? 'public, max-age=31536000, immutable' : 'no-store' });
+  if (full.endsWith('index.html')) {
+    const html = readFileSync(full, 'utf8').replace('</head>', () => `<meta name="abstractify-token" content="${token}"></head>`);
+    return void res.end(html);
+  }
+  res.end(readFileSync(full));
+}
+
+function editorDist(): string {
+  return dirname(fileURLToPath(import.meta.resolve('@abstractify/editor/index.html')));
+}

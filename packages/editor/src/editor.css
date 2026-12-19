@@ -1,0 +1,38 @@
+/* Editor shell on top of the viewer's styles (shared renderer, ADR-0016). */
+.editor .bar { flex-wrap: nowrap; gap: 14px; }
+.editor .crumbs { flex: 1 1 auto; }
+.status { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--bar-dim); white-space: nowrap; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+.status .dot { width: 8px; height: 8px; border-radius: 50%; background: #3fb27f; flex: none; }
+.status.offline .dot { background: #e5484d; }
+.problems-btn.ok { background: transparent; border: 1px solid #3a4f86; color: var(--bar-dim); font-weight: 400; }
+
+.workbench { display: grid; grid-template-columns: 260px 1fr 320px; min-height: 0; }
+.explorer, .properties { background: var(--panel); overflow-y: auto; min-height: 0; }
+.explorer { border-right: 1px solid var(--line); padding: 10px 0; }
+.properties { border-left: 1px solid var(--line); }
+.explorer h3 { font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin: 8px 14px 6px; }
+.explorer ul { list-style: none; margin: 0; padding: 0; }
+.files button { display: grid; width: 100%; text-align: left; background: none; border: 0; padding: 6px 14px; cursor: pointer; }
+.files button:hover { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.files button.active { background: color-mix(in srgb, var(--accent) 10%, transparent); box-shadow: inset 3px 0 0 var(--accent); }
+.f-title { font-weight: 600; }
+.f-name { color: var(--muted); font-size: 12px; }
+.tree-section { margin-top: 10px; }
+.t-row { display: flex; align-items: center; gap: 2px; padding-right: 8px; }
+.t-row.selected { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.t-row.in-view .t-label { font-weight: 600; }
+.t-twist { width: 18px; flex: none; background: none; border: 0; padding: 0; color: var(--muted); cursor: pointer; font-size: 11px; }
+.t-label { flex: 1; display: flex; justify-content: space-between; gap: 8px; text-align: left; background: none; border: 0; padding: 3px 4px; cursor: pointer; border-radius: 4px; white-space: nowrap; overflow: hidden; }
+.t-label:hover { color: var(--accent); }
+.t-kind { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+
+/* Details become a docked panel. */
+.properties .details { position: static; width: auto; border: 0; border-radius: 0; box-shadow: none; height: 100%; }
+.empty-props .muted, .problems .empty { color: var(--muted); margin-top: 14px; }
+
+.banner { position: absolute; top: 0; left: 0; right: 0; z-index: 26; padding: 8px 14px; background: #fff4d6; color: #5c4400; border-bottom: 1px solid #f0d58a; font-size: 13px; }
+
+@media (max-width: 900px) {
+  .workbench { grid-template-columns: 1fr; }
+  .explorer, .properties { display: none; }
+}

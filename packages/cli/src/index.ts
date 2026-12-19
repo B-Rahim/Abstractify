@@ -36,7 +36,7 @@ program
 
 program
   .command('serve')
-  .description('serve the viewer locally and reload it when files change')
+  .description('open the browser editor for a project; follows changes made on disk')
   .argument('[dir]', 'project folder', '.')
   .option('-p, --port <port>', 'port', '4100')
   .option('--host <host>', 'host', '127.0.0.1')
