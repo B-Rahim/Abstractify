@@ -240,8 +240,13 @@ function AbsNode({ data }: NodeProps<Node<NodeData>>) {
   }
 
   const shape = node.role === 'block' ? 'rectangle' : (info?.shape ?? 'rectangle');
-  const fill = String(style.fill ?? 'var(--node-fill)');
   const stroke = String(style.stroke ?? 'var(--node-stroke)');
+  // Light theme: the given fill. Dark theme: a tint of the (stronger) stroke
+  // colour, since pale fills mixed into a dark ground all turn the same grey.
+  const tintSource = style.stroke ?? style.fill;
+  const fill = style.fill
+    ? `light-dark(${String(style.fill)}, color-mix(in srgb, ${String(tintSource)} 30%, var(--node-bg)))`
+    : 'var(--node-fill)';
   const strokeWidth = Number(style['stroke-width'] ?? (node.role === 'block' ? 1.6 : 1.3));
   const dash = style['stroke-dash'] !== undefined ? String(style['stroke-dash']) : undefined;
   const radius = style['border-radius'] !== undefined ? Number(style['border-radius']) : undefined;
@@ -260,16 +265,16 @@ function AbsNode({ data }: NodeProps<Node<NodeData>>) {
   };
 
   return (
-    <div className={cls} style={{ opacity: style.opacity !== undefined ? Number(style.opacity) : undefined }} title={info?.tooltip}>
+    <div className={cls} style={{ opacity: style.opacity !== undefined ? Number(style.opacity) : undefined, ['--tint' as string]: fill }} title={info?.tooltip}>
       {handles}
       <svg className="shape" width={node.width} height={node.height} overflow="visible">
         {/* A collapsed block reads as a stack: there is more inside. */}
         {node.role === 'block' && (
           <g transform="translate(4,4)">
-            <ShapeOutline shape="rectangle" w={node.width} h={node.height} fill={`color-mix(in srgb, ${fill} var(--fill-mix), var(--node-bg))`} stroke={stroke} strokeWidth={1} dash={dash} radius={radius} />
+            <ShapeOutline shape="rectangle" w={node.width} h={node.height} fill="var(--tint)" stroke={stroke} strokeWidth={1} dash={dash} radius={radius} />
           </g>
         )}
-        <ShapeOutline shape={shape} w={node.width} h={node.height} fill={`color-mix(in srgb, ${fill} var(--fill-mix), var(--node-bg))`} stroke={stroke} strokeWidth={strokeWidth} dash={dash} radius={radius} />
+        <ShapeOutline shape={shape} w={node.width} h={node.height} fill="var(--tint)" stroke={stroke} strokeWidth={strokeWidth} dash={dash} radius={radius} />
       </svg>
       <div className={`node-text ${node.role === 'block' ? 'block-text' : ''}`} style={textStyle}>
         <div className="node-label">{node.label}</div>

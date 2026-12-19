@@ -1,10 +1,10 @@
 # Built-in sample library: electronics, embedded and FPGA.
 library hardware "Hardware" {
-  kind mcu       "Microcontroller" { shape: rectangle, style { fill: "#e6f4ea", stroke: "#2f8a4f" } }
-  kind sensor    "Sensor"          { shape: rounded,   style { fill: "#e6f4ea", stroke: "#2f8a4f" } }
-  kind actuator  "Actuator"        { shape: rounded,   style { fill: "#e6f4ea", stroke: "#2f8a4f" } }
-  kind regulator "Regulator"       { shape: rectangle, style { fill: "#fdf1e3", stroke: "#c27a1e" } }
-  kind ipblock   "IP block"        { shape: rectangle, style { fill: "#fdf1e3", stroke: "#c27a1e" } }
-  kind bus       "Bus"             { shape: hexagon,   style { fill: "#fdf1e3", stroke: "#c27a1e" } }
-  kind connector "Connector"       { shape: parallelogram }
+  kind mcu       "Microcontroller" { shape: rectangle,     style { fill: "#e2f5e7", stroke: "#22964a" } }
+  kind sensor    "Sensor"          { shape: rounded,       style { fill: "#dff3fa", stroke: "#0e8fb8" } }
+  kind actuator  "Actuator"        { shape: rounded,       style { fill: "#ffe8e3", stroke: "#e0482b" } }
+  kind regulator "Regulator"       { shape: rectangle,     style { fill: "#fff4d6", stroke: "#c98a00" } }
+  kind ipblock   "IP block"        { shape: rectangle,     style { fill: "#f6e6fb", stroke: "#a83fc7" } }
+  kind bus       "Bus"             { shape: hexagon,       style { fill: "#eceff3", stroke: "#5d6b7e" } }
+  kind connector "Connector"       { shape: parallelogram, style { fill: "#f3ede6", stroke: "#8a6a4a" } }
 }
