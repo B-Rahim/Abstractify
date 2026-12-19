@@ -69,7 +69,12 @@
 .editing .react-flow__node:hover .abs-point, .react-flow__node .abs-point.connectingto, .react-flow__node .abs-point.connectingfrom { opacity: 1; }
 .react-flow__node .abs-point.connectingto::before, .react-flow__node .abs-point.connectingto::after { width: 13px; height: 2.4px; }
 /* While a connection is being drawn, every shape shows its points (they are the targets). */
-.react-flow.connecting .editing .abs-point, .editing .react-flow:has(.react-flow__connectionline) .abs-point { opacity: 0.85; }
+.editing .react-flow:has(.react-flow__connectionline) .abs-point, .editing.rewiring .abs-point { opacity: 0.85; }
+/* The point an end would attach to if released now. */
+.editing.rewiring .abs-point.drop-at { opacity: 1; }
+.editing.rewiring .abs-point.drop-at::before, .editing.rewiring .abs-point.drop-at::after { width: 13px; height: 2.4px; }
+/* The shape an end would float on if released now. */
+.editing.rewiring .react-flow__node.drop-at > .abs-node { outline: 1.5px dashed var(--accent); outline-offset: 2px; }
 /* Resize handles on the selected shape. */
 .abs-resize-handle { width: 8px !important; height: 8px !important; border-radius: 2px; background: var(--bg) !important; border: 1.5px solid var(--accent) !important; }
 .abs-resize-line { border-color: var(--accent) !important; border-style: dashed !important; }

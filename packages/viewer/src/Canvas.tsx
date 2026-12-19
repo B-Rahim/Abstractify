@@ -254,7 +254,22 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
     dot.setPointerCapture(e.pointerId);
     const fixed = end === 'source' ? ve.points[ve.points.length - 1]! : ve.points[0]!;
     setRewire({ edge: edgeId, end, fixed, at: at(e) });
-    const move = (m: PointerEvent) => setRewire((r) => (r ? { ...r, at: rewireCtx.current.pointer(m) } : r));
+    // What a release here would attach to, marked while dragging (hover doesn't
+    // reach other elements while the handle holds the pointer).
+    let marked: Element[] = [];
+    const mark = (x: number, y: number) => {
+      marked.forEach((el) => el.classList.remove('drop-at'));
+      const hit = document.elementFromPoint(x, y);
+      const t = dropTargetAt(x, y);
+      const point = t?.anchor ? hit?.closest('.abs-point') : undefined;
+      const node = t && !t.anchor ? hit?.closest('.react-flow__node') : undefined;
+      marked = [point, node].filter((el): el is Element => !!el);
+      marked.forEach((el) => el.classList.add('drop-at'));
+    };
+    const move = (m: PointerEvent) => {
+      mark(m.clientX, m.clientY);
+      setRewire((r) => (r ? { ...r, at: rewireCtx.current.pointer(m) } : r));
+    };
     const stop = () => {
       dot.removeEventListener('pointermove', move);
       dot.removeEventListener('pointerup', up);
@@ -262,6 +277,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
       dot.removeEventListener('lostpointercapture', stop);
       removeEventListener('keydown', key, true);
       endRewire.current = undefined;
+      marked.forEach((el) => el.classList.remove('drop-at'));
       setRewire(undefined);
     };
     const up = (u: PointerEvent) => {
@@ -327,7 +343,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
       <Editing.Provider value={editingCtx}>
       <div
         ref={wrap}
-        className={editing ? 'editing' : undefined}
+        className={editing ? `editing${rewire ? ' rewiring' : ''}` : undefined}
         style={{ width: '100%', height: '100%' }}
         onDoubleClick={(e) => {
           if (!editing || !(e.target as Element).classList.contains('react-flow__pane')) return;
