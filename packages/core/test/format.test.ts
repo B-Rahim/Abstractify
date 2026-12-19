@@ -23,6 +23,16 @@ describe('formatText', () => {
     expect(fmt('m = container {\n  port = rectangle\n}\n')).toBe('m = container {\n  port = rectangle\n}\n');
   });
 
+  it('keeps a comment with the statement whose last line it is on', () => {
+    // One-line statement: stays trailing.
+    expect(fmt('a = rectangle "A" { tech: "x" } # about a\nb = rectangle\n')).toBe('a = rectangle "A" { tech: "x" } # about a\nb = rectangle\n');
+    // Printed on several lines, or written after a closing brace: printed above it, and stable.
+    const out = '# about a\na = rectangle "A" {\n  x = rectangle\n}\n\nb = rectangle\n';
+    expect(fmt('a = rectangle "A" { x = rectangle } # about a\nb = rectangle\n')).toBe(out);
+    expect(fmt('a = rectangle "A" {\n  x = rectangle\n} # about a\nb = rectangle\n')).toBe(out);
+    expect(fmt(out)).toBe(out);
+  });
+
   it('is idempotent', () => {
     const messy = 'b=circle\n# about a\na   =   rectangle "A"{tech:"x"}\na->b->c\nc = rectangle';
     expect(fmt(fmt(messy))).toBe(fmt(messy));

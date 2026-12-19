@@ -117,9 +117,10 @@ class Printer {
       const a: Attached = { leading, blankBefore: (gap.match(/\n/g)?.length ?? 0) >= 2 };
       const lineEnd = this.text.indexOf('\n', cst.end);
       const t = this.comments.find((c) => !c.attached && c.offset >= cst.end && c.end <= (lineEnd < 0 ? this.text.length : lineEnd));
-      // Only a one-line statement keeps a trailing comment: after a closing
-      // brace it would move to the opening line, so it leads the next one instead.
-      if (t && !cst.text.includes('\n') && this.text.slice(cst.end, t.offset).trim() === '') {
+      // A comment on the line where a statement ends belongs to that statement,
+      // also after a closing brace. It stays trailing only if the statement prints
+      // on one line; otherwise it is printed above the statement.
+      if (t && this.text.slice(cst.end, t.offset).trim() === '') {
         t.attached = true;
         a.trailing = t.text;
       }
@@ -251,7 +252,8 @@ class Printer {
       if (out.length && (s.section !== prevSection || s.blankBefore || s.lines.length > 1 || prevMulti)) out.push('');
       out.push(...s.leading);
       if (s.cols) out.push(...alignGroup(stmts.slice(i, j)));
-      else s.lines.forEach((l, k) => out.push(l + (k === 0 && s.trailing ? ` ${s.trailing}` : '')));
+      else if (s.lines.length > 1) out.push(...(s.trailing ? [s.trailing] : []), ...s.lines);
+      else out.push(s.lines[0]! + (s.trailing ? ` ${s.trailing}` : ''));
       prevSection = s.section;
       i = j;
     }
@@ -300,8 +302,10 @@ class Printer {
     for (const c of kids) {
       const a = this.attached.get(c) ?? { leading: [], blankBefore: false };
       if (a.blankBefore && out.length) out.push('');
-      for (const l of a.leading) out.push(INDENT + l);
-      render(c).forEach((l, k) => out.push(INDENT + l + (k === 0 && a.trailing ? ` ${a.trailing}` : '')));
+      const lines = render(c);
+      const above = lines.length > 1 && a.trailing ? [a.trailing] : [];
+      for (const l of [...a.leading, ...above]) out.push(INDENT + l);
+      lines.forEach((l, k) => out.push(INDENT + l + (k === 0 && a.trailing && !above.length ? ` ${a.trailing}` : '')));
     }
     for (const l of this.dangling.get(owner) ?? []) out.push(INDENT + l);
     return out;
