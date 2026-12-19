@@ -106,19 +106,22 @@ const anchorOf = (id: string | null | undefined): Anchor | undefined => {
   const [side, at] = (id ?? '').split(':');
   return side && at && ['left', 'right', 'top', 'bottom'].includes(side) ? { side: side as Anchor['side'], at: Number(at) } : undefined;
 };
-/**
- * What a connection end dropped at a screen position attaches to: a node, at
- * the connection point under the pointer if any. Not a frame's empty inside
- * (releasing there must not connect to the frame), nor a stub.
- */
 export interface DropTarget {
   node: string;
   anchor: Anchor | undefined;
   /** A module instance's declared port. */
   port?: string;
 }
+/**
+ * What a connection end dropped at a screen position attaches to: a node, at
+ * the connection point under the pointer if any. Not a frame's empty inside
+ * (releasing there must not connect to the frame), nor a stub.
+ */
 function dropTargetAt(clientX: number, clientY: number): DropTarget | undefined {
-  const hit = document.elementFromPoint(clientX, clientY);
+  // The topmost shape or point under the pointer, through whatever is drawn over
+  // it: connections (their wide hit areas run along the ports they leave),
+  // arrows, the dragged end's own dot.
+  const hit = document.elementsFromPoint(clientX, clientY).find((e) => e.closest('.react-flow__node'));
   const el = hit?.closest('.react-flow__node');
   const node = el?.getAttribute('data-id');
   if (!el || !node) return undefined;
@@ -159,6 +162,8 @@ type NodeData = {
   interactive: boolean;
   /** The only selected node: it shows resize handles. */
   solo?: boolean;
+  /** A connection end is aimed at this node: at one of its points (handle id), or its body (true). */
+  over?: string | true;
 };
 
 /** What a left-drag on the canvas does: select (a box over empty space) or pan (hand). */
@@ -223,6 +228,18 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
     return () => removeEventListener('keydown', onKey);
   }, [!!editing]);
   const selecting = !!editing && tool === 'select';
+
+  // While a connection is drawn, or an edge's or arrow's end is dragged: the shape
+  // under the pointer (it shows its points) and the point the end would take.
+  // React state, drawn by the nodes themselves: classes added to React Flow's
+  // elements by hand are lost whenever it redraws them.
+  const [aiming, setAiming] = useState(false);
+  const [over, setOver] = useState<{ node: string; handle?: string }>();
+  const aimAt = useCallback((x: number, y: number) => {
+    const t = dropTargetAt(x, y);
+    const handle = t?.port ? portHandleId(t.port) : t?.anchor ? handleId(t.anchor) : undefined;
+    setOver((o) => (!t ? undefined : o?.node === t.node && o.handle === handle ? o : { node: t.node, ...(handle ? { handle } : {}) }));
+  }, []);
   const byId = useMemo(() => new Map(view.nodes.map((n) => [n.id, n])), [view]);
   const selectionKey = editing?.selection.join('\n') ?? '';
   const chosen = useMemo(() => new Set(selectionKey ? selectionKey.split('\n') : []), [selectionKey]);
@@ -237,6 +254,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
         const state = editing ? (picked ? 'selected' : 'normal') : !focus ? 'normal' : n.id === focus ? 'focus' : lit.has(n.id) ? 'lit' : 'dim';
         const data: NodeData = { node: n, state, interactive };
         if (picked && chosen.size === 1) data.solo = true;
+        if (over?.node === n.id) data.over = over.handle ?? true;
         const info = n.element ? bundle.elements[key(view.diagram, n.element)] : undefined;
         if (info) data.info = info;
         return {
@@ -256,7 +274,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
           selected: picked,
         };
       }),
-    [view, byId, bundle, focus, lit, interactive, editing, chosen, selecting],
+    [view, byId, bundle, focus, lit, interactive, editing, chosen, selecting, over],
   );
 
   // Dragging moves the nodes here; the drop is laid out by the editor and comes back as a new view.
@@ -300,8 +318,8 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
   // One drag at a time, owned by the dot that started it (pointer capture): a
   // lost or cancelled pointer, Escape, or unmounting ends it without an edit.
   const [rewire, setRewire] = useState<Rewire>();
-  const rewireCtx = useRef({ view, editing, pointer });
-  rewireCtx.current = { view, editing, pointer };
+  const rewireCtx = useRef({ view, editing, pointer, aimAt });
+  rewireCtx.current = { view, editing, pointer, aimAt };
   const endRewire = useRef<() => void>(undefined);
   useEffect(() => () => endRewire.current?.(), []);
   const startRewire = useCallback((kind: 'edge' | 'arrow', edgeId: string, end: 'source' | 'target', e: React.PointerEvent) => {
@@ -316,23 +334,10 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
     dot.setPointerCapture(e.pointerId);
     const fixed = ve ? (end === 'source' ? ve.points[ve.points.length - 1]! : ve.points[0]!) : arrow![end === 'source' ? 'target' : 'source'];
     setRewire({ kind, edge: edgeId, end, fixed: { x: fixed.x, y: fixed.y }, at: at(e) });
-    // What a release here would attach to, marked while dragging (hover doesn't
+    // What a release here would attach to, shown while dragging (hover doesn't
     // reach other elements while the handle holds the pointer).
-    let marked: [Element, string][] = [];
-    const mark = (x: number, y: number) => {
-      marked.forEach(([el, c]) => el.classList.remove(c));
-      const hit = document.elementFromPoint(x, y);
-      const t = dropTargetAt(x, y);
-      const node = t ? hit?.closest('.react-flow__node') : undefined;
-      const point = t?.anchor ? hit?.closest('.abs-point') : undefined;
-      marked = [];
-      if (node) marked.push([node, 'drop-over']); // shows that shape's points
-      if (point) marked.push([point, 'drop-at']); // the point it would attach to
-      else if (node) marked.push([node, 'drop-float']); // or the body it would float on
-      marked.forEach(([el, c]) => el.classList.add(c));
-    };
     const move = (m: PointerEvent) => {
-      mark(m.clientX, m.clientY);
+      rewireCtx.current.aimAt(m.clientX, m.clientY);
       setRewire((r) => (r ? { ...r, at: rewireCtx.current.pointer(m) } : r));
     };
     const stop = () => {
@@ -342,7 +347,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
       dot.removeEventListener('lostpointercapture', stop);
       removeEventListener('keydown', key, true);
       endRewire.current = undefined;
-      marked.forEach(([el, c]) => el.classList.remove(c));
+      setOver(undefined);
       setRewire(undefined);
     };
     const up = (u: PointerEvent) => {
@@ -414,7 +419,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
       <Editing.Provider value={editingCtx}>
       <div
         ref={wrap}
-        className={editing ? `editing tool-${tool}${rewire ? ' rewiring' : ''}` : undefined}
+        className={editing ? `editing tool-${tool}${rewire || aiming ? ' aiming' : ''}` : undefined}
         style={{ width: '100%', height: '100%' }}
         onDoubleClick={(e) => {
           if (!editing || !(e.target as Element).classList.contains('react-flow__pane')) return;
@@ -510,6 +515,14 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
           if (!moves.length) return;
           const parent = dragging.length === 1 ? reparentTarget(node.id, pointer(clientOf(e))) : undefined;
           editing.move(moves, parent !== undefined ? { node: node.id, parent } : undefined);
+        }}
+        onConnectStart={() => {
+          // Drawing a new connection: follow the pointer as a rewire does.
+          const follow = (m: PointerEvent) => aimAt(m.clientX, m.clientY);
+          const done = () => (removeEventListener('pointermove', follow), removeEventListener('pointerup', done, true), setAiming(false), setOver(undefined));
+          addEventListener('pointermove', follow);
+          addEventListener('pointerup', done, true);
+          setAiming(true);
         }}
         onConnectEnd={(e, state: FinalConnectionState) => {
           if (!editing || !state.fromNode) return;
@@ -608,7 +621,7 @@ function AbsNode({ id, data, width: liveW, height: liveH }: NodeProps<Node<NodeD
   const flow = useReactFlow();
   const actions = useContext(Actions);
   const { editing, dropTarget, viewId } = useContext(Editing);
-  const cls = `abs-node role-${node.role} state-${state}${dropTarget === node.id ? ' drop-target' : ''}`;
+  const cls = `abs-node role-${node.role} state-${state}${dropTarget === node.id ? ' drop-target' : ''}${data.over ? ` drop-over${data.over === true ? ' drop-float' : ''}` : ''}`;
   const style = info?.style ?? {};
   const shape = node.role === 'block' ? 'rectangle' : node.role === 'frame' ? 'rectangle' : (info?.shape ?? 'rectangle');
   const canEdit = !!editing && node.role !== 'stub';
@@ -628,7 +641,7 @@ function AbsNode({ id, data, width: liveW, height: liveH }: NodeProps<Node<NodeD
             id={handleId(a)}
             type="source"
             position={SIDE_POS[a.side]}
-            className="abs-point"
+            className={`abs-point${data.over === handleId(a) ? ' drop-at' : ''}`}
             style={a.side === 'left' || a.side === 'right' ? { top: `${a.at * 100}%` } : { left: `${a.at * 100}%` }}
             title="Drag to connect"
           />
@@ -639,7 +652,7 @@ function AbsNode({ id, data, width: liveW, height: liveH }: NodeProps<Node<NodeD
           id={portHandleId(p.id)}
           type="source"
           position={SIDE_POS[p.side]}
-          className="abs-point abs-port-point"
+          className={`abs-point abs-port-point${data.over === portHandleId(p.id) ? ' drop-at' : ''}`}
           style={{ left: p.x - node.x + p.width / 2, top: p.y - node.y + p.height / 2, right: 'auto', bottom: 'auto', transform: 'translate(-50%, -50%)' }}
           title={`${p.label}: drag to connect through this port`}
         />

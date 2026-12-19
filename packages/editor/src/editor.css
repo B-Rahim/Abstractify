@@ -86,12 +86,12 @@
 .react-flow__node .abs-point.connectingto::before, .react-flow__node .abs-point.connectingto::after { width: 13px; height: 2.4px; }
 /* While a connection is being drawn, every shape shows its points (they are the targets). */
 /* While an end is dragged: only the shape under the pointer shows its points (draw.io). */
-.editing.rewiring .react-flow__node.drop-over .abs-point { opacity: 0.85; }
+.editing.aiming .abs-node.drop-over .abs-point { opacity: 0.85; }
 /* The point an end would attach to if released now. */
-.editing.rewiring .abs-point.drop-at { opacity: 1; }
-.editing.rewiring .abs-point.drop-at::before, .editing.rewiring .abs-point.drop-at::after { width: 13px; height: 2.4px; }
+.editing.aiming .abs-node.drop-over .abs-point.drop-at { opacity: 1; }
+.editing.aiming .abs-point.drop-at::before, .editing.aiming .abs-point.drop-at::after { width: 13px; height: 2.4px; }
 /* The shape an end would float on if released now. */
-.editing.rewiring .react-flow__node.drop-float > .abs-node { outline: 1.5px dashed var(--accent); outline-offset: 2px; }
+.editing.aiming .abs-node.drop-float { outline: 1.5px dashed var(--accent); outline-offset: 2px; }
 /* Resize handles on the selected shape. */
 .abs-resize-handle { width: 8px !important; height: 8px !important; border-radius: 2px; background: var(--bg) !important; border: 1.5px solid var(--accent) !important; }
 .abs-resize-line { border-color: var(--accent) !important; border-style: dashed !important; }
@@ -116,11 +116,11 @@
 .abs-arrows.editable .arrow-hit { stroke: transparent; stroke-width: 12; pointer-events: stroke; cursor: move; }
 .abs-arrows.editable .abs-arrow:hover .arrow-line { stroke: var(--accent); }
 /* While an end is dragged, the pointer is over the arrow itself: let the drop find the shape beneath. */
-.editing.rewiring .abs-arrows .arrow-hit { pointer-events: none; }
+.editing.aiming .abs-arrows .arrow-hit { pointer-events: none; }
 .library .arrow-tile svg { color: currentColor; }
 
 /* A module instance's declared ports are its connection points: a ring over the port. */
 .editing .abs-port-point { width: 15px !important; height: 15px !important; }
 .editing .abs-port-point::before { width: 13px; height: 13px; background: transparent; border: 1.8px solid var(--accent); border-radius: 3px; transform: translate(-50%, -50%); box-sizing: border-box; }
 .editing .abs-port-point::after { display: none; }
-.editing.rewiring .abs-port-point.drop-at::before, .react-flow__node .abs-port-point.connectingto::before { width: 17px; height: 17px; }
+.editing.aiming .abs-port-point.drop-at::before, .react-flow__node .abs-port-point.connectingto::before { width: 17px; height: 17px; }
