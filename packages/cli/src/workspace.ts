@@ -15,13 +15,26 @@ export interface Snapshot {
   project: ProjectInput;
   /** Why `abstractify.yml` could not be read; the last good settings (or defaults) are used. */
   configError?: string;
-  /** Every editable file's version: `.abs` files and `abstractify.yml`. */
+  /** Every editable file's version: `.abs` files, their layout sidecars (by sidecar path) and `abstractify.yml`. */
   versions: Record<string, string>;
   /** Layout sidecars by diagram file, as stored (any version). */
   sidecars: Record<string, unknown>;
 }
 
-export type WriteResult = { ok: true; version: string } | { ok: false; conflict: true; text: string | null; version: string | null } | { ok: false; error: string };
+/**
+ * A refused sidecar write also says which version of the diagram's text is on
+ * disk (`textVersion`): the layout was for another one.
+ */
+export type WriteResult = { ok: true; version: string } | { ok: false; conflict: true; text: string | null; version: string | null; textVersion?: string | null } | { ok: false; error: string };
+
+/** The diagram text a layout was laid out for: a sidecar is written only for the text on disk. */
+export interface LayoutFor {
+  file: string;
+  version: string | null;
+}
+
+/** `system.abs` → `system.layout.json`. */
+export const sidecarOf = (file: string) => file.replace(/\.abs$/, '.layout.json');
 
 export interface Change {
   file: string;
@@ -103,9 +116,10 @@ export class Workspace {
     if (yml !== null) remember('abstractify.yml', versionOf(yml));
     const sidecars: Record<string, unknown> = {};
     for (const f of files) {
-      const p = f.file.replace(/\.abs$/, '.layout.json');
+      const p = sidecarOf(f.file);
       const text = this.readText(p);
       if (text === null) continue;
+      remember(p, versionOf(text));
       try {
         sidecars[f.file] = JSON.parse(text);
       } catch {
@@ -127,14 +141,23 @@ export class Workspace {
 
   /**
    * Writes `text` if the file is still at `base` (null: the file must not exist).
-   * Sidecars are layout, not content: they are written whatever their version.
+   * A layout sidecar is written only for the diagram text it was laid out for
+   * (`layoutFor`, required): another program may have changed both, and a
+   * layout made for older text, or on top of an older layout, must not replace
+   * theirs.
    */
-  write(file: string, text: string, base: string | null): WriteResult {
+  write(file: string, text: string, base: string | null, layoutFor?: LayoutFor): WriteResult {
     const full = this.pathOf(file);
     if (!full) return { ok: false, error: `\`${file}\` is not a file the editor may write` };
+    const sidecar = file.endsWith('.layout.json');
+    if (sidecar && (!layoutFor || sidecarOf(layoutFor.file) !== file)) return { ok: false, error: `a layout is written with the diagram text it is for` };
     const current = this.readText(file);
     const now = current === null ? null : versionOf(current);
-    if (!file.endsWith('.layout.json') && now !== base) return { ok: false, conflict: true, text: current, version: now };
+    if (sidecar) {
+      const t = this.readText(layoutFor!.file);
+      const textVersion = t === null ? null : versionOf(t);
+      if (now !== base || textVersion !== layoutFor!.version) return { ok: false, conflict: true, text: current, version: now, textVersion };
+    } else if (now !== base) return { ok: false, conflict: true, text: current, version: now };
     const version = versionOf(text);
     mkdirSync(dirname(full), { recursive: true });
     // Write then rename, so a watcher or an agent never reads half a file.

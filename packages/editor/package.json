@@ -4,7 +4,8 @@
   "type": "module",
   "description": "Abstractify browser editor, served by `abstractify serve`.",
   "exports": {
-    "./index.html": "./dist/index.html"
+    "./index.html": "./dist/index.html",
+    "./model": "./src/model.ts"
   },
   "files": ["dist"],
   "scripts": {

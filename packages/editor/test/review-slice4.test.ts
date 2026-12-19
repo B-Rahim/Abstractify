@@ -41,10 +41,12 @@ function server(opts: { corpus?: string; files?: Record<string, string>; root?: 
   let gate: Promise<void> | undefined;
   let release: () => void = () => {};
   const io = {
-    async write(file: string, t: string, base: string | null): Promise<WriteResult> {
+    async write(file: string, t: string, base: string | null, layoutFor?: { file: string; version: string | null }): Promise<WriteResult> {
       if (gate) await gate;
       writes.push({ file, text: t });
-      if (!file.endsWith('.layout.json') && (versions.get(file) ?? null) !== base) return { ok: false, conflict: true, text: disk.get(file) ?? null, version: versions.get(file) ?? null };
+      // The server's rule: every file at its base version; a layout also only for the diagram text on disk.
+      const stale = (versions.get(file) ?? null) !== base || (!!layoutFor && (versions.get(layoutFor.file) ?? null) !== layoutFor.version);
+      if (stale) return { ok: false, conflict: true, text: disk.get(file) ?? null, version: versions.get(file) ?? null, ...(layoutFor ? { textVersion: versions.get(layoutFor.file) ?? null } : {}) };
       disk.set(file, t);
       const v = `v${++n}`;
       versions.set(file, v);
