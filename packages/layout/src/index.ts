@@ -26,6 +26,8 @@ export interface SidecarView {
   hash: string;
   view: View;
   pinned?: string[];
+  /** Nodes whose size a human set (resized): reconcile keeps it instead of measuring. */
+  sized?: string[];
 }
 
 /** What older versions stored; read, and upgraded on the next write. */
@@ -66,13 +68,14 @@ export async function layoutDiagram(diagram: Diagram, previous?: Sidecar | Sidec
     const old = prev.views[id];
     let view: View;
     let pinned = old?.pinned ?? [];
+    let sized = old?.sized ?? [];
     if (old && old.hash === hash) {
       view = old.view;
     } else {
       // Sizes without ELK when possible; ELK when something needs arranging.
       const fresh = (old && measureView(graph, diagram.file, old.view)) || (await layoutGraph(graph, diagram.file));
       if (old) {
-        const r = reconcile(old.view, new Set(pinned), graph, fresh);
+        const r = reconcile(old.view, new Set(pinned), graph, fresh, new Set(sized));
         view = r.view;
         if (r.conflicts.length) conflicts[id] = r.conflicts;
       } else {
@@ -80,10 +83,11 @@ export async function layoutDiagram(diagram: Diagram, previous?: Sidecar | Sidec
       }
       const ids = new Set(view.nodes.map((n) => n.id));
       pinned = pinned.filter((p) => ids.has(p));
+      sized = sized.filter((p) => ids.has(p));
       relaidOut.push(id);
     }
     views.push(view);
-    sidecar.views[id] = { hash, view, ...(pinned.length ? { pinned } : {}) };
+    sidecar.views[id] = { hash, view, ...(pinned.length ? { pinned } : {}), ...(sized.length ? { sized } : {}) };
   }
   return { views, sidecar, relaidOut, conflicts };
 }
@@ -98,7 +102,8 @@ export async function relayoutView(diagram: Diagram, sidecar: Sidecar, viewId: s
   return { ...sidecar, views: { ...sidecar.views, [viewId]: { hash: structureHash(graph), view } } };
 }
 
-export { moveNodes, applyIdDeltas, type NodeMove } from './edit.js';
+export { moveNodes, resizeNode, setAnchor, applyIdDeltas, type NodeMove } from './edit.js';
+export { anchorPoint, anchorable } from './reconcile.js';
 
 /**
  * Everything the stored view holds besides coordinates: nodes, roles, labels,

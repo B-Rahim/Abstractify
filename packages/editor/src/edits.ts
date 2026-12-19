@@ -1,4 +1,4 @@
-import { findElement, type Diagram, type Project } from '@abstractify/core';
+import { CORE_SHAPES, findElement, type Diagram, type Project } from '@abstractify/core';
 
 /**
  * Pure helpers for canvas editing: which frame a drop lands in, fresh ids,
@@ -62,6 +62,16 @@ export function kindChoices(project: Project): KindChoice[] {
   const modules = project.modules.map((m) => ({ name: m, label: m, group: 'module', shape: 'rectangle' }));
   const byLabel = (a: KindChoice, b: KindChoice) => a.group.localeCompare(b.group) || a.label.localeCompare(b.label);
   return [...lib.sort(byLabel), ...modules.sort(byLabel), ...shapes.sort(byLabel)];
+}
+
+/**
+ * What the library palette offers: the neutral core shapes, each once (as
+ * draw.io's General palette). Domain kinds and modules repeat these looks with
+ * other colours and meanings; they are reached through the quick picker.
+ */
+export function shapeChoices(choices: KindChoice[]): KindChoice[] {
+  const order = Object.keys(CORE_SHAPES);
+  return choices.filter((c) => c.group === 'shape').sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name));
 }
 
 /** Picker search: every word must appear in the label, name or group. */

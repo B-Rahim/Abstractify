@@ -3,8 +3,8 @@
  * following renames so positions survive them (ADR-0021).
  */
 import type { Sidecar, SidecarView } from './index.js';
-import { withRoutes } from './reconcile.js';
-import type { View, ViewEdge, ViewNode } from './types.js';
+import { anchorable, portOnBorder, withRoutes } from './reconcile.js';
+import type { Anchor, View, ViewEdge, ViewNode } from './types.js';
 
 /** Frame padding; matches FRAME_OPTIONS in elk.ts. */
 const PAD = { top: 46, left: 22, right: 22, bottom: 22 };
@@ -66,13 +66,110 @@ export function moveNodes(sidecar: Sidecar, viewId: string, moves: NodeMove[]): 
     }
   }
 
-  // Moved positions before frames grow: routes are compared against this.
-  const beforeGrowth = [...nodes.values()].map((n) => ({ ...n }));
+  // Routes between two nodes that moved together keep their shape; routes with
+  // one end moved are drawn again.
+  const force = new Set<string>();
+  const shifted: ViewEdge[] = entry.view.edges.map((e) => {
+    const a = moved.get(e.source);
+    const b = moved.get(e.target);
+    if (!a && !b) return e;
+    if (!a || !b || a.dx !== b.dx || a.dy !== b.dy) {
+      force.add(e.id);
+      return e;
+    }
+    const out: ViewEdge = { ...e, points: e.points.map((p) => ({ x: p.x + a.dx, y: p.y + a.dy })) };
+    if (e.labelBox) out.labelBox = { ...e.labelBox, x: e.labelBox.x + a.dx, y: e.labelBox.y + a.dy };
+    return out;
+  });
+  return finish(sidecar, viewId, entry, nodes, shifted, force, { pinned: moves.map((m) => m.id) });
+}
 
-  // Frames grow right and down to keep their children inside; never shrink.
+/** Smallest size a resized node may take. */
+const MIN = { width: 40, height: 24 };
+
+/**
+ * Resizes a node to the rectangle the user dragged (absolute), and pins it:
+ * its size and position are a human's now, kept by reconcile. A frame can't
+ * shrink past its children; a node stays within its frame's padding; frames
+ * around it grow. Its edges are routed again.
+ */
+export function resizeNode(sidecar: Sidecar, viewId: string, id: string, rect: { x: number; y: number; width: number; height: number }): Sidecar {
+  const entry = sidecar.views[viewId];
+  if (!entry) throw new Error(`no layout for view \`${viewId}\``);
+  const nodes = new Map(entry.view.nodes.map((n) => [n.id, { ...n, ports: n.ports.map((p) => ({ ...p })) }]));
+  const n = nodes.get(id);
+  if (!n) return sidecar;
+  let left = Math.round(rect.x);
+  let top = Math.round(rect.y);
+  let right = Math.round(rect.x + rect.width);
+  let bottom = Math.round(rect.y + rect.height);
+  const kids = [...nodes.values()].filter((k) => k.parent === id);
+  if (kids.length) {
+    left = Math.min(left, Math.min(...kids.map((k) => k.x)) - PAD.left);
+    top = Math.min(top, Math.min(...kids.map((k) => k.y)) - PAD.top);
+    right = Math.max(right, Math.max(...kids.map((k) => k.x + k.width)) + PAD.right);
+    bottom = Math.max(bottom, Math.max(...kids.map((k) => k.y + k.height)) + PAD.bottom);
+  }
+  // Below the minimum, the dragged edge stops and the opposite edge stays put.
+  const draggedLeft = Math.round(rect.x) !== n.x;
+  const draggedTop = Math.round(rect.y) !== n.y;
+  if (right - left < MIN.width) {
+    if (draggedLeft) left = right - MIN.width;
+    else right = left + MIN.width;
+  }
+  if (bottom - top < MIN.height) {
+    if (draggedTop) top = bottom - MIN.height;
+    else bottom = top + MIN.height;
+  }
+  // Then the frame's padding: the whole rectangle stays inside it (the frame grows right and down).
+  const parent = n.parent ? nodes.get(n.parent) : undefined;
+  const minLeft = parent ? parent.x + PAD.left : 0;
+  const minTop = parent ? parent.y + PAD.top : 0;
+  if (left < minLeft) [left, right] = [minLeft, Math.max(right, minLeft + MIN.width)];
+  if (top < minTop) [top, bottom] = [minTop, Math.max(bottom, minTop + MIN.height)];
+  const old = { x: n.x, y: n.y, width: n.width, height: n.height };
+  n.x = left;
+  n.y = top;
+  n.width = right - left;
+  n.height = bottom - top;
+  // Ports keep their side and their place along it.
+  n.ports = n.ports.map((p) => portOnBorder(p, old, n));
+  const force = new Set(entry.view.edges.filter((e) => e.source === id || e.target === id).map((e) => e.id));
+  return finish(sidecar, viewId, entry, nodes, entry.view.edges, force, { pinned: [id], sized: [id] });
+}
+
+/**
+ * Fixes one end of an edge to a point on its node's border (draw.io's fixed
+ * connection point), or lets it float again (`undefined`). The edge is routed again.
+ * An end that a port decides (see `anchorable`) is left as it is.
+ */
+export function setAnchor(sidecar: Sidecar, viewId: string, edgeId: string, end: 'source' | 'target', anchor: Anchor | undefined): Sidecar {
+  const entry = sidecar.views[viewId];
+  const edge = entry?.view.edges.find((e) => e.id === edgeId);
+  // A port, or an inward start, decides where this end attaches: there is no point to fix.
+  if (!entry || !edge || (anchor && !anchorable(entry.view, edge, end))) return sidecar;
+  const key = end === 'source' ? 'sourceAnchor' : 'targetAnchor';
+  const changed: ViewEdge = { ...edge };
+  if (anchor) changed[key] = { side: anchor.side, at: Math.round(Math.min(1, Math.max(0, anchor.at)) * 1000) / 1000 };
+  else delete changed[key];
+  const edges = entry.view.edges.map((e) => (e.id === edgeId ? changed : e));
+  const view = withRoutes({ ...entry.view, edges }, entry.view, new Set([edgeId]));
+  return { ...sidecar, views: { ...sidecar.views, [viewId]: { ...entry, view } } };
+}
+
+/**
+ * Shared end of the layout edits: frames grow right and down to keep their
+ * children inside (never shrink), routes are drawn again where needed, and the
+ * touched nodes are recorded as pinned (and sized).
+ */
+function finish(sidecar: Sidecar, viewId: string, entry: SidecarView, nodes: Map<string, ViewNode>, edges: ViewEdge[], force: Set<string>, mark: { pinned: string[]; sized?: string[] }): Sidecar {
+  // Positions before frames grow: routes are compared against this.
+  const beforeGrowth = [...nodes.values()].map((n) => ({ ...n }));
+  const children = new Map<string, ViewNode[]>();
+  for (const n of nodes.values()) if (n.parent) children.set(n.parent, [...(children.get(n.parent) ?? []), n]);
   const depth = (n: ViewNode): number => (n.parent ? 1 + depth(nodes.get(n.parent)!) : 0);
   for (const f of [...nodes.values()].filter((n) => n.role === 'frame').sort((a, b) => depth(b) - depth(a))) {
-    const kids = (children.get(f.id) ?? []).map((id) => nodes.get(id)!);
+    const kids = children.get(f.id) ?? [];
     if (!kids.length) continue;
     const right = Math.max(...kids.map((k) => k.x + k.width)) + PAD.right;
     const bottom = Math.max(...kids.map((k) => k.y + k.height)) + PAD.bottom;
@@ -88,28 +185,12 @@ export function moveNodes(sidecar: Sidecar, viewId: string, moves: NodeMove[]): 
       f.height = h;
     }
   }
-
-  // Routes between two nodes that moved together keep their shape; routes with
-  // one end moved are drawn again. `withRoutes` also redraws any route a moved
-  // node or a grown frame now covers.
-  const force = new Set<string>();
-  const shifted: ViewEdge[] = entry.view.edges.map((e) => {
-    const a = moved.get(e.source);
-    const b = moved.get(e.target);
-    if (!a && !b) return e;
-    if (!a || !b || a.dx !== b.dx || a.dy !== b.dy) {
-      force.add(e.id);
-      return e;
-    }
-    const out: ViewEdge = { ...e, points: e.points.map((p) => ({ x: p.x + a.dx, y: p.y + a.dy })) };
-    if (e.labelBox) out.labelBox = { ...e.labelBox, x: e.labelBox.x + a.dx, y: e.labelBox.y + a.dy };
-    return out;
-  });
-  const next: View = { ...entry.view, nodes: [...nodes.values()], edges: shifted };
-  // Compared with the moved view before frames grew: routes to a grown frame are drawn again too.
-  const after = withRoutes(next, { ...entry.view, nodes: beforeGrowth, edges: shifted }, force);
-  const pinned = [...new Set([...(entry.pinned ?? []), ...moves.map((m) => m.id)])];
-  return { ...sidecar, views: { ...sidecar.views, [viewId]: { ...entry, view: after, pinned } } };
+  const next: View = { ...entry.view, nodes: [...nodes.values()], edges };
+  // Compared with the view before frames grew: routes to a grown frame are drawn again too.
+  const after = withRoutes(next, { ...entry.view, nodes: beforeGrowth, edges }, force);
+  const pinned = [...new Set([...(entry.pinned ?? []), ...mark.pinned])];
+  const sized = [...new Set([...(entry.sized ?? []), ...(mark.sized ?? [])])];
+  return { ...sidecar, views: { ...sidecar.views, [viewId]: { ...entry, view: after, pinned, ...(sized.length ? { sized } : {}) } } };
 }
 
 /**
@@ -180,7 +261,8 @@ export function applyIdDeltas(sidecar: Sidecar, idDeltas: Record<string, string 
       edges.push({ ...e, id: conn(e.id) ?? e.id, connection: c, source: s, target: t, ...(sp ? { sourcePort: sp } : {}), ...(tp ? { targetPort: tp } : {}) });
     }
     const pinned = v.pinned?.map(id).filter((p): p is string => p !== null && ids.has(p));
-    views[vid] = { hash: v.hash, view: { ...v.view, id: vid, nodes, edges }, ...(pinned?.length ? { pinned } : {}) };
+    const sized = v.sized?.map(id).filter((p): p is string => p !== null && ids.has(p));
+    views[vid] = { hash: v.hash, view: { ...v.view, id: vid, nodes, edges }, ...(pinned?.length ? { pinned } : {}), ...(sized?.length ? { sized } : {}) };
   }
   return { ...sidecar, views };
 }

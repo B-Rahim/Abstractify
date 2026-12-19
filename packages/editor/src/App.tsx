@@ -2,8 +2,10 @@ import type { EditOp, Element } from '@abstractify/core';
 import { Details, Search } from '@abstractify/viewer/app';
 import { Canvas, KIND_MIME, type CanvasEditing } from '@abstractify/viewer/canvas';
 import { key, readHash, writeHash, type Place } from '@abstractify/viewer/data';
+import { ShapeOutline } from '@abstractify/viewer/shapes';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { childIds, kindChoices, matchKinds, parentOf, slug, uniqueId, type KindChoice } from './edits';
+import { childIds, kindChoices, matchKinds, parentOf, shapeChoices, slug, uniqueId, type KindChoice } from './edits';
+import type { AnchorSet } from './model';
 import type { Workspace } from './workspace';
 
 /**
@@ -145,11 +147,44 @@ export function App({ ws }: { ws: Workspace }) {
         });
         if (r.ok && current.selected === path) follow(r.idDeltas[path] ?? path);
       },
-      connect(source, target) {
+      connect(source, target, anchors) {
         const from = elementAt(source);
         const to = elementAt(target);
         if (!from || !to || from === to) return;
-        ws.edit(file, [{ op: 'connect', from: { path: from }, to: { path: to } }], { status: `connected ${elementOf(from)?.label ?? from} → ${elementOf(to)?.label ?? to}` });
+        ws.edit(file, [{ op: 'connect', from: { path: from }, to: { path: to } }], {
+          status: `connected ${elementOf(from)?.label ?? from} → ${elementOf(to)?.label ?? to}`,
+          // Where the line was drawn from and to, once the new connection is laid out.
+          place: (r) => {
+            const connection = r.created.connections[0];
+            if (!connection) return undefined;
+            const set = (['source', 'target'] as const).flatMap((end) => (anchors[end] ? [{ connection, end, anchor: anchors[end] }] : []));
+            return set.length ? { view: current.view, anchors: set } : undefined;
+          },
+        });
+      },
+      resize: (id, rect) => ws.resize(file, current.view, id, rect),
+      rewire(edgeId, end, nodeId, anchor) {
+        const edge = view?.edges.find((e) => e.id === edgeId);
+        if (!edge) return;
+        const current_ = end === 'source' ? edge.source : edge.target;
+        // Same node: only where it attaches changes (layout).
+        if (nodeId === current_) return ws.anchor(file, current.view, edgeId, end, anchor);
+        const to = elementAt(nodeId);
+        if (!to) return;
+        // Another node: the connection itself changes (text), and its ends keep their points.
+        const other: 'source' | 'target' = end === 'source' ? 'target' : 'source';
+        const otherAnchor = end === 'source' ? edge.targetAnchor : edge.sourceAnchor;
+        ws.edit(file, [{ op: 'reconnect', id: edge.connection, [end === 'source' ? 'from' : 'to']: { path: to } }], {
+          status: `reconnected to ${elementOf(to)?.label ?? to}`,
+          place: (r) => {
+            const connection = r.connectionDeltas[edge.connection] ?? edge.connection;
+            const set: AnchorSet[] = [
+              ...(anchor ? [{ connection, end, anchor }] : []),
+              ...(otherAnchor ? [{ connection, end: other, anchor: otherAnchor }] : []),
+            ];
+            return set.length ? { view: current.view, anchors: set } : undefined;
+          },
+        });
       },
       dropKind: (kind, at, parent) => create(kind, parent, at),
       paneDoubleClick: (at, parent, screen) => setPicker({ at, parent, screen }),
@@ -393,25 +428,33 @@ function findIn(elements: Element[], path: string): Element | undefined {
 
 const countInside = (el: Element): number => (el.instanceOf ? 0 : el.children.reduce((n, c) => n + 1 + countInside(c), 0));
 
-/** Kinds to drag onto the canvas (draw.io's shape library). */
+/** Tile size per shape, so a circle reads as a circle and a person stands upright. */
+const TILE: Record<string, [number, number]> = { circle: [34, 34], person: [26, 36], diamond: [40, 34], cylinder: [30, 36], document: [34, 38] };
+
+/** The shapes to drag onto the canvas (draw.io's General palette), drawn as they look. */
 function Library({ choices }: { choices: KindChoice[] }) {
-  const [q, setQ] = useState('');
-  const shown = matchKinds(choices, q);
-  let group = '';
+  const shapes = shapeChoices(choices);
   return (
     <section className="library">
-      <h3>Library</h3>
-      <input type="search" placeholder="Filter kinds…" aria-label="Filter kinds" value={q} onChange={(e) => setQ(e.target.value)} />
-      <ul>
-        {shown.flatMap((c) => {
-          const head = c.group !== group ? [<li key={`g-${c.group}`} className="k-head">{c.group === 'shape' ? 'Shapes' : c.group === 'module' ? 'Modules' : c.group}</li>] : [];
-          group = c.group;
-          return [
-            ...head,
-            <li key={c.name} draggable title={`Drag onto the canvas to add a ${c.label}`} onDragStart={(e) => (e.dataTransfer.setData(KIND_MIME, c.name), (e.dataTransfer.effectAllowed = 'copy'))}>
-              {c.label}
-            </li>,
-          ];
+      <h3>Shapes</h3>
+      <ul className="shape-grid">
+        {shapes.map((c) => {
+          const [w, h] = TILE[c.name] ?? [44, 30];
+          return (
+            <li key={c.name} draggable title={`${c.label}: drag onto the canvas`} aria-label={c.label} onDragStart={(e) => (e.dataTransfer.setData(KIND_MIME, c.name), (e.dataTransfer.effectAllowed = 'copy'))}>
+              <svg width={48} height={40} viewBox={`${-(48 - w) / 2} ${-(40 - h) / 2} 48 40`} aria-hidden="true">
+                {c.name === 'container' ? (
+                  <>
+                    <rect x={0.75} y={0.75} width={w - 1.5} height={h - 1.5} rx={4} fill="none" stroke="currentColor" strokeWidth={1.3} strokeDasharray="3 2" />
+                    <line x1={0.75} y1={8} x2={w - 0.75} y2={8} stroke="currentColor" strokeWidth={1} />
+                  </>
+                ) : (
+                  <ShapeOutline shape={c.shape} w={w} h={h} fill="none" stroke="currentColor" strokeWidth={1.3} />
+                )}
+              </svg>
+              <span>{c.label}</span>
+            </li>
+          );
         })}
       </ul>
     </section>

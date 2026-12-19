@@ -9,7 +9,9 @@ import {
   MarkerType,
   Position,
   ReactFlow,
+  NodeResizer,
   ReactFlowProvider,
+  ViewportPortal,
   getSmoothStepPath,
   useReactFlow,
   type FinalConnectionState,
@@ -19,7 +21,8 @@ import {
   type Node,
   type NodeProps,
 } from '@xyflow/react';
-import { createContext, memo, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import type { Anchor } from '@abstractify/layout';
 import { dropParent, key, type ConnectionInfo, type ElementInfo, type View, type ViewNode, type ViewerBundle } from './data';
 import { labelInsets, ShapeOutline } from './shapes';
 
@@ -39,8 +42,12 @@ const Actions = createContext<CanvasActions | null>(null);
 export interface CanvasEditing {
   /** Nodes were dragged to these top-left corners. `into`: one node was dropped into another container (its element path, or the view's). */
   move(moves: { id: string; x: number; y: number }[], into?: { node: string; parent: string }): void;
-  /** A connection was dragged from one node to another. */
-  connect(source: string, target: string): void;
+  /** A connection was dragged from one node to another; an anchor is set where it starts or ends on a connection point. */
+  connect(source: string, target: string, anchors: { source?: Anchor | undefined; target?: Anchor | undefined }): void;
+  /** A node was resized to this rectangle (view coordinates). */
+  resize(nodeId: string, rect: { x: number; y: number; width: number; height: number }): void;
+  /** An end of a selected edge was dragged: onto a connection point (anchor) or a node's body (floating). */
+  rewire(edgeId: string, end: 'source' | 'target', node: string, anchor: Anchor | undefined): void;
   /** A kind was dropped from the library (drag data `application/x-abstractify-kind`). */
   dropKind(kind: string, at: { x: number; y: number }, parent: string): void;
   /** Double-click on empty canvas. */
@@ -57,12 +64,65 @@ export interface CanvasEditing {
 
 export const KIND_MIME = 'application/x-abstractify-kind';
 
-const Editing = createContext<{ editing: CanvasEditing | undefined; dropTarget: string | undefined; viewId: string }>({ editing: undefined, dropTarget: undefined, viewId: '' });
+/**
+ * draw.io's fixed connection points, only where the drawn outline lies on its
+ * box (an anchor is a point of the box's border, so a point elsewhere would
+ * float off the shape): three per straight side, the side middles where a
+ * round or pointed outline touches its box, none on a slanted or wavy side.
+ */
+export function connectionPoints(shape: string): Anchor[] {
+  const three = [0.25, 0.5, 0.75];
+  const per: Partial<Record<Anchor['side'], number[]>> =
+    ['circle', 'oval', 'diamond', 'hexagon', 'person'].includes(shape) ? { top: [0.5], right: [0.5], bottom: [0.5], left: [0.5] }
+    : shape === 'parallelogram' ? { top: three, bottom: three }
+    : shape === 'document' ? { top: three, left: three, right: three }
+    : shape === 'cloud' ? {}
+    : { top: three, right: three, bottom: three, left: three };
+  return (['top', 'right', 'bottom', 'left'] as const).flatMap((side) => (per[side] ?? []).map((at) => ({ side, at })));
+}
+const handleId = (a: Anchor) => `${a.side}:${a.at}`;
+const anchorOf = (id: string | null | undefined): Anchor | undefined => {
+  const [side, at] = (id ?? '').split(':');
+  return side && at && ['left', 'right', 'top', 'bottom'].includes(side) ? { side: side as Anchor['side'], at: Number(at) } : undefined;
+};
+/**
+ * What a connection end dropped at a screen position attaches to: a node, at
+ * the connection point under the pointer if any. Not a frame's empty inside
+ * (releasing there must not connect to the frame), nor a stub.
+ */
+function dropTargetAt(clientX: number, clientY: number): { node: string; anchor: Anchor | undefined } | undefined {
+  const hit = document.elementFromPoint(clientX, clientY);
+  const el = hit?.closest('.react-flow__node');
+  const node = el?.getAttribute('data-id');
+  if (!el || !node) return undefined;
+  const handle = hit?.closest('.abs-point');
+  if (handle) return { node, anchor: anchorOf(handle.getAttribute('data-handleid')) };
+  if (el.querySelector(':scope > .role-frame') || el.querySelector(':scope > .role-stub')) return undefined;
+  return { node, anchor: undefined };
+}
+
+const SIDE_POS: Record<Anchor['side'], Position> = { left: Position.Left, right: Position.Right, top: Position.Top, bottom: Position.Bottom };
+
+interface Rewire {
+  edge: string;
+  end: 'source' | 'target';
+  /** The end that stays, and where the dragged one is now (view coordinates). */
+  fixed: { x: number; y: number };
+  at: { x: number; y: number };
+}
+
+const Editing = createContext<{
+  editing: CanvasEditing | undefined;
+  dropTarget: string | undefined;
+  viewId: string;
+  startRewire?: (edge: string, end: 'source' | 'target', e: React.PointerEvent) => void;
+}>({ editing: undefined, dropTarget: undefined, viewId: '' });
 
 type NodeData = {
   node: ViewNode;
   info?: ElementInfo;
-  state: 'normal' | 'dim' | 'lit' | 'focus';
+  /** Reading: focus highlight around the focused node. Editing: `selected` marks the selection, nothing dims. */
+  state: 'normal' | 'dim' | 'lit' | 'focus' | 'selected';
   interactive: boolean;
 };
 type EdgeData = {
@@ -105,7 +165,9 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
   // Embedded in another page, the wheel scrolls that page until the reader
   // clicks into the canvas (as embedded maps do); pinch and Ctrl+wheel still zoom.
   const [wheelZoom, setWheelZoom] = useState(() => window.self === window.top);
-  const focus = selected ?? hovered;
+  // The focus highlight is for reading. While editing, a selection is what the
+  // next action applies to: it is outlined, and the rest of the diagram stays as it is.
+  const focus = editing ? undefined : (selected ?? hovered);
   const { lit, litEdges } = useMemo(() => focusSets(view, focus), [view, focus]);
 
   const byId = useMemo(() => new Map(view.nodes.map((n) => [n.id, n])), [view]);
@@ -115,7 +177,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
         const depth = depthOf(view, n);
         // Sub-flows: a node inside a frame is positioned relative to it, so moving a frame moves its contents.
         const parent = n.parent ? byId.get(n.parent) : undefined;
-        const state = !focus ? 'normal' : n.id === focus ? 'focus' : lit.has(n.id) ? 'lit' : 'dim';
+        const state = editing ? (n.id === selected ? 'selected' : 'normal') : !focus ? 'normal' : n.id === focus ? 'focus' : lit.has(n.id) ? 'lit' : 'dim';
         const data: NodeData = { node: n, state, interactive };
         const info = n.element ? bundle.elements[key(view.diagram, n.element)] : undefined;
         if (info) data.info = info;
@@ -133,7 +195,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
           selectable: false,
         };
       }),
-    [view, byId, bundle, focus, lit, interactive, editing],
+    [view, byId, bundle, focus, lit, interactive, editing, selected],
   );
 
   // Dragging moves the nodes here; the drop is laid out by the editor and comes back as a new view.
@@ -173,6 +235,52 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
   };
   const clientOf = (e: MouseEvent | TouchEvent) => ('touches' in e ? (e.changedTouches[0] ?? { clientX: 0, clientY: 0 }) : e);
 
+  // Dragging an end of the selected edge (draw.io: move an end to another point or node).
+  // One drag at a time, owned by the dot that started it (pointer capture): a
+  // lost or cancelled pointer, Escape, or unmounting ends it without an edit.
+  const [rewire, setRewire] = useState<Rewire>();
+  const rewireCtx = useRef({ view, editing, pointer });
+  rewireCtx.current = { view, editing, pointer };
+  const endRewire = useRef<() => void>(undefined);
+  useEffect(() => () => endRewire.current?.(), []);
+  const startRewire = useCallback((edgeId: string, end: 'source' | 'target', e: React.PointerEvent) => {
+    const { view: v, editing: ed, pointer: at } = rewireCtx.current;
+    const ve = v.edges.find((x) => x.id === edgeId);
+    if (!ve || !ed || e.button !== 0) return;
+    e.stopPropagation();
+    e.preventDefault();
+    endRewire.current?.();
+    const dot = e.currentTarget as HTMLElement;
+    dot.setPointerCapture(e.pointerId);
+    const fixed = end === 'source' ? ve.points[ve.points.length - 1]! : ve.points[0]!;
+    setRewire({ edge: edgeId, end, fixed, at: at(e) });
+    const move = (m: PointerEvent) => setRewire((r) => (r ? { ...r, at: rewireCtx.current.pointer(m) } : r));
+    const stop = () => {
+      dot.removeEventListener('pointermove', move);
+      dot.removeEventListener('pointerup', up);
+      dot.removeEventListener('pointercancel', stop);
+      dot.removeEventListener('lostpointercapture', stop);
+      removeEventListener('keydown', key, true);
+      endRewire.current = undefined;
+      setRewire(undefined);
+    };
+    const up = (u: PointerEvent) => {
+      stop();
+      const t = dropTargetAt(u.clientX, u.clientY);
+      // Not onto the edge's other end: a connection from a part to itself is never drawn (as with connect).
+      const other = end === 'source' ? ve.target : ve.source;
+      if (t && t.node !== other) rewireCtx.current.editing?.rewire(edgeId, end, t.node, t.anchor);
+    };
+    const key = (k: KeyboardEvent) => k.key === 'Escape' && (k.stopPropagation(), stop());
+    dot.addEventListener('pointermove', move);
+    dot.addEventListener('pointerup', up);
+    dot.addEventListener('pointercancel', stop);
+    dot.addEventListener('lostpointercapture', stop);
+    addEventListener('keydown', key, true);
+    endRewire.current = stop;
+  }, []);
+  const editingCtx = useMemo(() => ({ editing, dropTarget, viewId: view.id, startRewire }), [editing, dropTarget, view.id, startRewire]);
+
   const edges: Edge<EdgeData>[] = useMemo(
     () =>
       view.edges.map((e) => {
@@ -194,13 +302,17 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
     [view, bundle, focus, litEdges, editing?.selectedEdge, dragged],
   );
 
-  // Fit once the nodes are measured (the parent remounts the canvas per view),
-  // and again when the canvas is resized, until the reader pans or zooms.
+  // Fit when a view opens (the parent remounts the canvas per view) or a part is
+  // centred, and when the canvas is resized until the reader pans or zooms. An
+  // edit gives a new view object for the same view: the viewport stays where the
+  // user put it.
   const wrap = useRef<HTMLDivElement>(null);
   const userMoved = useRef(false);
+  const latest = useRef(view);
+  latest.current = view;
   useEffect(() => {
     const fit = (animate: boolean) => {
-      const target = centerOn ? view.nodes.find((n) => n.id === centerOn) : undefined;
+      const target = centerOn ? latest.current.nodes.find((n) => n.id === centerOn) : undefined;
       if (target && interactive) void flow.fitView({ nodes: [{ id: target.id }], padding: 1.4, maxZoom: 1.1, duration: animate ? 250 : 0 });
       else void flow.fitView({ padding: 0.06, maxZoom: 1.1 });
     };
@@ -208,11 +320,11 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
     const ro = new ResizeObserver(() => !userMoved.current && fit(false));
     if (wrap.current) ro.observe(wrap.current);
     return () => (clearTimeout(t), ro.disconnect());
-  }, [view, centerOn, flow, interactive]);
+  }, [view.id, centerOn, flow, interactive]);
 
   return (
     <Actions.Provider value={actions ?? null}>
-      <Editing.Provider value={useMemo(() => ({ editing, dropTarget, viewId: view.id }), [editing, dropTarget, view.id])}>
+      <Editing.Provider value={editingCtx}>
       <div
         ref={wrap}
         className={editing ? 'editing' : undefined}
@@ -254,6 +366,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
         elevateNodesOnSelect={false}
         nodesConnectable={!!editing}
         connectionMode={ConnectionMode.Loose}
+        connectionRadius={8}
         deleteKeyCode={null}
         onNodesChange={(c: NodeChangeset<Node<NodeData>>) => setLive((ns) => c.applyTo(ns))}
         onNodeDragStart={(_, node, dragging) => {
@@ -286,15 +399,16 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
         }}
         onConnectEnd={(e, state: FinalConnectionState) => {
           if (!editing || !state.fromNode) return;
+          // On a connection point: fixed there. On a node's body: floating (draw.io).
           let to = state.toNode?.id;
+          let toAnchor = anchorOf(state.toHandle?.id);
           if (!to) {
-            // Dropped on a node's body rather than on its handle.
             const c = clientOf(e);
-            // Not a frame's empty inside: releasing there should not connect to the frame.
-            const hit = document.elementFromPoint(c.clientX, c.clientY)?.closest('.react-flow__node');
-            to = hit && !hit.querySelector(':scope > .role-frame') ? (hit.getAttribute('data-id') ?? undefined) : undefined;
+            const t = dropTargetAt(c.clientX, c.clientY);
+            to = t?.node;
+            toAnchor = t?.anchor;
           }
-          if (to && to !== state.fromNode.id) editing.connect(state.fromNode.id, to);
+          if (to && to !== state.fromNode.id) editing.connect(state.fromNode.id, to, { source: anchorOf(state.fromHandle?.id), target: toAnchor });
         }}
         onEdgeClick={(_, edge) => editing?.selectEdge(edge.id)}
         elementsSelectable={false}
@@ -309,11 +423,18 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
         onPaneClick={() => (actions?.select(undefined), editing?.selectEdge(undefined))}
         onNodeClick={(_, n) => actions?.select(n.id)}
         onNodeDoubleClick={(_, n) => ((n.data as NodeData).node.drillable ? actions?.open(n.id) : (n.data as NodeData).node.role !== 'stub' && editing?.startRename(n.id))}
-        onNodeMouseEnter={(_, n) => !drag.current && (n.data as NodeData).node.role !== 'frame' && actions?.hover(n.id)}
-        onNodeMouseLeave={() => actions?.hover(undefined)}
+        onNodeMouseEnter={(_, n) => !editing && (n.data as NodeData).node.role !== 'frame' && actions?.hover(n.id)}
+        onNodeMouseLeave={() => !editing && actions?.hover(undefined)}
       >
         {interactive && <Background variant={BackgroundVariant.Dots} gap={22} size={1.2} color="var(--grid)" bgColor="var(--bg)" />}
         {interactive && <Controls showInteractive={false} position="bottom-left" />}
+        {rewire && (
+          <ViewportPortal>
+            <svg className="rewire-line" style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible', pointerEvents: 'none' }}>
+              <line x1={rewire.fixed.x} y1={rewire.fixed.y} x2={rewire.at.x} y2={rewire.at.y} />
+            </svg>
+          </ViewportPortal>
+        )}
       </ReactFlow>
       </div>
       </Editing.Provider>
@@ -352,16 +473,51 @@ function depthOf(view: View, n: ViewNode): number {
 
 // ---------------------------------------------------------------- nodes
 
-function AbsNode({ data }: NodeProps<Node<NodeData>>) {
-  const { node, info, state, interactive } = data;
+function AbsNode({ id, data, width: liveW, height: liveH }: NodeProps<Node<NodeData>>) {
+  const { info, state, interactive } = data;
+  // While resizing, React Flow's size leads; the view's is the last saved one.
+  const node = liveW && liveH && (liveW !== data.node.width || liveH !== data.node.height) ? { ...data.node, width: liveW, height: liveH } : data.node;
+  const flow = useReactFlow();
   const actions = useContext(Actions);
   const { editing, dropTarget, viewId } = useContext(Editing);
   const cls = `abs-node role-${node.role} state-${state}${dropTarget === node.id ? ' drop-target' : ''}`;
   const style = info?.style ?? {};
+  const shape = node.role === 'block' ? 'rectangle' : node.role === 'frame' ? 'rectangle' : (info?.shape ?? 'rectangle');
+  const canEdit = !!editing && node.role !== 'stub';
+  // A block's connections attach through its ports (ADR-0006): no points to fix them to.
+  const points = canEdit && node.role !== 'block' ? connectionPoints(shape) : [];
   const handles = (
     <>
-      <Handle type="target" position={Position.Left} className="abs-handle" isConnectable={!!editing} />
-      <Handle type="source" position={Position.Right} className="abs-handle" isConnectable={!!editing} />
+      {/* React Flow draws edges between handles; ours follow the stored routes, these are only their nominal ends. */}
+      <Handle type="target" position={Position.Left} className="abs-handle" isConnectable={false} />
+      <Handle type="source" position={Position.Right} className="abs-handle" isConnectable={false} />
+      {points.map((a) => (
+          <Handle
+            key={handleId(a)}
+            id={handleId(a)}
+            type="source"
+            position={SIDE_POS[a.side]}
+            className="abs-point"
+            style={a.side === 'left' || a.side === 'right' ? { top: `${a.at * 100}%` } : { left: `${a.at * 100}%` }}
+            title="Drag to connect"
+          />
+        ))}
+      {canEdit && node.element !== viewId && (
+        <NodeResizer
+          nodeId={id}
+          isVisible={state === 'selected'}
+          minWidth={40}
+          minHeight={24}
+          handleClassName="abs-resize-handle"
+          lineClassName="abs-resize-line"
+          onResizeEnd={(_, p) => {
+            // p is relative to the parent; the parent did not move during the resize.
+            const parent = node.parent ? flow.getInternalNode(node.parent)?.internals.positionAbsolute : undefined;
+            const abs = { x: (parent?.x ?? 0) + p.x, y: (parent?.y ?? 0) + p.y };
+            editing!.resize(id, { x: Math.round(abs.x), y: Math.round(abs.y), width: Math.round(p.width), height: Math.round(p.height) });
+          }}
+        />
+      )}
     </>
   );
   const label = (text: string, className: string) =>
@@ -401,7 +557,6 @@ function AbsNode({ data }: NodeProps<Node<NodeData>>) {
     );
   }
 
-  const shape = node.role === 'block' ? 'rectangle' : (info?.shape ?? 'rectangle');
   const stroke = String(style.stroke ?? 'var(--node-stroke)');
   // Light theme: the given fill. Dark theme: a tint of the (stronger) stroke
   // colour, since pale fills mixed into a dark ground all turn the same grey.
@@ -529,6 +684,7 @@ function flip(side: string): string {
 // ---------------------------------------------------------------- edges
 
 function AbsEdge({ id, data, markerEnd, markerStart, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition }: EdgeProps<Edge<EdgeData>>) {
+  const { startRewire } = useContext(Editing);
   if (!data) return null;
   const { points, info, state, moving } = data;
   const label = moving ? undefined : data.label;
@@ -547,6 +703,22 @@ function AbsEdge({ id, data, markerEnd, markerStart, sourceX, sourceY, targetX, 
         {...(markerStart ? { markerStart } : {})}
         style={{ stroke, strokeWidth: width, strokeDasharray: style['stroke-dash'] !== undefined ? String(style['stroke-dash']) : undefined }}
       />
+      {state === 'selected' && startRewire && points.length > 1 && (
+        <EdgeLabelRenderer>
+          {(['source', 'target'] as const).map((end) => {
+            const p = end === 'source' ? points[0]! : points[points.length - 1]!;
+            return (
+              <div
+                key={end}
+                className="edge-end nodrag nopan"
+                title="Drag onto a connection point, or a shape's body to float"
+                style={{ transform: `translate(-50%, -50%) translate(${p.x}px, ${p.y}px)` }}
+                onPointerDown={(e) => startRewire(id, end, e)}
+              />
+            );
+          })}
+        </EdgeLabelRenderer>
+      )}
       {label && labelBox && (
         <EdgeLabelRenderer>
           <div
