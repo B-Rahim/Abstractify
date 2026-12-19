@@ -196,6 +196,6 @@ describe('review: slice 3 editor logic', () => {
     expect(Object.keys(sidecars['main.abs']!.views)).not.toContain('a.b');
     // ... so the editor must not save it.
     const brokenFiles = [...new Set(broken.diagnostics.filter((d) => d.code === 'syntax').map((d) => d.span.file))];
-    expect(sidecarsToSave({ 'main.abs': saved }, sidecars, brokenFiles)).toEqual([]);
+    expect(sidecarsToSave({ 'main.abs': JSON.stringify(saved) }, sidecars, brokenFiles)).toEqual([]);
   });
 });

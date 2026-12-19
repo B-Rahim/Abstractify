@@ -52,3 +52,30 @@ export function writeHash(bundle: ViewerBundle, p: Place): void {
     // Some hosts (sandboxed previews, opaque origins) refuse URL changes: navigation still works, links just aren't kept.
   }
 }
+
+/**
+ * The element a node dropped at `point` (view coordinates) belongs in: the
+ * innermost open frame under the point, else the container the view shows.
+ * `exclude` is the dragged node, which can't go into itself or its contents.
+ */
+export function dropParent(view: View, point: { x: number; y: number }, exclude?: string): string {
+  const byId = new Map(view.nodes.map((n) => [n.id, n]));
+  const inside = (n: ViewNode, id: string): boolean => {
+    for (let p: ViewNode | undefined = n; p; p = p.parent ? byId.get(p.parent) : undefined) if (p.id === id) return true;
+    return false;
+  };
+  let best: ViewNode | undefined;
+  let bestDepth = -1;
+  for (const n of view.nodes) {
+    if (n.role !== 'frame' || !n.element) continue;
+    if (exclude && inside(n, exclude)) continue;
+    if (point.x < n.x || point.y < n.y || point.x > n.x + n.width || point.y > n.y + n.height) continue;
+    let depth = 0;
+    for (let p = n.parent; p; p = byId.get(p)?.parent) depth++;
+    if (depth > bestDepth) {
+      best = n;
+      bestDepth = depth;
+    }
+  }
+  return best?.element ?? view.id;
+}

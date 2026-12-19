@@ -1,15 +1,16 @@
-import type { Element } from '@abstractify/core';
+import type { EditOp, Element } from '@abstractify/core';
 import { Details, Search } from '@abstractify/viewer/app';
-import { Canvas } from '@abstractify/viewer/canvas';
+import { Canvas, KIND_MIME, type CanvasEditing } from '@abstractify/viewer/canvas';
 import { key, readHash, writeHash, type Place } from '@abstractify/viewer/data';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { childIds, kindChoices, matchKinds, parentOf, slug, uniqueId, type KindChoice } from './edits';
 import type { Workspace } from './workspace';
 
 /**
  * The editor shell (docs/design.md "Editor"): top bar with breadcrumbs and
  * status, explorer on the left, the shared canvas in the middle, properties on
- * the right. Editing on the canvas comes in M2 slice 4; this shell navigates,
- * selects and follows changes made on disk.
+ * the right. Canvas edits are written into the diagram's text (ADR-0020) and
+ * its layout sidecar (ADR-0021); editing pauses while a file does not parse.
  */
 export function App({ ws }: { ws: Workspace }) {
   const { bundle, project } = ws;
@@ -18,11 +19,19 @@ export function App({ ws }: { ws: Workspace }) {
   const [centerOn, setCenterOn] = useState<string>();
   const [showProblems, setShowProblems] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
+  const [selectedEdge, setSelectedEdge] = useState<string>();
+  const [renaming, setRenaming] = useState<string>();
+  const [picker, setPicker] = useState<{ screen: { x: number; y: number }; at: { x: number; y: number }; parent: string }>();
+  /** Elements created here and not named yet: naming them also sets their id. */
+  const fresh = useRef(new Set<string>());
 
   // After a change on disk the current view or selection may be gone: fall back, and remember the fallback.
   const fallback: Place = bundle.views[key(place.file, place.view)] ? place : { file: bundle.diagrams.some((d) => d.file === place.file) ? place.file : (bundle.diagrams[0]?.file ?? ''), view: '' };
   const view = bundle.views[key(fallback.file, fallback.view)];
-  const gone = !!fallback.selected && !view?.nodes.some((n) => n.id === fallback.selected) && !bundle.elements[key(fallback.file, fallback.selected)];
+  // An element selected by an edit appears with the next bundle: don't drop it before then.
+  const selectedWith = useRef<{ path: string; bundle: typeof bundle }>(undefined);
+  const awaited = selectedWith.current?.path === fallback.selected && selectedWith.current?.bundle === bundle;
+  const gone = !!fallback.selected && !awaited && !view?.nodes.some((n) => n.id === fallback.selected) && !bundle.elements[key(fallback.file, fallback.selected)];
   const current: Place = gone ? { file: fallback.file, view: fallback.view } : fallback;
   useEffect(() => {
     if (current.file !== place.file || current.view !== place.view || current.selected !== place.selected) setPlace(current);
@@ -63,7 +72,132 @@ export function App({ ws }: { ws: Workspace }) {
     [nodeOf, reveal],
   );
 
-  const actions = useMemo(() => ({ open, peek: open, select, hover: setHovered }), [open, select]);
+  const actions = useMemo(
+    () => ({
+      open,
+      peek: open,
+      select: (id: string | undefined) => {
+        setSelectedEdge(undefined);
+        select(id);
+      },
+      hover: setHovered,
+    }),
+    [open, select],
+  );
+
+  // ------------------------------------------------------------ editing
+  const file = current.file;
+  const diagramModel = project.diagrams.find((d) => d.file === file);
+  const choices = useMemo(() => kindChoices(project), [project]);
+  const editable = ws.stale.length === 0 && !!diagramModel;
+  /** Selects an element after an edit, under its new path. */
+  const follow = useCallback(
+    (path: string | undefined) => {
+      selectedWith.current = path ? { path, bundle } : undefined;
+      setPlace((p) => (path ? { ...p, selected: path } : { file: p.file, view: p.view }));
+    },
+    [bundle],
+  );
+
+  const create = useCallback(
+    (kind: string, parent: string, at: { x: number; y: number }) => {
+      if (!diagramModel) return;
+      const choice = choices.find((c) => c.name === kind);
+      const label = choice?.label ?? kind;
+      const id = uniqueId(childIds(diagramModel, parent), slug(label));
+      const path = parent ? `${parent}.${id}` : id;
+      const r = ws.edit(file, [{ op: 'addElement', parent, id, kind, label }], {
+        status: `added ${label}`,
+        // Centred on the drop point; the layout keeps it there (pinned).
+        place: () => ({ view: current.view, moves: [{ id: path, x: Math.round(at.x - 70), y: Math.round(at.y - 25) }] }),
+      });
+      if (r.ok) {
+        fresh.current.add(path);
+        follow(path);
+        setRenaming(path);
+      }
+    },
+    [diagramModel, choices, ws, file, current.view, follow],
+  );
+
+  const editing: CanvasEditing | undefined = useMemo(() => {
+    if (!editable) return undefined;
+    const elementAt = (id: string) => view?.nodes.find((n) => n.id === id)?.element;
+    return {
+      move(moves, into) {
+        const path = into && elementAt(into.node);
+        if (!into || !path) return ws.move(file, current.view, moves);
+        const r = ws.edit(file, [{ op: 'move', path, parent: into.parent }], {
+          status: `moved ${elementOf(path)?.label ?? path} into ${elementOf(into.parent)?.label ?? 'the top level'}`,
+          place: (res) => ({ view: current.view, moves: moves.map((m) => ({ ...m, id: res.idDeltas[m.id] ?? m.id })) }),
+        });
+        if (r.ok && current.selected === path) follow(r.idDeltas[path] ?? path);
+      },
+      connect(source, target) {
+        const from = elementAt(source);
+        const to = elementAt(target);
+        if (!from || !to || from === to) return;
+        ws.edit(file, [{ op: 'connect', from: { path: from }, to: { path: to } }], { status: `connected ${elementOf(from)?.label ?? from} → ${elementOf(to)?.label ?? to}` });
+      },
+      dropKind: (kind, at, parent) => create(kind, parent, at),
+      paneDoubleClick: (at, parent, screen) => setPicker({ at, parent, screen }),
+      renaming,
+      startRename: (id) => {
+        if (elementAt(id)) setRenaming(id);
+      },
+      rename(id, label) {
+        setRenaming(undefined);
+        const path = elementAt(id);
+        if (!path || label === undefined) return;
+        const name = label.trim();
+        const ops: EditOp[] = [];
+        if (name && name !== elementOf(path)?.label) ops.push({ op: 'setLabel', path, label: name });
+        if (name && fresh.current.has(path)) {
+          // A new element takes its id from the name it is first given.
+          const siblings = diagramModel ? childIds(diagramModel, parentOf(path)) : new Set<string>();
+          siblings.delete(path.split('.').pop()!);
+          const id = uniqueId(siblings, slug(name));
+          if (id !== path.split('.').pop()) ops.push({ op: 'rename', path, id });
+        }
+        fresh.current.delete(path);
+        if (!ops.length) return;
+        const r = ws.edit(file, ops, { status: `renamed to ${name}` });
+        if (r.ok && current.selected === path) follow(r.idDeltas[path] ?? path);
+      },
+      selectedEdge,
+      selectEdge(id) {
+        setSelectedEdge(id);
+        if (id) select(undefined);
+      },
+      toggleCollapse(id) {
+        const path = elementAt(id);
+        const info = elementOf(path);
+        if (!path || !info) return;
+        const node = view?.nodes.find((n) => n.id === id);
+        const collapse = node?.role === 'frame';
+        // `collapsed` defaults to on for instances, off for plain containers: write it only when it differs.
+        const value = collapse ? (info.instanceOf ? undefined : true) : info.instanceOf ? false : undefined;
+        ws.edit(file, [{ op: 'setAttribute', path, key: 'collapsed', ...(value !== undefined ? { value } : {}) }], { status: `${collapse ? 'collapsed' : 'expanded'} ${info.label}` });
+      },
+    };
+  }, [editable, view, ws, file, current.view, current.selected, elementOf, follow, create, renaming, selectedEdge, select, diagramModel]);
+
+  const remove = useCallback(() => {
+    if (!editing) return;
+    if (selectedEdge) {
+      const edge = view?.edges.find((e) => e.id === selectedEdge);
+      setSelectedEdge(undefined);
+      if (edge) ws.edit(file, [{ op: 'deleteConnection', id: edge.connection }], { status: 'deleted a connection' });
+      return;
+    }
+    const node = nodeOf(current.selected);
+    if (!node?.element || node.role === 'stub') return;
+    const el = diagramModel && findIn(diagramModel.elements, node.element);
+    const inside = el ? countInside(el) : 0;
+    if (inside > 0 && !confirm(`Delete ${node.label} and the ${inside} element${inside > 1 ? 's' : ''} inside it?`)) return;
+    const r = ws.edit(file, [{ op: 'deleteElement', path: node.element }], { status: `deleted ${node.label}` });
+    if (r.ok) follow(undefined);
+  }, [editing, selectedEdge, view, ws, file, nodeOf, current.selected, diagramModel, follow]);
 
   const up = useCallback(() => {
     if (!current.view) return;
@@ -79,14 +213,24 @@ export function App({ ws }: { ws: Workspace }) {
         searchRef.current?.focus();
       } else if (e.key === 'Escape') {
         if (typing) (e.target as HTMLInputElement).blur();
+        else if (picker) setPicker(undefined);
+        else if (selectedEdge) setSelectedEdge(undefined);
         else if (current.selected) select(undefined);
         else up();
-      } else if (e.key === 'Enter' && !typing && current.selected && nodeOf(current.selected)?.drillable) open(current.selected);
-      else if (e.key === 'Backspace' && !typing) up();
+      } else if (typing) {
+        return;
+      } else if (e.key === 'Enter' && current.selected && nodeOf(current.selected)?.drillable) open(current.selected);
+      else if (e.key === 'F2' && current.selected && editing) {
+        e.preventDefault();
+        editing.startRename(current.selected);
+      } else if ((e.key === 'Delete' || e.key === 'Backspace') && editing && (selectedEdge || current.selected)) {
+        e.preventDefault();
+        remove();
+      } else if (e.key === 'Backspace') up();
     };
     addEventListener('keydown', onKey);
     return () => removeEventListener('keydown', onKey);
-  }, [current, select, up, open, nodeOf]);
+  }, [current, select, up, open, nodeOf, picker, selectedEdge, editing, remove]);
 
   const crumbs = useMemo(() => {
     const out = [{ label: bundle.diagrams.find((d) => d.file === current.file)?.title || current.file, view: '' }];
@@ -150,6 +294,7 @@ export function App({ ws }: { ws: Workspace }) {
             <h3>Hierarchy</h3>
             {diagram && <Tree elements={diagram.elements} view={current.view} selected={current.selected} onPick={(p) => reveal(p)} onOpen={open} hasView={(p) => !!bundle.views[key(current.file, p)]} />}
           </section>
+          {editable && <Library choices={choices} />}
         </aside>
 
         <main className="stage">
@@ -163,7 +308,18 @@ export function App({ ws }: { ws: Workspace }) {
               {ws.stale.join(', ')} has a syntax error: the canvas may be out of date until it is fixed.
             </div>
           )}
-          <div className="canvas-wrap">{view && <Canvas key={key(current.file, current.view)} bundle={bundle} view={view} selected={current.selected} hovered={hovered} actions={actions} centerOn={centerOn} />}</div>
+          <div className="canvas-wrap">{view && <Canvas key={key(current.file, current.view)} bundle={bundle} view={view} selected={current.selected} hovered={hovered} actions={actions} centerOn={centerOn} editing={editing} />}</div>
+          {picker && (
+            <Picker
+              choices={choices}
+              screen={picker.screen}
+              onPick={(c) => {
+                setPicker(undefined);
+                create(c.name, picker.parent, picker.at);
+              }}
+              onClose={() => setPicker(undefined)}
+            />
+          )}
           {showProblems && (
             <div className="problems" role="dialog" aria-label="Problems">
               <div className="problems-head">
@@ -209,6 +365,78 @@ export function App({ ws }: { ws: Workspace }) {
           )}
         </aside>
       </div>
+    </div>
+  );
+}
+
+function findIn(elements: Element[], path: string): Element | undefined {
+  for (const e of elements) {
+    if (e.path === path) return e;
+    if (path.startsWith(e.path + '.')) return findIn(e.children, path);
+  }
+  return undefined;
+}
+
+const countInside = (el: Element): number => (el.instanceOf ? 0 : el.children.reduce((n, c) => n + 1 + countInside(c), 0));
+
+/** Kinds to drag onto the canvas (draw.io's shape library). */
+function Library({ choices }: { choices: KindChoice[] }) {
+  const [q, setQ] = useState('');
+  const shown = matchKinds(choices, q);
+  let group = '';
+  return (
+    <section className="library">
+      <h3>Library</h3>
+      <input type="search" placeholder="Filter kinds…" aria-label="Filter kinds" value={q} onChange={(e) => setQ(e.target.value)} />
+      <ul>
+        {shown.flatMap((c) => {
+          const head = c.group !== group ? [<li key={`g-${c.group}`} className="k-head">{c.group === 'shape' ? 'Shapes' : c.group === 'module' ? 'Modules' : c.group}</li>] : [];
+          group = c.group;
+          return [
+            ...head,
+            <li key={c.name} draggable title={`Drag onto the canvas to add a ${c.label}`} onDragStart={(e) => (e.dataTransfer.setData(KIND_MIME, c.name), (e.dataTransfer.effectAllowed = 'copy'))}>
+              {c.label}
+            </li>,
+          ];
+        })}
+      </ul>
+    </section>
+  );
+}
+
+/** Quick picker on double-click: type to filter, Enter to add. */
+function Picker({ choices, screen, onPick, onClose }: { choices: KindChoice[]; screen: { x: number; y: number }; onPick: (c: KindChoice) => void; onClose: () => void }) {
+  const [q, setQ] = useState('');
+  const [i, setI] = useState(0);
+  const shown = matchKinds(choices, q).slice(0, 40);
+  const left = Math.min(screen.x, innerWidth - 270);
+  const top = Math.min(screen.y, innerHeight - 320);
+  return (
+    <div className="picker" style={{ left, top }} role="dialog" aria-label="Add an element">
+      <input
+        autoFocus
+        placeholder="Add… (type a kind)"
+        aria-label="Kind"
+        value={q}
+        onChange={(e) => (setQ(e.target.value), setI(0))}
+        onBlur={(e) => !e.currentTarget.parentElement?.contains(e.relatedTarget) && onClose()}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowDown') (e.preventDefault(), setI((v) => Math.min(v + 1, shown.length - 1)));
+          else if (e.key === 'ArrowUp') (e.preventDefault(), setI((v) => Math.max(v - 1, 0)));
+          else if (e.key === 'Enter' && shown[i]) onPick(shown[i]);
+          else if (e.key === 'Escape') onClose();
+        }}
+      />
+      <ul>
+        {shown.map((c, n) => (
+          <li key={c.name}>
+            <button className={n === i ? 'active' : ''} onMouseDown={(e) => e.preventDefault()} onClick={() => onPick(c)}>
+              {c.label}
+              <span className="k-group">{c.group}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
