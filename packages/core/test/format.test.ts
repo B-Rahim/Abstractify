@@ -18,6 +18,11 @@ describe('formatText', () => {
     });
   }
 
+  it('keeps an element whose id is `port` an element', () => {
+    expect(fmt('box = container {\n  port = rectangle "A"\n  b = rectangle\n}\n')).toBe('box = container {\n  port = rectangle "A"\n  b    = rectangle\n}\n');
+    expect(fmt('m = container {\n  port = rectangle\n}\n')).toBe('m = container {\n  port = rectangle\n}\n');
+  });
+
   it('is idempotent', () => {
     const messy = 'b=circle\n# about a\na   =   rectangle "A"{tech:"x"}\na->b->c\nc = rectangle';
     expect(fmt(fmt(messy))).toBe(fmt(messy));
