@@ -1,0 +1,8 @@
+# Built-in sample library: software systems.
+library software "Software" {
+  kind service   "Service"    { shape: rounded,   style { fill: "#e8f0fe", stroke: "#4a6fd1" } }
+  kind datastore "Data store" { shape: cylinder,  style { fill: "#e8f0fe", stroke: "#4a6fd1" } }
+  kind client    "Client app" { shape: rounded,   style { fill: "#f1ecfd", stroke: "#7a55d4" } }
+  kind function  "Function"   { shape: hexagon,   style { fill: "#e8f0fe", stroke: "#4a6fd1" } }
+  kind topic     "Topic"      { shape: queue,     style { fill: "#e8f0fe", stroke: "#4a6fd1" } }
+}

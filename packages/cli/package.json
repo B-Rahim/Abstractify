@@ -1,0 +1,24 @@
+{
+  "name": "@abstractify/cli",
+  "version": "0.0.1",
+  "type": "module",
+  "description": "Abstractify command line: check, fmt, export, serve, guide.",
+  "bin": { "abstractify": "./dist/index.js" },
+  "exports": {
+    ".": { "source": "./src/index.ts", "types": "./dist/index.d.ts", "default": "./dist/index.js" }
+  },
+  "files": ["dist", "guide.md"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@abstractify/core": "workspace:*",
+    "@abstractify/layout": "workspace:*",
+    "@abstractify/viewer": "workspace:*",
+    "commander": "^15.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0"
+  }
+}

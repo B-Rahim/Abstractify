@@ -1,0 +1,219 @@
+import ElkModule from 'elkjs/lib/elk.bundled.js';
+import type { ElkExtendedEdge, ElkNode, ElkPort, LayoutOptions } from 'elkjs/lib/elk-api.js';
+import { elementSize, textWidth } from './measure.js';
+import type { View, ViewEdge, ViewNode, ViewPort } from './types.js';
+import type { GraphNode, ViewGraph } from './views.js';
+
+// Options borrowed from D2's and Mermaid's ELK adapters (docs/research/reference-tools.md).
+const ROOT_OPTIONS: LayoutOptions = {
+  'elk.algorithm': 'layered',
+  'elk.direction': 'DOWN',
+  'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
+  'elk.edgeRouting': 'ORTHOGONAL',
+  'elk.json.shapeCoords': 'ROOT',
+  'elk.json.edgeCoords': 'ROOT',
+  'elk.padding': '[top=24,left=24,bottom=24,right=24]',
+  'elk.spacing.nodeNode': '36',
+  'elk.layered.spacing.nodeNodeBetweenLayers': '64',
+  'elk.spacing.edgeNode': '20',
+  'elk.spacing.edgeEdge': '14',
+  'elk.layered.spacing.edgeNodeBetweenLayers': '22',
+  'elk.layered.spacing.edgeEdgeBetweenLayers': '14',
+  'elk.layered.nodePlacement.bk.fixedAlignment': 'BALANCED',
+  'elk.layered.thoroughness': '10',
+  'elk.edgeLabels.placement': 'CENTER',
+  'elk.edgeLabels.inline': 'true',
+  // Model order only at the root: ELK 0.12 crashes with it on compound nodes.
+  'elk.layered.considerModelOrder.strategy': 'NODES_AND_EDGES',
+};
+
+const FRAME_OPTIONS: LayoutOptions = {
+  'elk.padding': '[top=46,left=22,bottom=22,right=22]',
+  'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
+  'elk.layered.considerModelOrder.strategy': 'NONE',
+  'elk.portConstraints': 'FREE',
+  'elk.portLabels.placement': 'OUTSIDE',
+};
+
+const BLOCK_OPTIONS: LayoutOptions = {
+  'elk.portConstraints': 'FREE',
+  'elk.portLabels.placement': 'INSIDE',
+  'elk.nodeSize.constraints': 'PORTS PORT_LABELS NODE_LABELS MINIMUM_SIZE',
+  'elk.nodeLabels.placement': 'INSIDE V_TOP H_CENTER',
+  'elk.spacing.portPort': '14',
+  'elk.spacing.labelPortHorizontal': '6',
+};
+
+const PORT = 10;
+const PANE = { width: 1200, height: 900 };
+
+/** Changes whenever layout settings change, so stored layouts are not reused across them. */
+export const LAYOUT_FINGERPRINT = JSON.stringify([ROOT_OPTIONS, FRAME_OPTIONS, BLOCK_OPTIONS, PORT, 'auto-direction', 4, PANE]);
+// elkjs is CommonJS with ESM-style typings: unwrap the default export by hand.
+type ElkLayouter = { layout(graph: ElkNode): Promise<ElkNode> };
+const ElkCtor = ((ElkModule as unknown as { default?: unknown }).default ?? ElkModule) as new () => ElkLayouter;
+const elk = new ElkCtor();
+
+/**
+ * Lays out a view in both directions and keeps the one that can be shown
+ * largest in a typical viewer pane (4:3). ELK cannot wrap long chains inside
+ * nested frames, so a long pipeline stays long in either direction; ties go
+ * to top-to-bottom, which scrolls more naturally.
+ */
+export async function layoutGraph(g: ViewGraph, diagram: string): Promise<View> {
+  const down = await layoutGraphIn(g, diagram, 'DOWN');
+  const right = await layoutGraphIn(g, diagram, 'RIGHT');
+  const fit = (v: View) => Math.min(PANE.width / Math.max(v.width, 1), PANE.height / Math.max(v.height, 1));
+  return fit(right) > fit(down) * 1.05 ? right : down;
+}
+
+async function layoutGraphIn(g: ViewGraph, diagram: string, direction: 'DOWN' | 'RIGHT'): Promise<View> {
+  const portIds = new Map<string, { node: GraphNode; port: string }>();
+  const elkIdOf = (n: GraphNode, port?: string) => (port ? `${n.id}::${port}` : n.id);
+
+  const toElk = (n: GraphNode): ElkNode => {
+    const ports: ElkPort[] = [...n.ports.values()].map((p) => {
+      const id = elkIdOf(n, p.id);
+      portIds.set(id, { node: n, port: p.id });
+      return { id, width: PORT, height: PORT, labels: [{ text: p.label, width: textWidth(p.label, true), height: 13 }] };
+    });
+    if (n.role === 'frame') {
+      return { id: n.id, layoutOptions: { ...FRAME_OPTIONS, 'elk.nodeSize.minimum': `(${textWidth(n.label) + 60}, 60)`, 'elk.nodeSize.constraints': 'MINIMUM_SIZE' }, ports, children: n.children.map(toElk), edges: [] };
+    }
+    if (n.role === 'stub') {
+      const w = Math.max(textWidth(n.label, true), n.context ? textWidth(n.context, true) * 0.9 : 0) + 28;
+      return { id: n.id, width: w, height: n.context ? 40 : 28, layoutOptions: { 'elk.layered.layering.layerConstraint': n.side === 'first' ? 'FIRST_SEPARATE' : 'LAST_SEPARATE' } };
+    }
+    const size = n.element ? elementSize(n.element) : { width: 120, height: 54 };
+    if (n.role === 'block') {
+      const labelW = Math.max(textWidth(n.label), n.element ? textWidth(n.element.kindLabel, true) : 0) + 32;
+      return {
+        id: n.id,
+        width: Math.max(size.width, labelW),
+        height: size.height,
+        ports,
+        labels: [{ text: n.label, width: labelW, height: 30 }],
+        layoutOptions: { ...BLOCK_OPTIONS, 'elk.nodeSize.minimum': `(${Math.max(size.width, labelW)}, ${size.height})` },
+      };
+    }
+    return { id: n.id, width: size.width, height: size.height, ports };
+  };
+
+  const root: ElkNode = { id: '__root', layoutOptions: { ...ROOT_OPTIONS, 'elk.direction': direction }, children: g.roots.map(toElk), edges: [] };
+
+  // Each edge goes into its ends' lowest common frame (Mermaid does the same).
+  const elkNodes = new Map<string, ElkNode>();
+  const index = (n: ElkNode) => {
+    elkNodes.set(n.id, n);
+    n.children?.forEach(index);
+  };
+  index(root);
+  for (const e of g.edges) {
+    const owner = commonFrame(e.source, e.target);
+    const edge: ElkExtendedEdge = {
+      id: e.id,
+      sources: [elkIdOf(e.source, e.sourcePort)],
+      targets: [elkIdOf(e.target, e.targetPort)],
+    };
+    if (e.connection.label) edge.labels = [{ text: e.connection.label, width: textWidth(e.connection.label, true) + 10, height: 16 }];
+    (owner ? elkNodes.get(owner.id)! : root).edges!.push(edge);
+  }
+
+  const out = await elk.layout(root);
+
+  const nodes: ViewNode[] = [];
+  const graphNodes = new Map<string, GraphNode>();
+  const collect = (n: GraphNode) => {
+    graphNodes.set(n.id, n);
+    n.children.forEach(collect);
+  };
+  g.roots.forEach(collect);
+
+  const visit = (en: ElkNode, parent?: string) => {
+    const gn = graphNodes.get(en.id);
+    if (gn) {
+      const vn: ViewNode = {
+        id: gn.id,
+        role: gn.role,
+        label: gn.label,
+        drillable: gn.drillable,
+        x: en.x ?? 0,
+        y: en.y ?? 0,
+        width: en.width ?? 0,
+        height: en.height ?? 0,
+        ports: (en.ports ?? []).map((p) => toViewPort(p, gn, en)),
+      };
+      if (gn.element) vn.element = gn.element.path;
+      if (gn.context) vn.context = gn.context;
+      if (parent) vn.parent = parent;
+      nodes.push(vn);
+    }
+    en.children?.forEach((c) => visit(c, gn?.role === 'frame' ? gn.id : parent));
+  };
+  out.children?.forEach((c) => visit(c));
+
+  const edges: ViewEdge[] = [];
+  const visitEdges = (en: ElkNode) => {
+    for (const e of (en.edges ?? []) as ElkExtendedEdge[]) {
+      const ge = g.edges.find((x) => x.id === e.id)!;
+      const points = (e.sections ?? []).flatMap((s) => [s.startPoint, ...(s.bendPoints ?? []), s.endPoint]);
+      const ve: ViewEdge = {
+        id: ge.id,
+        connection: ge.connection.id,
+        source: ge.source.id,
+        target: ge.target.id,
+        direction: ge.connection.direction,
+        points: points.map((p) => ({ x: round(p.x), y: round(p.y) })),
+      };
+      if (ge.sourcePort) ve.sourcePort = ge.sourcePort;
+      if (ge.targetPort) ve.targetPort = ge.targetPort;
+      if (ge.connection.label) {
+        ve.label = ge.connection.label;
+        const l = e.labels?.[0];
+        if (l) ve.labelBox = { x: round(l.x ?? 0), y: round(l.y ?? 0), width: l.width ?? 0, height: l.height ?? 0 };
+      }
+      edges.push(ve);
+    }
+    en.children?.forEach(visitEdges);
+  };
+  visitEdges(out);
+  edges.sort((a, b) => g.edges.findIndex((e) => e.id === a.id) - g.edges.findIndex((e) => e.id === b.id));
+
+  return { id: g.id, diagram, title: g.title, width: out.width ?? 0, height: out.height ?? 0, nodes: nodes.map(roundNode), edges };
+}
+
+function toViewPort(p: ElkPort, gn: GraphNode, en: ElkNode): ViewPort {
+  const gp = gn.ports.get(p.id.slice(gn.id.length + 2))!;
+  const x = p.x ?? 0;
+  const y = p.y ?? 0;
+  const nx = en.x ?? 0;
+  const ny = en.y ?? 0;
+  const w = en.width ?? 0;
+  const h = en.height ?? 0;
+  // ELK puts ports on the border; find which one.
+  const d = { left: Math.abs(x + PORT / 2 - nx), right: Math.abs(x + PORT / 2 - (nx + w)), top: Math.abs(y + PORT / 2 - ny), bottom: Math.abs(y + PORT / 2 - (ny + h)) };
+  const side = (Object.entries(d).sort((a, b) => a[1] - b[1])[0]![0]) as ViewPort['side'];
+  const vp: ViewPort = { id: gp.id, label: gp.label, explicit: gp.explicit, side, x: round(x), y: round(y), width: PORT, height: PORT };
+  if (gp.inner) vp.inner = gp.inner;
+  return vp;
+}
+
+function commonFrame(a: GraphNode, b: GraphNode): GraphNode | undefined {
+  const chain = (n: GraphNode) => {
+    const out: GraphNode[] = [];
+    for (let c: GraphNode | undefined = n; c; c = c.parent) if (c.role === 'frame') out.push(c);
+    return out;
+  };
+  const ca = chain(a);
+  const cb = new Set(chain(b));
+  // An edge from a frame's own port to its child belongs to that frame.
+  return ca.find((f) => cb.has(f));
+}
+
+function round(v: number): number {
+  return Math.round(v * 10) / 10;
+}
+
+function roundNode(n: ViewNode): ViewNode {
+  return { ...n, x: round(n.x), y: round(n.y), width: round(n.width), height: round(n.height) };
+}

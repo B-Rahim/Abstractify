@@ -1,0 +1,127 @@
+import { walkElements, type AttrValue, type Diagnostic, type Project, type StyleMap } from '@abstractify/core';
+import { layoutDiagram, type Sidecar } from './index.js';
+import type { View } from './types.js';
+
+/**
+ * Everything the viewer needs, as one JSON document embedded in the exported
+ * HTML. Keys: views `file#viewId`, elements and connections `file#path`.
+ */
+export interface ViewerBundle {
+  version: 1;
+  project: string;
+  diagrams: { file: string; title: string }[];
+  views: Record<string, View>;
+  elements: Record<string, ElementInfo>;
+  connections: Record<string, ConnectionInfo>;
+  diagnostics: Diagnostic[];
+}
+
+export interface ElementInfo {
+  path: string;
+  label: string;
+  kind: string;
+  kindLabel: string;
+  library?: string;
+  shape: string;
+  description?: string;
+  tech?: string;
+  link?: string;
+  tooltip?: string;
+  tags: string[];
+  /** Effective style: kind < tags < inline. */
+  style: StyleMap;
+  metadata: Record<string, AttrValue>;
+  instanceOf?: string;
+  collapsed: boolean;
+  children: string[];
+  ports: { id: string; label: string; description?: string }[];
+  /** The view this element is shown in by default: its nearest collapsed ancestor's, or the top level. */
+  home: string;
+  source: { file: string; line: number };
+}
+
+export interface ConnectionInfo {
+  id: string;
+  from: string;
+  fromPort?: string;
+  to: string;
+  toPort?: string;
+  direction: 'forward' | 'both' | 'none';
+  label?: string;
+  type?: string;
+  description?: string;
+  tags: string[];
+  style: StyleMap;
+  metadata: Record<string, AttrValue>;
+  source: { file: string; line: number };
+}
+
+export const viewKey = (file: string, id: string) => `${file}#${id}`;
+
+export async function buildBundle(project: Project, sidecars: Record<string, Sidecar | undefined> = {}): Promise<{ bundle: ViewerBundle; sidecars: Record<string, Sidecar> }> {
+  const bundle: ViewerBundle = { version: 1, project: project.name, diagrams: [], views: {}, elements: {}, connections: {}, diagnostics: project.diagnostics };
+  const outSidecars: Record<string, Sidecar> = {};
+  // Root diagram first.
+  const diagrams = [...project.diagrams].sort((a, b) => Number(b.file === project.root) - Number(a.file === project.root));
+  for (const d of diagrams) {
+    bundle.diagrams.push({ file: d.file, title: d.title });
+    const { views, sidecar } = await layoutDiagram(d, sidecars[d.file]);
+    outSidecars[d.file] = sidecar;
+    for (const v of views) bundle.views[viewKey(d.file, v.id)] = v;
+
+    const home = new Map<string, string>();
+    const assignHome = (els: typeof d.elements, view: string) => {
+      for (const el of els) {
+        home.set(el.path, view);
+        const open = el.children.length > 0 && !el.collapsed;
+        assignHome(el.children, open ? view : el.path);
+      }
+    };
+    assignHome(d.elements, '');
+
+    for (const el of walkElements(d.elements)) {
+      const kind = project.kinds[el.kind];
+      const style: StyleMap = { ...(kind?.style ?? {}) };
+      for (const t of el.tags) Object.assign(style, d.tagStyles[t] ?? {});
+      Object.assign(style, el.style);
+      const info: ElementInfo = {
+        path: el.path,
+        label: el.label,
+        kind: el.kind,
+        kindLabel: el.kindLabel,
+        shape: el.shape,
+        tags: el.tags,
+        style,
+        metadata: el.metadata,
+        collapsed: el.collapsed,
+        children: el.children.map((c) => c.path),
+        ports: el.ports,
+        home: home.get(el.path) ?? '',
+        source: { file: el.span.file, line: el.span.line },
+      };
+      if (kind?.library) info.library = kind.library;
+      for (const k of ['description', 'tech', 'link', 'tooltip', 'instanceOf'] as const) if (el[k] !== undefined) info[k] = el[k]!;
+      bundle.elements[viewKey(d.file, el.path)] = info;
+    }
+    for (const c of d.connections) {
+      const style: StyleMap = {};
+      for (const t of c.tags) Object.assign(style, d.tagStyles[t] ?? {});
+      Object.assign(style, c.style);
+      const info: ConnectionInfo = {
+        id: c.id,
+        from: c.from.path,
+        to: c.to.path,
+        direction: c.direction,
+        tags: c.tags,
+        style,
+        metadata: c.metadata,
+        source: { file: c.span.file, line: c.span.line },
+      };
+      if (c.from.port) info.fromPort = c.from.port;
+      if (c.to.port) info.toPort = c.to.port;
+      for (const k of ['label', 'type', 'description'] as const) if (c[k] !== undefined) info[k] = c[k]!;
+      bundle.connections[viewKey(d.file, c.id)] = info;
+    }
+  }
+  return { bundle, sidecars: outSidecars };
+}

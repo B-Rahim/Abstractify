@@ -1,0 +1,402 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Canvas, OpenIcon } from './Canvas';
+import { key, readHash, writeHash, type ElementInfo, type Place, type ViewerBundle } from './data';
+
+export function App({ bundle }: { bundle: ViewerBundle }) {
+  const [place, setPlace] = useState<Place>(() => readHash(bundle));
+  const [hovered, setHovered] = useState<string>();
+  const [peek, setPeek] = useState<string>();
+  const [centerOn, setCenterOn] = useState<string>();
+  const [showProblems, setShowProblems] = useState(false);
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  const view = bundle.views[key(place.file, place.view)]!;
+  const elementOf = useCallback((path: string | undefined) => (path ? bundle.elements[key(place.file, path)] : undefined), [bundle, place.file]);
+  const nodeOf = useCallback((id: string | undefined) => view.nodes.find((n) => n.id === id), [view]);
+
+  useEffect(() => writeHash(bundle, place), [bundle, place]);
+  useEffect(() => {
+    const onHash = () => setPlace(readHash(bundle));
+    addEventListener('hashchange', onHash);
+    return () => removeEventListener('hashchange', onHash);
+  }, [bundle]);
+
+  const go = useCallback((p: Place, center?: string) => {
+    setHovered(undefined);
+    setPeek(undefined);
+    setCenterOn(center);
+    setPlace(p);
+  }, []);
+
+  const open = useCallback(
+    (id: string) => {
+      if (bundle.views[key(place.file, id)]) go({ file: place.file, view: id });
+    },
+    [bundle, place.file, go],
+  );
+
+  /** Shows an element in the view it lives in, selected and centered. */
+  const reveal = useCallback(
+    (path: string, file = place.file) => {
+      const info = bundle.elements[key(file, path)];
+      if (!info) return;
+      go({ file, view: info.home, selected: path }, path);
+    },
+    [bundle, place.file, go],
+  );
+
+  const select = useCallback(
+    (id: string | undefined) => {
+      const n = nodeOf(id);
+      // A stub stands for an element elsewhere: jump to it.
+      if (n?.role === 'stub' && n.element) return reveal(n.element);
+      setPlace((p) => (id ? { ...p, selected: id } : { file: p.file, view: p.view }));
+    },
+    [nodeOf, reveal],
+  );
+
+  const actions = useMemo(() => ({ open, peek: setPeek, select, hover: setHovered }), [open, select]);
+
+  const up = useCallback(() => {
+    if (!place.view) return;
+    const parentView = place.view.includes('.') ? place.view.slice(0, place.view.lastIndexOf('.')) : '';
+    // Land on the nearest ancestor that has its own view, and keep the container we came from selected.
+    let target = parentView;
+    while (target && !bundle.views[key(place.file, target)]) target = target.includes('.') ? target.slice(0, target.lastIndexOf('.')) : '';
+    const from = place.view;
+    const home = elementOf(from)?.home ?? target;
+    go({ file: place.file, view: home, selected: from }, from);
+  }, [place, bundle, elementOf, go]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const typing = (e.target as HTMLElement)?.tagName === 'INPUT';
+      if ((e.key === 'k' && (e.ctrlKey || e.metaKey)) || (e.key === '/' && !typing)) {
+        e.preventDefault();
+        searchRef.current?.focus();
+      } else if (e.key === 'Escape') {
+        if (peek) setPeek(undefined);
+        else if (typing) (e.target as HTMLInputElement).blur();
+        else if (place.selected) select(undefined);
+        else up();
+      } else if (e.key === 'Enter' && !typing && place.selected && nodeOf(place.selected)?.drillable) {
+        open(place.selected);
+      } else if (e.key === 'Backspace' && !typing) {
+        up();
+      }
+    };
+    addEventListener('keydown', onKey);
+    return () => removeEventListener('keydown', onKey);
+  }, [peek, place, select, up, open, nodeOf]);
+
+  const crumbs = useMemo(() => {
+    const out: { label: string; view: string }[] = [{ label: bundle.diagrams.find((d) => d.file === place.file)?.title ?? 'Top', view: '' }];
+    if (!place.view) return out;
+    const segs = place.view.split('.');
+    for (let i = 1; i <= segs.length; i++) {
+      const path = segs.slice(0, i).join('.');
+      const el = elementOf(path);
+      if (el && bundle.views[key(place.file, path)]) out.push({ label: el.label, view: path });
+    }
+    return out;
+  }, [bundle, place, elementOf]);
+
+  const selectedInfo = elementOf(nodeOf(place.selected)?.element ?? place.selected);
+  const peekView = peek ? bundle.views[key(place.file, peek)] : undefined;
+  const errors = bundle.diagnostics.filter((d) => d.severity === 'error');
+
+  return (
+    <div className="app">
+      <header className="bar">
+        <div className="brand">
+          {bundle.project !== bundle.diagrams.find((d) => d.file === place.file)?.title && <span className="project">{bundle.project}</span>}
+          {bundle.diagrams.length > 1 && (
+            <select className="diagram-pick" value={place.file} onChange={(e) => go({ file: e.target.value, view: '' })} aria-label="Diagram">
+              {bundle.diagrams.map((d) => (
+                <option key={d.file} value={d.file}>
+                  {d.title}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+        <nav className={`crumbs ${bundle.project === crumbs[0]?.label ? 'solo' : ''}`} aria-label="Breadcrumbs">
+          {crumbs.map((c, i) => (
+            <span key={c.view} className="crumb-wrap">
+              {i > 0 && <span className="crumb-sep">›</span>}
+              <button className={`crumb ${i === crumbs.length - 1 ? 'current' : ''}`} onClick={() => go({ file: place.file, view: c.view })} disabled={i === crumbs.length - 1}>
+                {c.label}
+              </button>
+            </span>
+          ))}
+        </nav>
+        <Search bundle={bundle} file={place.file} inputRef={searchRef} onPick={(path) => reveal(path)} />
+        {errors.length > 0 && (
+          <button className="problems-btn" onClick={() => setShowProblems((v) => !v)}>
+            {errors.length} problem{errors.length > 1 ? 's' : ''}
+          </button>
+        )}
+      </header>
+
+      <main className="stage">
+        <div className={`canvas-wrap ${peekView ? 'peeking' : ''}`}>
+          <Canvas key={key(place.file, place.view)} bundle={bundle} view={view} selected={place.selected} hovered={hovered} actions={actions} centerOn={centerOn} />
+        </div>
+
+        {peekView && (
+          <div className="peek" role="dialog" aria-label={`Inside ${peekView.title}`} onClick={() => setPeek(undefined)}>
+            <div className="peek-card" onClick={(e) => e.stopPropagation()}>
+              <div className="peek-head">
+                <span>
+                  Inside <strong>{peekView.title}</strong>
+                </span>
+                <span className="peek-actions">
+                  <button className="text-btn" onClick={() => open(peek!)}>
+                    Open <OpenIcon />
+                  </button>
+                  <button className="text-btn" onClick={() => setPeek(undefined)} aria-label="Close peek">
+                    Close
+                  </button>
+                </span>
+              </div>
+              <div className="peek-canvas" style={{ aspectRatio: `${Math.max(peekView.width, 1)} / ${Math.max(peekView.height, 1)}` }}>
+                <Canvas key={peek} bundle={bundle} view={peekView} interactive={false} />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {selectedInfo && (
+          <Details
+            info={selectedInfo}
+            bundle={bundle}
+            file={place.file}
+            canOpen={!!bundle.views[key(place.file, selectedInfo.path)] && selectedInfo.path !== place.view}
+            onOpen={() => open(selectedInfo.path)}
+            onReveal={reveal}
+            onClose={() => select(undefined)}
+          />
+        )}
+
+        {showProblems && (
+          <div className="problems" role="dialog" aria-label="Problems">
+            <div className="problems-head">
+              <strong>Problems</strong>
+              <button className="text-btn" onClick={() => setShowProblems(false)}>
+                Close
+              </button>
+            </div>
+            <ul>
+              {bundle.diagnostics.map((d, i) => (
+                <li key={i}>
+                  <code>
+                    {d.span.file}:{d.span.line}:{d.span.column}
+                  </code>{' '}
+                  {d.message}
+                  {d.help && <div className="help">{d.help}</div>}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        <div className="hint">
+          {view.nodes.some((n) => n.drillable && n.role !== 'frame') ? 'Double-click a stacked block to open it · ' : ''}Hover to trace connections · Click to pin · <kbd>/</kbd> to search
+        </div>
+      </main>
+    </div>
+  );
+}
+
+function Search({ bundle, file, inputRef, onPick }: { bundle: ViewerBundle; file: string; inputRef: React.RefObject<HTMLInputElement | null>; onPick: (path: string) => void }) {
+  const [q, setQ] = useState('');
+  const [active, setActive] = useState(0);
+  const all = useMemo(() => Object.entries(bundle.elements).filter(([k]) => k.startsWith(file + '#')).map(([, v]) => v), [bundle, file]);
+  const results = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    if (!s) return [];
+    const score = (e: ElementInfo) => {
+      const hay = [e.label, e.path, e.kindLabel, e.tech ?? '', ...e.tags].join(' ').toLowerCase();
+      if (e.label.toLowerCase().startsWith(s)) return 0;
+      if (e.label.toLowerCase().includes(s)) return 1;
+      if (hay.includes(s)) return 2;
+      return 9;
+    };
+    return all
+      .map((e) => [score(e), e] as const)
+      .filter(([sc]) => sc < 9)
+      .sort((a, b) => a[0] - b[0] || a[1].label.localeCompare(b[1].label))
+      .slice(0, 8)
+      .map(([, e]) => e);
+  }, [q, all]);
+
+  const pick = (e: ElementInfo | undefined) => {
+    if (!e) return;
+    onPick(e.path);
+    setQ('');
+    inputRef.current?.blur();
+  };
+
+  return (
+    <div className="search">
+      <input
+        id="search"
+        ref={inputRef}
+        type="search"
+        placeholder="Search parts…"
+        value={q}
+        autoComplete="off"
+        onChange={(e) => (setQ(e.target.value), setActive(0))}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowDown') (e.preventDefault(), setActive((a) => Math.min(a + 1, results.length - 1)));
+          else if (e.key === 'ArrowUp') (e.preventDefault(), setActive((a) => Math.max(a - 1, 0)));
+          else if (e.key === 'Enter') pick(results[active]);
+        }}
+        aria-label="Search parts"
+      />
+      {results.length > 0 && (
+        <ul className="results" role="listbox">
+          {results.map((r, i) => (
+            <li key={r.path} role="option" aria-selected={i === active} className={i === active ? 'active' : ''} onMouseDown={(e) => (e.preventDefault(), pick(r))} onMouseEnter={() => setActive(i)}>
+              <span className="r-label">{r.label}</span>
+              <span className="r-meta">
+                {r.kindLabel}
+                {pathContext(bundle, file, r.path)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function pathContext(bundle: ViewerBundle, file: string, path: string): string {
+  const parts: string[] = [];
+  const segs = path.split('.');
+  for (let i = 1; i < segs.length; i++) {
+    const el = bundle.elements[key(file, segs.slice(0, i).join('.'))];
+    if (el) parts.push(el.label);
+  }
+  return parts.length ? ` · in ${parts.join(' › ')}` : '';
+}
+
+function Details({ info, bundle, file, canOpen, onOpen, onReveal, onClose }: {
+  info: ElementInfo;
+  bundle: ViewerBundle;
+  file: string;
+  canOpen: boolean;
+  onOpen: () => void;
+  onReveal: (path: string) => void;
+  onClose: () => void;
+}) {
+  const conns = Object.values(bundle.connections).filter((c) => bundle.connections[key(file, c.id)] === c);
+  const inside = (p: string) => p === info.path || p.startsWith(info.path + '.');
+  const outgoing = conns.filter((c) => inside(c.from) && !inside(c.to));
+  const incoming = conns.filter((c) => inside(c.to) && !inside(c.from));
+  const label = (p: string) => bundle.elements[key(file, p)]?.label ?? p;
+  const meta = Object.entries(info.metadata);
+
+  return (
+    <aside className="details" aria-label="Details">
+      <div className="d-head">
+        <div>
+          <div className="d-kind">
+            {info.kindLabel}
+            {info.instanceOf ? ' (module)' : ''}
+            {info.library ? <span className="d-lib"> · {info.library}</span> : null}
+          </div>
+          <h2 className="d-title">{info.label}</h2>
+          <code className="d-path">{info.path}</code>
+        </div>
+        <button className="text-btn" onClick={onClose} aria-label="Close details">
+          ✕
+        </button>
+      </div>
+      {canOpen && (
+        <button className="primary-btn" onClick={onOpen}>
+          Open {info.label} <OpenIcon />
+        </button>
+      )}
+      {info.tech && (
+        <section>
+          <h3>Technology</h3>
+          <p>{info.tech}</p>
+        </section>
+      )}
+      {info.description && (
+        <section>
+          <h3>Description</h3>
+          <p className="d-desc">{info.description}</p>
+        </section>
+      )}
+      {info.tags.length > 0 && (
+        <section>
+          <h3>Tags</h3>
+          <p>{info.tags.map((t) => <span key={t} className="tag">{t}</span>)}</p>
+        </section>
+      )}
+      {info.ports.length > 0 && (
+        <section>
+          <h3>Ports</h3>
+          <ul className="d-list">
+            {info.ports.map((p) => (
+              <li key={p.id}>
+                <code>{p.id}</code> {p.label !== p.id && p.label}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {(incoming.length > 0 || outgoing.length > 0) && (
+        <section>
+          <h3>Connections</h3>
+          <ul className="d-list conns">
+            {incoming.map((c) => (
+              <li key={c.id}>
+                <span className="dir">{c.direction === 'forward' ? '←' : c.direction === 'both' ? '↔' : '—'}</span>
+                <button className="link-btn" onClick={() => onReveal(c.from)}>{label(c.from)}</button>
+                {c.label && <span className="c-label">{c.label}</span>}
+                {c.type && <span className="c-type">{c.type}</span>}
+              </li>
+            ))}
+            {outgoing.map((c) => (
+              <li key={c.id}>
+                <span className="dir">{c.direction === 'forward' ? '→' : c.direction === 'both' ? '↔' : '—'}</span>
+                <button className="link-btn" onClick={() => onReveal(c.to)}>{label(c.to)}</button>
+                {c.label && <span className="c-label">{c.label}</span>}
+                {c.type && <span className="c-type">{c.type}</span>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {meta.length > 0 && (
+        <section>
+          <h3>Metadata</h3>
+          <dl className="meta">
+            {meta.map(([k, v]) => (
+              <div key={k}>
+                <dt>{k}</dt>
+                <dd>{typeof v === 'object' ? JSON.stringify(v) : String(v)}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
+      {info.link && (
+        <section>
+          <h3>Link</h3>
+          <p>
+            <a href={info.link} target="_blank" rel="noreferrer">
+              {info.link}
+            </a>
+          </p>
+        </section>
+      )}
+      <p className="d-source">
+        Defined in <code>{info.source.file}:{info.source.line}</code>
+      </p>
+    </aside>
+  );
+}

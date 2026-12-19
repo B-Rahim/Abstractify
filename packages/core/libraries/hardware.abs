@@ -1,0 +1,10 @@
+# Built-in sample library: electronics, embedded and FPGA.
+library hardware "Hardware" {
+  kind mcu       "Microcontroller" { shape: rectangle, style { fill: "#e6f4ea", stroke: "#2f8a4f" } }
+  kind sensor    "Sensor"          { shape: rounded,   style { fill: "#e6f4ea", stroke: "#2f8a4f" } }
+  kind actuator  "Actuator"        { shape: rounded,   style { fill: "#e6f4ea", stroke: "#2f8a4f" } }
+  kind regulator "Regulator"       { shape: rectangle, style { fill: "#fdf1e3", stroke: "#c27a1e" } }
+  kind ipblock   "IP block"        { shape: rectangle, style { fill: "#fdf1e3", stroke: "#c27a1e" } }
+  kind bus       "Bus"             { shape: hexagon,   style { fill: "#fdf1e3", stroke: "#c27a1e" } }
+  kind connector "Connector"       { shape: parallelogram }
+}
