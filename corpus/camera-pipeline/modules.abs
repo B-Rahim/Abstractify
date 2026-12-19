@@ -8,10 +8,10 @@ module DefectDetector "Defect detector" {
   port frames "frames out"
   port irq    "IRQ"
 
-  align    = ipblock "Frame aligner"
-  diff     = ipblock "Template diff"
+  align    = ipblock  "Frame aligner"
+  diff     = ipblock  "Template diff"
   template = cylinder "Template BRAM"
-  decide   = ipblock "Threshold + blob count"
+  decide   = ipblock  "Threshold + blob count"
 
   pixels -> align
   align -> diff

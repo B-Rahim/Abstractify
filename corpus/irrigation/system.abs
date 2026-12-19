@@ -8,12 +8,15 @@ node = container "Field node" {
   soil  = sensor   "Soil moisture" { tech: "Capacitive probe" }
   rain  = sensor   "Rain gauge"
   valve = actuator "Water valve"   { tech: "12 V solenoid" }
-  pwr   = container "Power" {
+
+  pwr = container "Power" {
     collapsed: true
-    panel = rectangle "Solar panel" { tech: "6 W" }
+
+    panel = rectangle "Solar panel"       { tech: "6 W" }
     mppt  = regulator "Charge controller"
-    batt  = rectangle "Battery" { tech: "LiFePO4 3.2 V" }
+    batt  = rectangle "Battery"           { tech: "LiFePO4 3.2 V" }
     ldo   = regulator "3.3 V regulator"
+
     panel -> mppt
     mppt -> batt
     batt -> ldo
@@ -43,9 +46,10 @@ backend = container "Cloud backend" {
   queue -> gateway "downlinks"
 }
 
-farmer  = person    "Farmer"
-app     = rectangle "Mobile app" { tech: "React Native" }
-weather = cloud     "Weather service" {
+farmer = person    "Farmer"
+app    = rectangle "Mobile app" { tech: "React Native" }
+
+weather = cloud "Weather service" {
   description: "Third-party rain forecast"
   link: "https://example.com/weather-api"
 }

@@ -6,18 +6,22 @@ soc = container "SoC board" {
   description: "FPGA fabric plus an embedded processor running Linux"
 
   fabric = container "Programmable logic" {
-    rx     = ipblock "CSI-2 receiver"
-    isp    = container "Image signal processor" {
+    rx = ipblock "CSI-2 receiver"
+
+    isp = container "Image signal processor" {
       collapsed: true
+
       debayer = ipblock "Debayer"
       ccm     = ipblock "Color correction"
       gamma   = ipblock "Gamma"
+
       debayer -> ccm "AXI-Stream"
       ccm -> gamma "AXI-Stream"
     }
+
     detect = DefectDetector "Defect detector"
-    vdma   = ipblock "Video DMA"
-    axi    = bus "AXI interconnect"
+    vdma   = ipblock        "Video DMA"
+    axi    = bus            "AXI interconnect"
 
     rx -> isp.debayer "AXI-Stream"
     isp.gamma -> detect.pixels "AXI-Stream"
@@ -26,8 +30,9 @@ soc = container "SoC board" {
   }
 
   cpu = container "Processor system" {
-    app    = service "Inspection app" { tech: "C++ / Linux" }
+    app    = service   "Inspection app" { tech: "C++ / Linux" }
     driver = rectangle "VDMA driver"
+
     app -> driver
   }
 
@@ -38,11 +43,11 @@ soc = container "SoC board" {
   fabric.detect.irq -> cpu.app "defect IRQ"
 }
 
-plc      = rectangle "Line PLC" { tech: "EtherCAT master" }
+plc      = rectangle "Line PLC"             { tech: "EtherCAT master" }
 ejector  = actuator  "Reject ejector"
 operator = person    "Line operator"
 hmi      = service   "Inspection dashboard" { tech: "TypeScript" }
-archive  = datastore "Image archive" { tech: "S3", tags: [external] }
+archive  = datastore "Image archive"        { tech: "S3", tags: [external] }
 
 camera -> soc.fabric.rx "MIPI"
 soc.cpu.app -> plc "reject signal" { type: "EtherCAT" }
