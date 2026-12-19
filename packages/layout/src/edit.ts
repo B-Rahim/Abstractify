@@ -3,6 +3,7 @@
  * following renames so positions survive them (ADR-0021).
  */
 import type { Sidecar, SidecarView } from './index.js';
+import { fitArrows } from './arrows.js';
 import { anchorable, portOnBorder, withRoutes } from './reconcile.js';
 import type { Anchor, ArrowEnd, View, ViewEdge, ViewNode } from './types.js';
 
@@ -189,7 +190,8 @@ function finish(sidecar: Sidecar, viewId: string, entry: SidecarView, nodes: Map
   const edges = keepEnds(entry.view, nodes, input);
   const next: View = { ...entry.view, nodes: [...nodes.values()], edges };
   // Compared with the view before frames grew: routes to a grown frame are drawn again too.
-  const after = withRoutes(next, { ...entry.view, nodes: beforeGrowth, edges }, force);
+  // Loose arrows attached to a moved box follow it now, not at the next layout.
+  const after = fitArrows(withRoutes(next, { ...entry.view, nodes: beforeGrowth, edges }, force));
   const pinned = [...new Set([...(entry.pinned ?? []), ...mark.pinned])];
   const sized = [...new Set([...(entry.sized ?? []), ...(mark.sized ?? [])])];
   return { ...sidecar, views: { ...sidecar.views, [viewId]: { ...entry, view: after, pinned, ...(sized.length ? { sized } : {}) } } };

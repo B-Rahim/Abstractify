@@ -13,7 +13,6 @@ import {
   ReactFlowProvider,
   ViewportPortal,
   useViewport,
-  getSmoothStepPath,
   useReactFlow,
   type FinalConnectionState,
   type NodeChangeset,
@@ -43,6 +42,11 @@ const Actions = createContext<CanvasActions | null>(null);
 export interface CanvasEditing {
   /** Nodes were dragged to these top-left corners. `into`: one node was dropped into another container (its element path, or the view's). */
   move(moves: { id: string; x: number; y: number }[], into?: { node: string; parent: string }): void;
+  /**
+   * The view as it would be with these moves (nothing is kept): drawn while
+   * nodes are dragged, so connections keep their points and follow them.
+   */
+  previewMove(moves: { id: string; x: number; y: number }[]): View | undefined;
   /**
    * A connection was dragged from one node to another; an anchor is set where it
    * starts or ends on a connection point, a port where it starts or ends on a
@@ -174,8 +178,6 @@ type EdgeData = {
   labelBox?: { x: number; y: number; width: number; height: number };
   info?: ConnectionInfo;
   state: 'normal' | 'dim' | 'lit' | 'selected';
-  /** An end is being dragged: drawn straight until the drop is laid out. */
-  moving?: boolean;
 };
 
 export interface CanvasProps {
@@ -280,7 +282,13 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
   // Dragging moves the nodes here; the drop is laid out by the editor and comes back as a new view.
   const [live, setLive] = useState(nodes);
   const drag = useRef<{ ids: Set<string>; start: Map<string, { x: number; y: number }> } | undefined>(undefined);
-  const [dragged, setDragged] = useState<Set<string>>();
+  // While nodes are dragged: the view as the editor would lay it out with them
+  // where they are now. Its connections and arrows are drawn instead of the
+  // view's, and it stays until the view laid out from the drop arrives.
+  const [preview, setPreview] = useState<View>();
+  const previewFrame = useRef(0);
+  useEffect(() => setPreview(undefined), [view]);
+  const shown = preview ?? view;
   const [dropTarget, setDropTarget] = useState<string>();
   useEffect(() => {
     const d = drag.current;
@@ -375,14 +383,13 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
 
   const edges: Edge<EdgeData>[] = useMemo(
     () =>
-      view.edges.map((e) => {
+      shown.edges.map((e) => {
         const info = bundle.connections[key(view.diagram, e.connection)];
         const state = !focus ? 'normal' : litEdges.has(e.id) ? 'lit' : 'dim';
         const color = state === 'lit' ? 'var(--accent)' : String(info?.style?.stroke ?? 'var(--edge)');
         const marker = { type: MarkerType.ArrowClosed, color, width: 16, height: 16 };
         const sel = editing?.selectedEdge === e.id;
         const data: EdgeData = { points: e.points, state: sel ? 'selected' : state };
-        if (dragged && (dragged.has(e.source) || dragged.has(e.target))) data.moving = true;
         if (e.label) data.label = e.label;
         if (e.labelBox) data.labelBox = e.labelBox;
         if (info) data.info = info;
@@ -391,7 +398,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
         if (e.direction === 'both') edge.markerStart = marker;
         return edge;
       }),
-    [view, bundle, focus, litEdges, editing?.selectedEdge, dragged],
+    [view, shown, bundle, focus, litEdges, editing?.selectedEdge],
   );
 
   // Fit when a view opens (the parent remounts the canvas per view) or a part is
@@ -492,11 +499,22 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
           const ids = new Set(dragging.flatMap((d) => subtree(d.id)));
           const start = new Map(dragging.map((d) => [d.id, absolute(d.id) ?? { x: 0, y: 0 }]));
           drag.current = { ids, start };
-          setDragged(ids);
           actions?.hover(undefined);
           void node;
         }}
         onNodeDrag={(e, node, dragging) => {
+          // Lay the connections out for where the nodes are now, once per frame.
+          if (editing && !previewFrame.current) {
+            previewFrame.current = requestAnimationFrame(() => {
+              previewFrame.current = 0;
+              if (!drag.current) return;
+              const moves = dragging.flatMap((n) => {
+                const p = absolute(n.id);
+                return p ? [{ id: n.id, x: Math.round(p.x), y: Math.round(p.y) }] : [];
+              });
+              setPreview(editing.previewMove(moves));
+            });
+          }
           if (dragging.length !== 1) return;
           const t = reparentTarget(node.id, pointer(clientOf(e)));
           setDropTarget(t && t !== view.id ? t : undefined);
@@ -504,15 +522,16 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
         onNodeDragStop={(e, node, dragging) => {
           const d = drag.current;
           drag.current = undefined;
-          setDragged(undefined);
           setDropTarget(undefined);
-          if (!d || !editing) return;
+          cancelAnimationFrame(previewFrame.current);
+          previewFrame.current = 0;
+          if (!d || !editing) return setPreview(undefined);
           const moves = dragging.flatMap((n) => {
             const p = absolute(n.id);
             const s0 = d.start.get(n.id);
             return p && (!s0 || Math.round(p.x) !== Math.round(s0.x) || Math.round(p.y) !== Math.round(s0.y)) ? [{ id: n.id, x: Math.round(p.x), y: Math.round(p.y) }] : [];
           });
-          if (!moves.length) return;
+          if (!moves.length) return setPreview(undefined);
           const parent = dragging.length === 1 ? reparentTarget(node.id, pointer(clientOf(e))) : undefined;
           editing.move(moves, parent !== undefined ? { node: node.id, parent } : undefined);
         }}
@@ -567,8 +586,8 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
         {interactive && <Controls showInteractive={false} position="bottom-left" />}
         {editing && <ToolBar tool={tool} onTool={setTool} />}
         {/* Stays mounted while an end is dragged: the handle holds the pointer capture. */}
-        {editing?.selectedEdge && <EdgeEnds edge={view.edges.find((e) => e.id === editing.selectedEdge)} start={startRewire} dragging={rewire?.edge === editing.selectedEdge ? rewire.end : undefined} />}
-        {view.arrows?.length ? <Arrows arrows={view.arrows} editing={selecting ? editing : undefined} rewire={rewire?.kind === 'arrow' ? rewire : undefined} start={startRewire} pointer={pointer} /> : null}
+        {editing?.selectedEdge && <EdgeEnds edge={shown.edges.find((e) => e.id === editing.selectedEdge)} start={startRewire} dragging={rewire?.edge === editing.selectedEdge ? rewire.end : undefined} />}
+        {shown.arrows?.length ? <Arrows arrows={shown.arrows} editing={selecting ? editing : undefined} rewire={rewire?.kind === 'arrow' ? rewire : undefined} start={startRewire} pointer={pointer} /> : null}
         {rewire?.kind === 'edge' && (
           <ViewportPortal>
             <svg className="rewire-line" style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible', pointerEvents: 'none' }}>
@@ -981,12 +1000,10 @@ function Arrows({ arrows, editing, rewire, start, pointer }: { arrows: Arrow[]; 
   );
 }
 
-function AbsEdge({ id, data, markerEnd, markerStart, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition }: EdgeProps<Edge<EdgeData>>) {
+function AbsEdge({ id, data, markerEnd, markerStart }: EdgeProps<Edge<EdgeData>>) {
   if (!data) return null;
-  const { points, info, state, moving } = data;
-  const label = moving ? undefined : data.label;
-  const labelBox = data.labelBox;
-  const path = moving ? getSmoothStepPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, borderRadius: 7 })[0] : roundedPath(points, 7);
+  const { points, info, state, label, labelBox } = data;
+  const path = roundedPath(points, 7);
   const style = info?.style ?? {};
   const stroke = state === 'lit' || state === 'selected' ? 'var(--accent)' : String(style.stroke ?? 'var(--edge)');
   const width = Number(style['stroke-width'] ?? 1.4) + (state === 'lit' ? 0.8 : state === 'selected' ? 1.6 : 0);
