@@ -58,7 +58,9 @@ export function writeHash(bundle: ViewerBundle, p: Place): void {
  * innermost open frame under the point, else the container the view shows.
  * `exclude` is the dragged node, which can't go into itself or its contents.
  */
-export function dropParent(view: View, point: { x: number; y: number }, exclude?: string): string {
+export function dropParent(view: View, point: { x: number; y: number }, exclude?: string, accepts: (element: string) => boolean = () => true): string {
+  // The container a drill-in view shows can't leave it from here.
+  if (exclude && exclude === view.id) return view.id.includes('.') ? view.id.slice(0, view.id.lastIndexOf('.')) : '';
   const byId = new Map(view.nodes.map((n) => [n.id, n]));
   const inside = (n: ViewNode, id: string): boolean => {
     for (let p: ViewNode | undefined = n; p; p = p.parent ? byId.get(p.parent) : undefined) if (p.id === id) return true;
@@ -67,7 +69,7 @@ export function dropParent(view: View, point: { x: number; y: number }, exclude?
   let best: ViewNode | undefined;
   let bestDepth = -1;
   for (const n of view.nodes) {
-    if (n.role !== 'frame' || !n.element) continue;
+    if (n.role !== 'frame' || !n.element || !accepts(n.element)) continue;
     if (exclude && inside(n, exclude)) continue;
     if (point.x < n.x || point.y < n.y || point.x > n.x + n.width || point.y > n.y + n.height) continue;
     let depth = 0;

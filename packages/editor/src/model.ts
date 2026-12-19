@@ -52,6 +52,12 @@ export class EditorModel {
   private saved: Record<string, string | undefined> = {};
   /** Files with text changes not yet confirmed by the server. */
   private dirty = new Set<string>();
+  /** Per dirty file: the layout matching each text sent or to be sent, to know the confirmed one. */
+  private layoutOf = new Map<string, Map<string, Sidecar | undefined>>();
+  /** Per dirty file: the layout matching the text the server last confirmed (restored on a conflict). */
+  private confirmed = new Map<string, Sidecar | undefined>();
+  /** Drops to place once their edit is laid out, whichever rebuild gets there first. */
+  private pending: ({ file: string } & Placement)[] = [];
   private queue: Promise<void> = Promise.resolve();
   private gen = 0;
   private last: { project: Project; bundle: ViewerBundle } | undefined;
@@ -70,15 +76,23 @@ export class EditorModel {
 
   /** Takes a fresh snapshot from the server (first load, settings changed, reconnected). */
   reset(snap: Snapshot): void {
+    // Edits not yet confirmed stay: their saves are queued or on their way, and
+    // will meet any newer text on the server as a conflict.
+    const keep = new Map([...this.dirty].map((f) => [f, { text: this.files.get(f), version: this.versions[f], layout: this.sidecars[f] }]));
     this.snap = snap;
     this.files = new Map(snap.project.files.map((f) => [f.file, f.text]));
     this.versions = { ...snap.versions };
-    this.dirty.clear();
     this.sidecars = {};
     this.saved = {};
     for (const [file, sc] of Object.entries(snap.sidecars)) {
       this.sidecars[file] = upgradeSidecar(sc as Sidecar);
       this.saved[file] = JSON.stringify(sc);
+    }
+    for (const [file, k] of keep) {
+      if (k.text !== undefined) this.files.set(file, k.text);
+      if (k.version !== undefined) this.versions[file] = k.version;
+      else delete this.versions[file];
+      this.sidecars[file] = k.layout;
     }
   }
 
@@ -99,18 +113,24 @@ export class EditorModel {
       this.publish({ ...this.last, ...common, status: `${broken.join(', ')} has a syntax error` });
       return;
     }
+    if (place) this.pending.push(place);
     let { bundle, sidecars } = await buildBundle(project, this.sidecars);
-    if (gen !== this.gen) return; // a newer rebuild started
-    const sc = place && sidecars[place.file];
-    if (place && sc?.views[place.view]) {
-      const ids = new Set(sc.views[place.view]!.view.nodes.map((n) => n.id));
-      const moves = place.moves.filter((m) => ids.has(m.id));
-      if (moves.length) {
-        sidecars = { ...sidecars, [place.file]: moveNodes(sc, place.view, moves) };
-        ({ bundle, sidecars } = await buildBundle(project, sidecars)); // only reuses: nothing to lay out
-        if (gen !== this.gen) return;
-      }
+    if (gen !== this.gen) return; // a newer rebuild started: it places what was dropped
+    const places = this.pending;
+    let placed = false;
+    for (const p of places) {
+      const sc = sidecars[p.file];
+      const ids = new Set(sc?.views[p.view]?.view.nodes.map((n) => n.id) ?? []);
+      const moves = p.moves.filter((m) => ids.has(m.id));
+      if (!sc || !moves.length) continue;
+      sidecars = { ...sidecars, [p.file]: moveNodes(sc, p.view, moves) };
+      placed = true;
     }
+    if (placed) {
+      ({ bundle, sidecars } = await buildBundle(project, sidecars)); // only reuses: nothing to lay out
+      if (gen !== this.gen) return;
+    }
+    this.pending = this.pending.filter((p) => !places.includes(p));
     for (const [file, layout] of Object.entries(sidecars)) if (!broken.includes(file)) this.sidecars[file] = layout;
     for (const [file, layout] of sidecarsToSave(this.saved, sidecars, broken)) this.saveLayout(file, layout);
     this.last = { project, bundle };
@@ -129,13 +149,21 @@ export class EditorModel {
     const files = [...this.files].map(([f, t]) => ({ file: f, text: t }));
     const r = applyEdits({ ...this.snap.project, files }, file, ops);
     if (!r.ok) {
-      this.publish({ ...this.state!, status: r.error });
+      if (this.state) this.publish({ ...this.state, status: r.error });
       return r;
     }
     if (!r.changed && r.text === text) return r;
+    if (!this.dirty.has(file)) {
+      this.confirmed.set(file, this.sidecars[file]);
+      this.layoutOf.set(file, new Map());
+    }
     this.files.set(file, r.text);
     const sc = this.sidecars[file];
     if (sc) this.sidecars[file] = applyIdDeltas(sc, r.idDeltas, r.connectionDeltas);
+    this.layoutOf.get(file)!.set(r.text, this.sidecars[file]);
+    // Drops still waiting to be placed follow renames and moves.
+    const follow = (id: string) => (id in r.idDeltas ? r.idDeltas[id] : id);
+    this.pending = this.pending.map((p) => (p.file !== file ? p : { ...p, view: follow(p.view) ?? p.view, moves: p.moves.flatMap((m) => (follow(m.id) ? [{ ...m, id: follow(m.id)! }] : [])) }));
     this.saveText(file);
     const place = opts.place?.(r);
     void this.rebuild(opts.status ?? 'edited', place ? { file, ...place } : undefined);
@@ -145,8 +173,11 @@ export class EditorModel {
   /** Moves nodes the user dragged (layout only; the text does not change). */
   move(file: string, view: string, moves: NodeMove[]): void {
     const sc = this.sidecars[file];
-    if (!sc?.views[view] || !moves.length) return;
-    this.sidecars[file] = moveNodes(sc, view, moves);
+    // The canvas may still show the view from before an edit: drop moves of nodes it renamed or removed.
+    const ids = new Set(sc?.views[view]?.view.nodes.map((n) => n.id) ?? []);
+    const known = moves.filter((m) => ids.has(m.id));
+    if (!sc || !known.length) return;
+    this.sidecars[file] = moveNodes(sc, view, known);
     void this.rebuild('moved');
   }
 
@@ -200,12 +231,18 @@ export class EditorModel {
       const r = await this.io.write(file, text, this.versions[file] ?? null);
       if (r.ok) {
         this.versions[file] = r.version;
-        if (this.files.get(file) === text) this.dirty.delete(file);
+        const layouts = this.layoutOf.get(file);
+        if (layouts?.has(text)) this.confirmed.set(file, layouts.get(text));
+        if (this.files.get(file) === text) this.settle(file);
         return;
       }
-      this.dirty.delete(file);
+      const before = this.confirmed.get(file);
+      this.settle(file);
       if ('conflict' in r) {
-        // Someone else changed the file since: theirs wins, ours is dropped.
+        // Someone else changed the file since: theirs wins, ours is dropped, and so is
+        // what the layout learned from our edits (renamed ids, drops to place).
+        this.sidecars[file] = before;
+        this.pending = this.pending.filter((p) => p.file !== file);
         if (r.text === null) this.files.delete(file);
         else this.files.set(file, r.text);
         if (r.version) this.versions[file] = r.version;
@@ -215,6 +252,12 @@ export class EditorModel {
         this.publish({ ...this.state!, status: r.error });
       }
     });
+  }
+
+  private settle(file: string): void {
+    this.dirty.delete(file);
+    this.layoutOf.delete(file);
+    this.confirmed.delete(file);
   }
 
   private saveLayout(file: string, layout: Sidecar): void {

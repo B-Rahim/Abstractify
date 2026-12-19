@@ -24,6 +24,8 @@ export function App({ ws }: { ws: Workspace }) {
   const [picker, setPicker] = useState<{ screen: { x: number; y: number }; at: { x: number; y: number }; parent: string }>();
   /** Elements created here and not named yet: naming them also sets their id. */
   const fresh = useRef(new Set<string>());
+  /** Ids handed out since the bundle was built (two quick drops must not get the same one). */
+  const handedOut = useRef<{ bundle: unknown; paths: Set<string> }>({ bundle: undefined, paths: new Set() });
 
   // After a change on disk the current view or selection may be gone: fall back, and remember the fallback.
   const fallback: Place = bundle.views[key(place.file, place.view)] ? place : { file: bundle.diagrams.some((d) => d.file === place.file) ? place.file : (bundle.diagrams[0]?.file ?? ''), view: '' };
@@ -104,8 +106,12 @@ export function App({ ws }: { ws: Workspace }) {
       if (!diagramModel) return;
       const choice = choices.find((c) => c.name === kind);
       const label = choice?.label ?? kind;
-      const id = uniqueId(childIds(diagramModel, parent), slug(label));
+      if (handedOut.current.bundle !== bundle) handedOut.current = { bundle, paths: new Set() };
+      const taken = childIds(diagramModel, parent);
+      for (const p of handedOut.current.paths) if (parentOf(p) === parent) taken.add(p.split('.').pop()!);
+      const id = uniqueId(taken, slug(label));
       const path = parent ? `${parent}.${id}` : id;
+      handedOut.current.paths.add(path);
       const r = ws.edit(file, [{ op: 'addElement', parent, id, kind, label }], {
         status: `added ${label}`,
         // Centred on the drop point; the layout keeps it there (pinned).
@@ -117,8 +123,14 @@ export function App({ ws }: { ws: Workspace }) {
         setRenaming(path);
       }
     },
-    [diagramModel, choices, ws, file, current.view, follow],
+    [diagramModel, choices, ws, file, current.view, follow, bundle],
   );
+
+  // A selected connection or a label being edited belongs to the view it was in.
+  useEffect(() => {
+    setSelectedEdge(undefined);
+    setRenaming(undefined);
+  }, [current.file, current.view]);
 
   const editing: CanvasEditing | undefined = useMemo(() => {
     if (!editable) return undefined;
@@ -143,7 +155,8 @@ export function App({ ws }: { ws: Workspace }) {
       paneDoubleClick: (at, parent, screen) => setPicker({ at, parent, screen }),
       renaming,
       startRename: (id) => {
-        if (elementAt(id)) setRenaming(id);
+        const n = view?.nodes.find((x) => x.id === id);
+        if (n?.element && n.role !== 'stub') setRenaming(id);
       },
       rename(id, label) {
         setRenaming(undefined);
@@ -223,7 +236,8 @@ export function App({ ws }: { ws: Workspace }) {
       else if (e.key === 'F2' && current.selected && editing) {
         e.preventDefault();
         editing.startRename(current.selected);
-      } else if ((e.key === 'Delete' || e.key === 'Backspace') && editing && (selectedEdge || current.selected)) {
+      } else if (e.key === 'Delete' && editing && (selectedEdge || current.selected)) {
+        // Only Delete deletes: Backspace goes up a level, as in the viewer.
         e.preventDefault();
         remove();
       } else if (e.key === 'Backspace') up();

@@ -57,7 +57,7 @@ export interface CanvasEditing {
 
 export const KIND_MIME = 'application/x-abstractify-kind';
 
-const Editing = createContext<{ editing: CanvasEditing | undefined; dropTarget: string | undefined }>({ editing: undefined, dropTarget: undefined });
+const Editing = createContext<{ editing: CanvasEditing | undefined; dropTarget: string | undefined; viewId: string }>({ editing: undefined, dropTarget: undefined, viewId: '' });
 
 type NodeData = {
   node: ViewNode;
@@ -158,10 +158,16 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
   const subtree = (id: string): string[] => [id, ...view.nodes.filter((n) => n.parent === id).flatMap((n) => subtree(n.id))];
   const absolute = (id: string) => flow.getInternalNode(id)?.internals.positionAbsolute;
   const pointer = (e: { clientX: number; clientY: number }) => flow.screenToFlowPosition({ x: e.clientX, y: e.clientY });
+  /** Module instances (and what is inside them) take no new contents. */
+  const accepts = (element: string) => {
+    const segs = element.split('.');
+    for (let i = 1; i <= segs.length; i++) if (bundle.elements[key(view.diagram, segs.slice(0, i).join('.'))]?.instanceOf) return false;
+    return true;
+  };
   const reparentTarget = (id: string, at: { x: number; y: number }) => {
     const n = byId.get(id);
-    if (!n?.element || n.role === 'stub') return undefined;
-    const parent = dropParent(view, at, id);
+    if (!n?.element || n.role === 'stub' || n.element === view.id) return undefined;
+    const parent = dropParent(view, at, id, accepts);
     const current = n.element.includes('.') ? n.element.slice(0, n.element.lastIndexOf('.')) : '';
     return parent === current ? undefined : parent;
   };
@@ -206,7 +212,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
 
   return (
     <Actions.Provider value={actions ?? null}>
-      <Editing.Provider value={useMemo(() => ({ editing, dropTarget }), [editing, dropTarget])}>
+      <Editing.Provider value={useMemo(() => ({ editing, dropTarget, viewId: view.id }), [editing, dropTarget, view.id])}>
       <div
         ref={wrap}
         className={editing ? 'editing' : undefined}
@@ -214,13 +220,13 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
         onDoubleClick={(e) => {
           if (!editing || !(e.target as Element).classList.contains('react-flow__pane')) return;
           const at = pointer(e);
-          editing.paneDoubleClick(at, dropParent(view, at), { x: e.clientX, y: e.clientY });
+          editing.paneDoubleClick(at, dropParent(view, at, undefined, accepts), { x: e.clientX, y: e.clientY });
         }}
         onDragOver={(e) => {
           if (editing && e.dataTransfer.types.includes(KIND_MIME)) {
             e.preventDefault();
             e.dataTransfer.dropEffect = 'copy';
-            const t = dropParent(view, pointer(e));
+            const t = dropParent(view, pointer(e), undefined, accepts);
             setDropTarget(t === view.id ? undefined : t);
           }
         }}
@@ -231,7 +237,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
           if (!editing || !kind) return;
           e.preventDefault();
           const at = pointer(e);
-          editing.dropKind(kind, at, dropParent(view, at));
+          editing.dropKind(kind, at, dropParent(view, at, undefined, accepts));
         }}
         onPointerDown={() => setWheelZoom(true)}
         onPointerLeave={() => window.self !== window.top && setWheelZoom(false)}
@@ -284,7 +290,9 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
           if (!to) {
             // Dropped on a node's body rather than on its handle.
             const c = clientOf(e);
-            to = document.elementFromPoint(c.clientX, c.clientY)?.closest('.react-flow__node')?.getAttribute('data-id') ?? undefined;
+            // Not a frame's empty inside: releasing there should not connect to the frame.
+            const hit = document.elementFromPoint(c.clientX, c.clientY)?.closest('.react-flow__node');
+            to = hit && !hit.querySelector(':scope > .role-frame') ? (hit.getAttribute('data-id') ?? undefined) : undefined;
           }
           if (to && to !== state.fromNode.id) editing.connect(state.fromNode.id, to);
         }}
@@ -347,7 +355,7 @@ function depthOf(view: View, n: ViewNode): number {
 function AbsNode({ data }: NodeProps<Node<NodeData>>) {
   const { node, info, state, interactive } = data;
   const actions = useContext(Actions);
-  const { editing, dropTarget } = useContext(Editing);
+  const { editing, dropTarget, viewId } = useContext(Editing);
   const cls = `abs-node role-${node.role} state-${state}${dropTarget === node.id ? ' drop-target' : ''}`;
   const style = info?.style ?? {};
   const handles = (
@@ -358,7 +366,7 @@ function AbsNode({ data }: NodeProps<Node<NodeData>>) {
   );
   const label = (text: string, className: string) =>
     editing?.renaming === node.id ? <RenameBox initial={node.label} onDone={(v) => editing.rename(node.id, v)} /> : <span className={className}>{text}</span>;
-  const collapse = editing && node.element && node.role !== 'stub' && (node.role === 'frame' || node.role === 'block') && (
+  const collapse = editing && node.element && node.element !== viewId && (node.role === 'frame' || node.role === 'block') && (
     <button className="icon-btn" title={node.role === 'frame' ? 'Collapse' : 'Expand here'} onClick={(e) => (e.stopPropagation(), editing.toggleCollapse(node.id))}>
       {node.role === 'frame' ? '▾' : '▸'}
     </button>
