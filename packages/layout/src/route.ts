@@ -151,10 +151,17 @@ function starts(end: RouteEnd, other: Rect, margin: number): Start[] {
     return [{ at: { x: end.port.x, y: end.port.y }, stub: { x: end.port.x + dir.x * margin, y: end.port.y + dir.y * margin }, dir }];
   }
   const inset = Math.min(10, r.width / 4, r.height / 4);
-  const clamp = (v: number, a: number, b: number) => Math.max(a + inset, Math.min(b - inset, v));
+  // A side's centre, and the middle of the span both boxes share on that axis
+  // (so boxes that overlap get a straight line). Only when they do overlap: the
+  // span is empty otherwise, and its "middle" would be a corner of the box.
+  const facing = (lo: number, size: number, olo: number, osize: number) => {
+    const a = Math.max(lo, olo);
+    const b = Math.min(lo + size, olo + osize);
+    return b > a ? [Math.max(lo + inset, Math.min(lo + size - inset, (a + b) / 2))] : [];
+  };
   // Along x (top/bottom sides) and along y (left/right sides).
-  const alongX = [r.x + r.width / 2, clamp((Math.max(r.x, other.x) + Math.min(r.x + r.width, other.x + other.width)) / 2, r.x, r.x + r.width)];
-  const alongY = [r.y + r.height / 2, clamp((Math.max(r.y, other.y) + Math.min(r.y + r.height, other.y + other.height)) / 2, r.y, r.y + r.height)];
+  const alongX = [r.x + r.width / 2, ...facing(r.x, r.width, other.x, other.width)];
+  const alongY = [r.y + r.height / 2, ...facing(r.y, r.height, other.y, other.height)];
   const out: Start[] = [];
   const s = end.inward ? -1 : 1;
   for (const side of SIDES) {
