@@ -69,12 +69,13 @@
 .editing .react-flow__node:hover .abs-point, .react-flow__node .abs-point.connectingto, .react-flow__node .abs-point.connectingfrom { opacity: 1; }
 .react-flow__node .abs-point.connectingto::before, .react-flow__node .abs-point.connectingto::after { width: 13px; height: 2.4px; }
 /* While a connection is being drawn, every shape shows its points (they are the targets). */
-.editing .react-flow:has(.react-flow__connectionline) .abs-point, .editing.rewiring .abs-point { opacity: 0.85; }
+/* While an end is dragged: only the shape under the pointer shows its points (draw.io). */
+.editing.rewiring .react-flow__node.drop-over .abs-point { opacity: 0.85; }
 /* The point an end would attach to if released now. */
 .editing.rewiring .abs-point.drop-at { opacity: 1; }
 .editing.rewiring .abs-point.drop-at::before, .editing.rewiring .abs-point.drop-at::after { width: 13px; height: 2.4px; }
 /* The shape an end would float on if released now. */
-.editing.rewiring .react-flow__node.drop-at > .abs-node { outline: 1.5px dashed var(--accent); outline-offset: 2px; }
+.editing.rewiring .react-flow__node.drop-float > .abs-node { outline: 1.5px dashed var(--accent); outline-offset: 2px; }
 /* Resize handles on the selected shape. */
 .abs-resize-handle { width: 8px !important; height: 8px !important; border-radius: 2px; background: var(--bg) !important; border: 1.5px solid var(--accent) !important; }
 .abs-resize-line { border-color: var(--accent) !important; border-style: dashed !important; }
@@ -82,3 +83,15 @@
 .edge-end { position: absolute; left: 0; top: 0; transform-origin: 0 0; width: 13px; height: 13px; box-sizing: border-box; border-radius: 50%; background: var(--bg); border: 2px solid var(--accent); cursor: move; pointer-events: all; z-index: 1000; /* above every node (nodes go up to 100, Canvas.tsx) */ }
 .edge-end.dragging { opacity: 0; }
 .rewire-line line { stroke: var(--accent); stroke-width: 1.8; stroke-dasharray: 5 4; }
+
+/* Canvas tools: select and hand (draw.io, Figma). */
+.canvas-tools { position: absolute; top: 10px; left: 10px; z-index: 5; display: flex; flex-direction: column; gap: 2px; padding: 3px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 2px 8px rgb(0 0 0 / 0.25); }
+.canvas-tools button { display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
+.canvas-tools button:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.canvas-tools button.on { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.editing.tool-hand .react-flow__pane, .editing.tool-hand .react-flow__node { cursor: grab; }
+.editing.tool-hand .react-flow__pane.dragging { cursor: grabbing; }
+/* The selection box. */
+.editing .react-flow__selection { background: color-mix(in srgb, var(--accent) 10%, transparent); border: 1px dashed var(--accent); }
+.editing .react-flow__nodesselection-rect { display: none; }
+.multi-selected { margin: 10px 12px 0; padding: 6px 9px; border-radius: 6px; font-size: 12px; color: var(--muted); background: color-mix(in srgb, var(--accent) 9%, transparent); }

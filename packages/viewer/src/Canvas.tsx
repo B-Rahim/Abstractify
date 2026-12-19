@@ -17,6 +17,7 @@ import {
   useReactFlow,
   type FinalConnectionState,
   type NodeChangeset,
+  type SelectionChange,
   type Edge,
   type EdgeProps,
   type Node,
@@ -59,6 +60,10 @@ export interface CanvasEditing {
   startRename(nodeId: string): void;
   selectedEdge?: string | undefined;
   selectEdge(edgeId: string | undefined): void;
+  /** Every selected node (the first is the main one, shown in the properties). */
+  selection: string[];
+  /** The canvas changed the selection: a click, a shift-click, or a selection box. */
+  setSelection(nodeIds: string[]): void;
   toggleCollapse(nodeId: string): void;
 }
 
@@ -124,7 +129,12 @@ type NodeData = {
   /** Reading: focus highlight around the focused node. Editing: `selected` marks the selection, nothing dims. */
   state: 'normal' | 'dim' | 'lit' | 'focus' | 'selected';
   interactive: boolean;
+  /** The only selected node: it shows resize handles. */
+  solo?: boolean;
 };
+
+/** What a left-drag on the canvas does: select (a box over empty space) or pan (hand). */
+export type CanvasTool = 'select' | 'hand';
 type EdgeData = {
   points: { x: number; y: number }[];
   label?: string;
@@ -170,15 +180,35 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
   const focus = editing ? undefined : (selected ?? hovered);
   const { lit, litEdges } = useMemo(() => focusSets(view, focus), [view, focus]);
 
+  // Tools (draw.io, Figma): select draws a box over empty space, hand pans. The
+  // wheel button pans in both, Space+drag pans while held, V and H switch.
+  const [tool, setTool] = useState<CanvasTool>('select');
+  useEffect(() => {
+    if (!editing) return;
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (e.ctrlKey || e.metaKey || e.altKey || t?.tagName === 'INPUT' || t?.tagName === 'TEXTAREA' || t?.isContentEditable) return;
+      if (e.key === 'v' || e.key === 'V') setTool('select');
+      if (e.key === 'h' || e.key === 'H') setTool('hand');
+    };
+    addEventListener('keydown', onKey);
+    return () => removeEventListener('keydown', onKey);
+  }, [!!editing]);
+  const selecting = !!editing && tool === 'select';
   const byId = useMemo(() => new Map(view.nodes.map((n) => [n.id, n])), [view]);
+  const selectionKey = editing?.selection.join('\n') ?? '';
+  const chosen = useMemo(() => new Set(selectionKey ? selectionKey.split('\n') : []), [selectionKey]);
+
   const nodes: Node<NodeData>[] = useMemo(
     () =>
       view.nodes.map((n) => {
         const depth = depthOf(view, n);
         // Sub-flows: a node inside a frame is positioned relative to it, so moving a frame moves its contents.
         const parent = n.parent ? byId.get(n.parent) : undefined;
-        const state = editing ? (n.id === selected ? 'selected' : 'normal') : !focus ? 'normal' : n.id === focus ? 'focus' : lit.has(n.id) ? 'lit' : 'dim';
+        const picked = !!editing && chosen.has(n.id);
+        const state = editing ? (picked ? 'selected' : 'normal') : !focus ? 'normal' : n.id === focus ? 'focus' : lit.has(n.id) ? 'lit' : 'dim';
         const data: NodeData = { node: n, state, interactive };
+        if (picked && chosen.size === 1) data.solo = true;
         const info = n.element ? bundle.elements[key(view.diagram, n.element)] : undefined;
         if (info) data.info = info;
         return {
@@ -190,12 +220,15 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
           height: n.height,
           data,
           zIndex: n.role === 'frame' ? depth : 100,
-          draggable: !!editing,
-          connectable: !!editing,
-          selectable: false,
+          // Per node, these override the canvas's own settings: they follow the tool too.
+          draggable: selecting,
+          connectable: selecting,
+          // Stubs stand for parts elsewhere, and the frame of the open level is its background.
+          selectable: selecting && n.role !== 'stub' && n.element !== view.id,
+          selected: picked,
         };
       }),
-    [view, byId, bundle, focus, lit, interactive, editing, selected],
+    [view, byId, bundle, focus, lit, interactive, editing, chosen, selecting],
   );
 
   // Dragging moves the nodes here; the drop is laid out by the editor and comes back as a new view.
@@ -256,15 +289,18 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
     setRewire({ edge: edgeId, end, fixed, at: at(e) });
     // What a release here would attach to, marked while dragging (hover doesn't
     // reach other elements while the handle holds the pointer).
-    let marked: Element[] = [];
+    let marked: [Element, string][] = [];
     const mark = (x: number, y: number) => {
-      marked.forEach((el) => el.classList.remove('drop-at'));
+      marked.forEach(([el, c]) => el.classList.remove(c));
       const hit = document.elementFromPoint(x, y);
       const t = dropTargetAt(x, y);
+      const node = t ? hit?.closest('.react-flow__node') : undefined;
       const point = t?.anchor ? hit?.closest('.abs-point') : undefined;
-      const node = t && !t.anchor ? hit?.closest('.react-flow__node') : undefined;
-      marked = [point, node].filter((el): el is Element => !!el);
-      marked.forEach((el) => el.classList.add('drop-at'));
+      marked = [];
+      if (node) marked.push([node, 'drop-over']); // shows that shape's points
+      if (point) marked.push([point, 'drop-at']); // the point it would attach to
+      else if (node) marked.push([node, 'drop-float']); // or the body it would float on
+      marked.forEach(([el, c]) => el.classList.add(c));
     };
     const move = (m: PointerEvent) => {
       mark(m.clientX, m.clientY);
@@ -277,7 +313,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
       dot.removeEventListener('lostpointercapture', stop);
       removeEventListener('keydown', key, true);
       endRewire.current = undefined;
-      marked.forEach((el) => el.classList.remove('drop-at'));
+      marked.forEach(([el, c]) => el.classList.remove(c));
       setRewire(undefined);
     };
     const up = (u: PointerEvent) => {
@@ -343,7 +379,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
       <Editing.Provider value={editingCtx}>
       <div
         ref={wrap}
-        className={editing ? `editing${rewire ? ' rewiring' : ''}` : undefined}
+        className={editing ? `editing tool-${tool}${rewire ? ' rewiring' : ''}` : undefined}
         style={{ width: '100%', height: '100%' }}
         onDoubleClick={(e) => {
           if (!editing || !(e.target as Element).classList.contains('react-flow__pane')) return;
@@ -378,13 +414,30 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
         edges={edges}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
-        nodesDraggable={!!editing}
+        nodesDraggable={selecting}
         elevateNodesOnSelect={false}
-        nodesConnectable={!!editing}
+        nodesConnectable={selecting}
         connectionMode={ConnectionMode.Loose}
         connectionRadius={8}
         deleteKeyCode={null}
-        onNodesChange={(c: NodeChangeset<Node<NodeData>>) => setLive((ns) => c.applyTo(ns))}
+        onNodesChange={(c: NodeChangeset<Node<NodeData>>) => {
+          // The selection is the editor's: React Flow reports what the user did
+          // (click, Shift-click, a box), and the result comes back through `selection`.
+          const picks = [...c].filter((x): x is SelectionChange => x.type === 'select');
+          if (picks.length) {
+            for (const p of picks) c.remove(p);
+            if (editing) {
+              const next = new Set(chosen);
+              for (const p of picks) {
+                if (p.selected) next.add(p.id);
+                else next.delete(p.id);
+              }
+              const ids = [...next];
+              if (ids.join('\n') !== selectionKey) editing.setSelection(ids);
+            }
+          }
+          if (!c.isEmpty()) setLive((ns) => c.applyTo(ns));
+        }}
         onNodeDragStart={(_, node, dragging) => {
           const ids = new Set(dragging.flatMap((d) => subtree(d.id)));
           const start = new Map(dragging.map((d) => [d.id, absolute(d.id) ?? { x: 0, y: 0 }]));
@@ -427,8 +480,12 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
           if (to && to !== state.fromNode.id) editing.connect(state.fromNode.id, to, { source: anchorOf(state.fromHandle?.id), target: toAnchor });
         }}
         onEdgeClick={(_, edge) => editing?.selectEdge(edge.id)}
-        elementsSelectable={false}
-        panOnDrag={interactive}
+        elementsSelectable={selecting}
+        selectionOnDrag={selecting}
+        selectionKeyCode={null}
+        multiSelectionKeyCode="Shift"
+        // Reading pans with the left button; editing pans with the wheel button, or the left one with the hand tool.
+        panOnDrag={!editing ? interactive : tool === 'hand' ? true : [1]}
         zoomOnScroll={interactive && wheelZoom}
         zoomOnPinch={interactive}
         zoomOnDoubleClick={false}
@@ -437,13 +494,18 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
         maxZoom={3}
         proOptions={{ hideAttribution: true }}
         onPaneClick={() => (actions?.select(undefined), editing?.selectEdge(undefined))}
-        onNodeClick={(_, n) => actions?.select(n.id)}
+        onNodeClick={(e, n) => {
+          // Editing: React Flow's selection (click, shift-click, box) is the selection; a stub still goes to its part.
+          if (editing && (tool === 'hand' || (n.data as NodeData).node.role !== 'stub')) return editing.selectEdge(undefined);
+          if (!e.shiftKey) actions?.select(n.id);
+        }}
         onNodeDoubleClick={(_, n) => ((n.data as NodeData).node.drillable ? actions?.open(n.id) : (n.data as NodeData).node.role !== 'stub' && editing?.startRename(n.id))}
         onNodeMouseEnter={(_, n) => !editing && (n.data as NodeData).node.role !== 'frame' && actions?.hover(n.id)}
         onNodeMouseLeave={() => !editing && actions?.hover(undefined)}
       >
         {interactive && <Background variant={BackgroundVariant.Dots} gap={22} size={1.2} color="var(--grid)" bgColor="var(--bg)" />}
         {interactive && <Controls showInteractive={false} position="bottom-left" />}
+        {editing && <ToolBar tool={tool} onTool={setTool} />}
         {/* Stays mounted while an end is dragged: the handle holds the pointer capture. */}
         {editing?.selectedEdge && <EdgeEnds edge={view.edges.find((e) => e.id === editing.selectedEdge)} start={startRewire} dragging={rewire?.edge === editing.selectedEdge ? rewire.end : undefined} />}
         {rewire && (
@@ -523,7 +585,7 @@ function AbsNode({ id, data, width: liveW, height: liveH }: NodeProps<Node<NodeD
       {canEdit && node.element !== viewId && (
         <NodeResizer
           nodeId={id}
-          isVisible={state === 'selected'}
+          isVisible={state === 'selected' && !!data.solo}
           minWidth={40}
           minHeight={24}
           handleClassName="abs-resize-handle"
@@ -700,6 +762,35 @@ function flip(side: string): string {
 }
 
 // ---------------------------------------------------------------- edges
+
+/** Select and hand tools, as in draw.io and Figma. */
+function ToolBar({ tool, onTool }: { tool: CanvasTool; onTool: (t: CanvasTool) => void }) {
+  const tools: { id: CanvasTool; title: string; icon: React.ReactNode }[] = [
+    {
+      id: 'select',
+      title: 'Select (V): drag over empty space to select several; Shift-click adds',
+      icon: <path d="M5 3l14 7.5-6.2 1.6L10 18.5z" />,
+    },
+    {
+      id: 'hand',
+      title: 'Hand (H): drag to move the view (or hold Space, or drag with the wheel button)',
+      icon: (
+        <path d="M8 12V5.5a1.5 1.5 0 013 0V11m0-6.5a1.5 1.5 0 013 0V11m0-5a1.5 1.5 0 013 0v6.5c0 4-2.5 7-6.5 7-2.8 0-4.3-1.5-5.8-4L3.5 13a1.5 1.5 0 012.6-1.5L8 14" />
+      ),
+    },
+  ];
+  return (
+    <div className="canvas-tools" role="toolbar" aria-label="Canvas tools">
+      {tools.map((t) => (
+        <button key={t.id} type="button" className={tool === t.id ? 'on' : undefined} aria-pressed={tool === t.id} title={t.title} onClick={() => onTool(t.id)}>
+          <svg viewBox="0 0 22 22" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round">
+            {t.icon}
+          </svg>
+        </button>
+      ))}
+    </div>
+  );
+}
 
 /**
  * The ends of the selected edge, to drag elsewhere (draw.io). Drawn in the

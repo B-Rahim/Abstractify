@@ -22,6 +22,8 @@ export function App({ ws }: { ws: Workspace }) {
   const [showProblems, setShowProblems] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const [selectedEdge, setSelectedEdge] = useState<string>();
+  /** Nodes selected along with the main selection (box select, Shift-click), in the view they were picked in. */
+  const [also, setAlso] = useState<{ view: string; ids: string[] }>();
   const [renaming, setRenaming] = useState<string>();
   const [picker, setPicker] = useState<{ screen: { x: number; y: number }; at: { x: number; y: number }; parent: string }>();
   /** Elements created here and not named yet: naming them also sets their id. */
@@ -42,6 +44,12 @@ export function App({ ws }: { ws: Workspace }) {
   }, [current, place]);
   const elementOf = useCallback((path: string | undefined) => (path ? bundle.elements[key(current.file, path)] : undefined), [bundle, current.file]);
   const nodeOf = useCallback((id: string | undefined) => view?.nodes.find((n) => n.id === id), [view]);
+  // The main selection (properties, address) first, then the others that still exist here.
+  const selection = useMemo(() => {
+    if (!current.selected) return [];
+    const extra = also?.view === current.view ? also.ids.filter((id) => id !== current.selected && view?.nodes.some((n) => n.id === id)) : [];
+    return [current.selected, ...extra];
+  }, [current.selected, current.view, also, view]);
 
   useEffect(() => writeHash(bundle, current), [bundle, current]);
   useEffect(() => {
@@ -71,6 +79,7 @@ export function App({ ws }: { ws: Workspace }) {
     (id: string | undefined) => {
       const n = nodeOf(id);
       if (n?.role === 'stub' && n.element) return reveal(n.element);
+      setAlso(undefined);
       setPlace((p) => (id ? { ...p, selected: id } : { file: p.file, view: p.view }));
     },
     [nodeOf, reveal],
@@ -217,6 +226,21 @@ export function App({ ws }: { ws: Workspace }) {
         setSelectedEdge(id);
         if (id) select(undefined);
       },
+      selection,
+      setSelection(ids) {
+        // A part inside a selected container moves and goes with it: the container stands for it.
+        const parentOf = (id: string) => view?.nodes.find((n) => n.id === id)?.parent;
+        const covered = (id: string): boolean => {
+          for (let p = parentOf(id); p; p = parentOf(p)) if (ids.includes(p)) return true;
+          return false;
+        };
+        const top = ids.filter((id) => !covered(id));
+        if (!top.length) return select(undefined);
+        setSelectedEdge(undefined);
+        const main = current.selected && top.includes(current.selected) ? current.selected : top[0]!;
+        select(main);
+        setAlso({ view: current.view, ids: top.filter((id) => id !== main) });
+      },
       toggleCollapse(id) {
         const path = elementAt(id);
         const info = elementOf(path);
@@ -228,7 +252,7 @@ export function App({ ws }: { ws: Workspace }) {
         ws.edit(file, [{ op: 'setAttribute', path, key: 'collapsed', ...(value !== undefined ? { value } : {}) }], { status: `${collapse ? 'collapsed' : 'expanded'} ${info.label}` });
       },
     };
-  }, [editable, view, ws, file, current.view, current.selected, elementOf, follow, create, renaming, selectedEdge, select, diagramModel]);
+  }, [editable, view, ws, file, current.view, current.selected, elementOf, follow, create, renaming, selectedEdge, select, diagramModel, selection]);
 
   const remove = useCallback(() => {
     if (!editing) return;
@@ -238,14 +262,19 @@ export function App({ ws }: { ws: Workspace }) {
       if (edge) ws.edit(file, [{ op: 'deleteConnection', id: edge.connection }], { status: 'deleted a connection' });
       return;
     }
-    const node = nodeOf(current.selected);
-    if (!node?.element || node.role === 'stub') return;
-    const el = diagramModel && findIn(diagramModel.elements, node.element);
-    const inside = el ? countInside(el) : 0;
-    if (inside > 0 && !confirm(`Delete ${node.label} and the ${inside} element${inside > 1 ? 's' : ''} inside it?`)) return;
-    const r = ws.edit(file, [{ op: 'deleteElement', path: node.element }], { status: `deleted ${node.label}` });
+    // Every selected part (one edit, so one undo later); a part inside another selected one goes with it.
+    const nodes = selection.map(nodeOf).filter((n): n is NonNullable<typeof n> => !!n?.element && n.role !== 'stub' && n.element !== current.view);
+    const paths = nodes.map((n) => n.element!).filter((p, _, all) => !all.some((q) => q !== p && p.startsWith(`${q}.`)));
+    if (!paths.length) return;
+    const inside = paths.reduce((sum, p) => {
+      const el = diagramModel && findIn(diagramModel.elements, p);
+      return sum + (el ? countInside(el) : 0);
+    }, 0);
+    const what = paths.length === 1 ? (nodes.find((n) => n.element === paths[0])?.label ?? paths[0]) : `${paths.length} elements`;
+    if (inside > 0 && !confirm(`Delete ${what} and the ${inside} element${inside > 1 ? 's' : ''} inside ${paths.length === 1 ? 'it' : 'them'}?`)) return;
+    const r = ws.edit(file, paths.map((path) => ({ op: 'deleteElement' as const, path })), { status: `deleted ${what}` });
     if (r.ok) follow(undefined);
-  }, [editing, selectedEdge, view, ws, file, nodeOf, current.selected, diagramModel, follow]);
+  }, [editing, selectedEdge, view, ws, file, nodeOf, selection, current.view, diagramModel, follow]);
 
   const up = useCallback(() => {
     if (!current.view) return;
@@ -394,6 +423,11 @@ export function App({ ws }: { ws: Workspace }) {
         </main>
 
         <aside className="properties" aria-label="Properties">
+          {selection.length > 1 && (
+            <div className="multi-selected" role="status">
+              {selection.length} selected · Delete removes them all, dragging one moves them all
+            </div>
+          )}
           {selectedInfo ? (
             <Details
               info={selectedInfo}
