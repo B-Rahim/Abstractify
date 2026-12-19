@@ -22,7 +22,7 @@ export const CORE_SHAPES: Record<string, string> = {
 };
 
 export function coreKinds(): Record<string, KindInfo> {
-  const kinds: Record<string, KindInfo> = {};
+  const kinds: Record<string, KindInfo> = Object.create(null);
   for (const [name, label] of Object.entries(CORE_SHAPES)) {
     kinds[name] = { name, label, shape: name === 'container' ? 'rectangle' : name, style: {} };
   }

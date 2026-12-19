@@ -144,3 +144,16 @@ describe('check errors', () => {
     expect(out.split('\n')[1]).toMatch(/^  help: /);
   });
 });
+
+describe('review regressions', () => {
+  it('rejects Object.prototype names as kinds', () => {
+    expect(errors(build('a = constructor "A"\n')).join('\n')).toContain('error[unknown-kind]');
+  });
+
+  it('checks modules that are never placed', () => {
+    const p = build('a = circle\n', { 'm.abs': 'module M {\n  x = sensr\n  x -> nothing\n}\n' });
+    const out = errors(p).join('\n');
+    expect(out).toContain('error[unknown-kind]');
+    expect(out).toContain('error[unknown-reference]');
+  });
+});

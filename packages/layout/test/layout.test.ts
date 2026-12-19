@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { buildProject } from '@abstractify/core';
 import { loadProject } from '@abstractify/core/node';
 import { buildViewGraph, layoutDiagram, viewIds, type View } from '../src/index.js';
 
@@ -83,5 +84,23 @@ describe('layoutDiagram', () => {
     const second = await layoutDiagram(d, first.sidecar);
     expect(second.relaidOut).toEqual([]);
     expect(second.views).toEqual(first.views);
+  });
+});
+
+describe('sidecar invalidation', () => {
+  const project = (text: string) =>
+    buildProject({ name: 't', root: 'main.abs', files: [{ file: 'main.abs', text }], libraries: [], builtinLibraries: [] }).diagrams[0]!;
+
+  it('relays out when a named connection changes direction', async () => {
+    const first = await layoutDiagram(project('a = circle\nb = circle\nbus = a -> b\n'));
+    const second = await layoutDiagram(project('a = circle\nb = circle\nbus = a <-> b\n'), first.sidecar);
+    expect(second.relaidOut).toContain('');
+  });
+
+  it('relays out when a stub context changes', async () => {
+    const src = (l: string) => `x = circle\nc = container "${l}" {\n  y = circle\n}\nx -> c.y\n`;
+    const first = await layoutDiagram(project(src('Cloud')));
+    const second = await layoutDiagram(project(src('Cloud backend platform')), first.sidecar);
+    expect(second.relaidOut).toContain('c');
   });
 });

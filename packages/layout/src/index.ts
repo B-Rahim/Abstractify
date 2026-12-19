@@ -50,16 +50,19 @@ export async function layoutDiagram(diagram: Diagram, previous?: Sidecar): Promi
   return { views, sidecar, relaidOut };
 }
 
-/** Everything that affects geometry: nodes, roles, labels, ports and edges. */
+/**
+ * Everything the stored view holds besides coordinates: nodes, roles, labels,
+ * stub context and side, drillability, ports, and edge ends, label and direction.
+ */
 function structureHash(g: ViewGraph): string {
-  const parts: string[] = [`v1|${g.id}|${LAYOUT_FINGERPRINT}`];
+  const parts: string[] = [`v2|${g.id}|${LAYOUT_FINGERPRINT}`];
   const walk = (n: ViewGraph['roots'][number], depth: number) => {
     const el = n.element;
-    parts.push(`${depth}|${n.id}|${n.role}|${n.label}|${el?.shape ?? ''}|${el?.tech ?? ''}|${el?.kindLabel ?? ''}|${[...n.ports.keys()].join(',')}|${[...n.ports.values()].map((p) => p.label).join(',')}`);
+    parts.push(JSON.stringify([depth, n.id, n.role, n.label, n.context, n.side, n.drillable, el?.shape, el?.tech, el?.kindLabel, [...n.ports.values()]]));
     n.children.forEach((c) => walk(c, depth + 1));
   };
   g.roots.forEach((r) => walk(r, 0));
-  for (const e of g.edges) parts.push(`e|${e.id}|${e.source.id}:${e.sourcePort ?? ''}|${e.target.id}:${e.targetPort ?? ''}|${e.connection.label ?? ''}`);
+  for (const e of g.edges) parts.push(JSON.stringify(['e', e.id, e.source.id, e.sourcePort, e.target.id, e.targetPort, e.connection.label, e.connection.direction]));
   return fnv1a(parts.join('\n'));
 }
 

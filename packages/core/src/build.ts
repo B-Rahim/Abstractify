@@ -60,6 +60,7 @@ class Builder {
   /** Bare kind names defined by more than one library: they must be qualified. */
   private ambiguousKinds = new Map<string, string[]>();
   private modules = new Map<string, ModuleDef>();
+  private placed = new Set<string>();
   private parsed: ParsedFile[] = [];
 
   constructor(private input: ProjectInput) {}
@@ -77,6 +78,7 @@ class Builder {
       if (isDiagram) diagrams.push(this.buildDiagram(pf));
       else this.checkNonDiagramFile(pf);
     }
+    this.checkUnplacedModules();
     if (!this.parsed.some((p) => p.file === this.input.root)) {
       this.error(this.configSpan(), 'missing-root', `the root diagram \`${this.input.root}\` does not exist`, 'Set `root:` in abstractify.yml to an existing .abs file.');
     }
@@ -190,6 +192,17 @@ class Builder {
     return { file: pf.file, title: title || pf.file.replace(/\.abs$/, ''), elements: root.children, connections, tagStyles };
   }
 
+  /** A module nobody places is still checked, through a throwaway instance. */
+  private checkUnplacedModules(): void {
+    for (const mod of this.modules.values()) {
+      if (this.placed.has(mod.name)) continue;
+      const pending: PendingConnection[] = [];
+      const probe = { $type: 'Element', name: mod.name, kind: mod.name, $cstNode: mod.node.$cstNode } as unknown as ast.Element;
+      this.buildElement(probe, '', mod.pf, pending, [{ children: [] }], []);
+      this.resolveConnections(pending);
+    }
+  }
+
   private checkNonDiagramFile(pf: ParsedFile): void {
     for (const item of pf.ast.items) {
       if (ast.isAttribute(item) && item.key !== 'title') {
@@ -235,6 +248,7 @@ class Builder {
     const scope: Scope = { element: el, children: el.children };
 
     if (mod) {
+      this.placed.add(mod.name);
       el.instanceOf = mod.name;
       el.kindLabel = mod.node.label ?? mod.name;
       el.collapsed = true;

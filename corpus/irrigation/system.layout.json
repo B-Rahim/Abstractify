@@ -2,7 +2,7 @@
  "version": 1,
  "views": {
   "": {
-   "hash": "28e4f0e0",
+   "hash": "0b4373be",
    "view": {
     "id": "",
     "diagram": "system.abs",
@@ -663,7 +663,7 @@
    }
   },
   "node": {
-   "hash": "653f2afc",
+   "hash": "c13191bf",
    "view": {
     "id": "node",
     "diagram": "system.abs",
@@ -923,7 +923,7 @@
    }
   },
   "node.pwr": {
-   "hash": "7a8a8a85",
+   "hash": "69d387b9",
    "view": {
     "id": "node.pwr",
     "diagram": "system.abs",
@@ -1089,7 +1089,7 @@
    }
   },
   "radio": {
-   "hash": "b9c7b9a1",
+   "hash": "3d22c4b4",
    "view": {
     "id": "radio",
     "diagram": "system.abs",
@@ -1215,7 +1215,7 @@
    }
   },
   "backend": {
-   "hash": "3866574b",
+   "hash": "9a64613c",
    "view": {
     "id": "backend",
     "diagram": "system.abs",

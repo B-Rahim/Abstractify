@@ -23,11 +23,19 @@ export interface Place {
 
 export function readHash(bundle: ViewerBundle): Place {
   const root = bundle.diagrams[0]?.file ?? '';
-  const h = decodeURIComponent(location.hash.slice(1));
-  const [loc, selected] = h.split('/');
-  const [a, b] = (loc ?? '').split('::');
-  const file = b !== undefined ? a! : root;
-  const view = b !== undefined ? b : (a ?? '');
+  let h = '';
+  try {
+    h = decodeURIComponent(location.hash.slice(1));
+  } catch {
+    // A malformed link opens the top view.
+  }
+  // `#view/selected` or `#file::view/selected`; the file may contain `/`, ids never do.
+  const sep = h.indexOf('::');
+  const file = sep >= 0 ? h.slice(0, sep) : root;
+  const rest = sep >= 0 ? h.slice(sep + 2) : h;
+  const slash = rest.indexOf('/');
+  const view = slash >= 0 ? rest.slice(0, slash) : rest;
+  const selected = slash >= 0 ? rest.slice(slash + 1) : '';
   if (!bundle.views[key(file, view)]) return { file: root, view: '' };
   return selected ? { file, view, selected } : { file, view };
 }

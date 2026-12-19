@@ -67,3 +67,32 @@ describe('formatText', () => {
     expect(formatText('t.abs', 'a = = b').error).toMatch(/syntax errors/);
   });
 });
+
+describe('review regressions', () => {
+  const roundTrip = (src: string) => {
+    const once = fmt(src);
+    expect(fmt(once)).toBe(once);
+    return once;
+  };
+
+  it('keeps a multi-line string inside a list as one list item', () => {
+    expect(roundTrip('a = circle { metadata { k: ["l1\\nl2", x] } }\n')).toContain('k: ["l1\\nl2", x]');
+  });
+
+  it('keeps a block inside a list', () => {
+    expect(roundTrip('a = circle { metadata { k: [{ v: "l1\\nl2" }] } }\n')).toContain('k: [{ v: "l1\\nl2" }]');
+  });
+
+  it('does not use triple quotes for a string that contains them', () => {
+    const out = roundTrip('a = circle { description: "x\\n\\"\\"\\" y" }\n');
+    expect(out).toContain('description: "x\\n\\"\\"\\" y"');
+  });
+
+  it('is idempotent with a comment after a closing brace', () => {
+    roundTrip('a = container {\n  x = circle\n} # end\nb = circle\n');
+  });
+
+  it('prints large numbers without exponent notation', () => {
+    expect(roundTrip('a = circle { metadata { n: 12345678901234567890123 } }\n')).not.toMatch(/e\+/);
+  });
+});

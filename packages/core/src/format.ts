@@ -88,7 +88,13 @@ class Printer {
   run(): FormatResult {
     const lost = this.comments.filter((c) => !c.attached);
     if (lost.length) return { error: `formatting would drop the comment "${lost[0]!.text}". Please report this; the file was left unchanged.` };
-    const lines = this.renderBody(this.doc, this.doc.items, 0);
+    let lines: string[];
+    try {
+      lines = this.renderBody(this.doc, this.doc.items, 0);
+    } catch (e) {
+      if (e instanceof FormatError) return { error: `${e.message}; the file was left unchanged.` };
+      throw e;
+    }
     return { text: lines.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n' };
   }
 
@@ -111,7 +117,9 @@ class Printer {
       const a: Attached = { leading, blankBefore: (gap.match(/\n/g)?.length ?? 0) >= 2 };
       const lineEnd = this.text.indexOf('\n', cst.end);
       const t = this.comments.find((c) => !c.attached && c.offset >= cst.end && c.end <= (lineEnd < 0 ? this.text.length : lineEnd));
-      if (t && this.text.slice(cst.end, t.offset).trim() === '') {
+      // Only a one-line statement keeps a trailing comment: after a closing
+      // brace it would move to the opening line, so it leads the next one instead.
+      if (t && !cst.text.includes('\n') && this.text.slice(cst.end, t.offset).trim() === '') {
         t.attached = true;
         a.trailing = t.text;
       }
@@ -324,25 +332,26 @@ class Printer {
     return parts.every((p) => p !== undefined) ? `{ ${parts.join(', ')} }` : undefined;
   }
 
-  private inlineAttribute(a: ast.Attribute): string | undefined {
+  /** `force`: inside a list, where line breaks are impossible, escape them instead. */
+  private inlineAttribute(a: ast.Attribute, force = false): string | undefined {
     if (ast.isBlock(a.value)) {
-      const inner = this.inlineBlock(a.value);
+      const inner = this.inlineBlock(a.value, force);
       return inner === undefined ? undefined : `${a.key} ${inner}`;
     }
-    const v = this.valueText(a.value);
+    const v = this.valueText(a.value, !force);
     return v.includes('\n') ? undefined : `${a.key}: ${v}`;
   }
 
-  private inlineBlock(block: ast.Block): string | undefined {
+  private inlineBlock(block: ast.Block, force = false): string | undefined {
     if (this.hasComments(block)) return undefined;
     if (!block.entries.length) return '{}';
-    const parts = block.entries.map((e) => this.inlineAttribute(e));
+    const parts = block.entries.map((e) => this.inlineAttribute(e, force));
     return parts.every((p) => p !== undefined) ? `{ ${parts.join(', ')} }` : undefined;
   }
 
   private attributeLines(a: ast.Attribute, depth: number): string[] {
     if (ast.isBlock(a.value)) return this.withBlock(a.key, a.value, depth);
-    const v = this.valueText(a.value);
+    const v = this.valueText(a.value, true);
     if (!v.includes('\n')) return [`${a.key}: ${v}`];
     return [`${a.key}: """`, ...v.split('\n').map((l) => (l ? INDENT + l : '')), '"""'];
   }
@@ -363,13 +372,19 @@ class Printer {
     return [`${head} ${block[0]}`, ...block.slice(1)];
   }
 
-  private valueText(v: ast.Value | undefined): string {
+  /**
+   * A value on one line, except a top-level multi-line string, which is
+   * returned raw for `attributeLines` to wrap in triple quotes.
+   */
+  private valueText(v: ast.Value | undefined, top = false): string {
     if (!v) return '""';
-    if (ast.isStringValue(v)) return v.value.includes('\n') ? v.value : quote(v.value);
-    if (ast.isNumberValue(v)) return String(v.value);
+    if (ast.isStringValue(v)) return top && v.value.includes('\n') && !v.value.includes('"""') ? v.value : quote(v.value);
+    if (ast.isNumberValue(v)) return numberText(v.value);
     if (ast.isIdValue(v)) return v.value;
     if (ast.isListValue(v)) return `[${v.items.map((i) => this.valueText(i)).join(', ')}]`;
-    return this.inlineBlock(v) ?? '{}';
+    const inline = this.inlineBlock(v, true);
+    if (inline === undefined) throw new FormatError('a block inside a list cannot be printed on one line; move it out of the list or remove its comments');
+    return inline;
   }
 }
 
@@ -389,6 +404,14 @@ function alignGroup(group: Stmt[]): string[] {
 
 function label(l: string | undefined): string {
   return l !== undefined ? ' ' + quote(l) : '';
+}
+
+class FormatError extends Error {}
+
+/** Plain decimal notation: `String()` switches to exponent form, which the grammar does not accept. */
+function numberText(n: number): string {
+  const s = String(n);
+  return /e/i.test(s) ? n.toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: 20 }) : s;
 }
 
 function quote(s: string): string {

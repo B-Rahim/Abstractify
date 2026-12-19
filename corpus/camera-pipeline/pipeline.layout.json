@@ -2,7 +2,7 @@
  "version": 1,
  "views": {
   "": {
-   "hash": "8a5c6ce0",
+   "hash": "5ce424ac",
    "view": {
     "id": "",
     "diagram": "pipeline.abs",
@@ -731,7 +731,7 @@
    }
   },
   "soc": {
-   "hash": "c8421955",
+   "hash": "4ace5b9c",
    "view": {
     "id": "soc",
     "diagram": "pipeline.abs",
@@ -1379,7 +1379,7 @@
    }
   },
   "soc.fabric": {
-   "hash": "5500af23",
+   "hash": "ec880198",
    "view": {
     "id": "soc.fabric",
     "diagram": "pipeline.abs",
@@ -1820,7 +1820,7 @@
    }
   },
   "soc.fabric.isp": {
-   "hash": "c37daf6d",
+   "hash": "ee0c5a48",
    "view": {
     "id": "soc.fabric.isp",
     "diagram": "pipeline.abs",
@@ -2007,7 +2007,7 @@
    }
   },
   "soc.fabric.detect": {
-   "hash": "ad4b9077",
+   "hash": "5d0b4d72",
    "view": {
     "id": "soc.fabric.detect",
     "diagram": "pipeline.abs",
@@ -2229,7 +2229,7 @@
    }
   },
   "soc.cpu": {
-   "hash": "c3866b51",
+   "hash": "c0ba04d2",
    "view": {
     "id": "soc.cpu",
     "diagram": "pipeline.abs",

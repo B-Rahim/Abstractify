@@ -6,5 +6,8 @@ import { loadBundle } from './data';
 
 const root = createRoot(document.getElementById('root')!);
 loadBundle()
-  .then((bundle) => root.render(<App bundle={bundle} />))
+  .then((bundle) => {
+    if (!bundle.diagrams.length) throw new Error('This project has no diagrams. Run `abstractify check` to see why.');
+    root.render(<App bundle={bundle} />);
+  })
   .catch((e: unknown) => root.render(<p className="fatal">{e instanceof Error ? e.message : String(e)}</p>));

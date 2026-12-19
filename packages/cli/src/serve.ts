@@ -13,7 +13,16 @@ export async function serve(dir: string, opts: { port: number; host: string }, i
   const clients = new Set<ServerResponse>();
   let page = '';
 
-  const rebuild = async () => {
+  // One rebuild at a time: a change during a rebuild queues one more, so an
+  // older, slower rebuild can never overwrite a newer page or sidecar.
+  let running = false;
+  let dirty = false;
+  const rebuild = async (): Promise<void> => {
+    if (running) {
+      dirty = true;
+      return;
+    }
+    running = true;
     try {
       const { project, bundle } = await bundleProject(root);
       // Read on every rebuild, so a rebuilt viewer is picked up without a restart.
@@ -23,6 +32,11 @@ export async function serve(dir: string, opts: { port: number; host: string }, i
       for (const d of project.diagnostics) io.err(formatDiagnostic(d));
     } catch (e) {
       io.err(`rebuild failed: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    running = false;
+    if (dirty) {
+      dirty = false;
+      return rebuild();
     }
     for (const c of clients) c.write('data: reload\n\n');
   };
