@@ -39,6 +39,8 @@ export interface EditSuccess {
   connectionDeltas: Record<string, string | null>;
   /** Comments removed together with deleted statements. */
   droppedComments: string[];
+  /** Element paths and connection ids the edit added (not ones it only renamed or moved). */
+  created: { elements: string[]; connections: string[] };
 }
 
 export interface EditFailure {
@@ -83,7 +85,16 @@ export function applyEdits(project: ProjectInput, file: string, ops: EditOp[]): 
   const paths = new Set(before ? [...walkElements(before.elements)].map((e) => e.path) : []);
   const ids = new Set(before?.connections.map((c) => c.id) ?? []);
   const keep = <T>(d: Record<string, T>, known: Set<string>) => Object.fromEntries(Object.entries(d).filter(([k, v]) => known.has(k) && v !== k));
-  return { ok: true, text, changed, idDeltas: keep(idDeltas, paths), connectionDeltas: keep(connectionDeltas, ids), droppedComments: dropped };
+  const outIds = keep(idDeltas, paths);
+  const outConns = keep(connectionDeltas, ids);
+  const after = changed ? build(project, file, text).diagrams.find((d) => d.file === file) : before;
+  const movedTo = new Set(Object.values(outIds));
+  const renamedTo = new Set(Object.values(outConns));
+  const created = {
+    elements: after ? [...walkElements(after.elements)].map((e) => e.path).filter((p) => !paths.has(p) && !movedTo.has(p)) : [],
+    connections: after ? after.connections.map((c) => c.id).filter((c) => !ids.has(c) && !renamedTo.has(c)) : [],
+  };
+  return { ok: true, text, changed, idDeltas: outIds, connectionDeltas: outConns, droppedComments: dropped, created };
 }
 
 /** Pasted text may carry `\r\n`; the DSL stores `\n`. */
@@ -128,7 +139,7 @@ function editOnce(project: ProjectInput, file: string, source: string, op: EditO
   const text = printed.text!;
   const after = build(project, file, text);
   const connectionDeltas = verify(idx, plan, file, text, after);
-  return { ok: true, text, changed: text !== norm.text, idDeltas: plan.idDeltas, connectionDeltas, droppedComments: plan.dropped };
+  return { ok: true, text, changed: text !== norm.text, idDeltas: plan.idDeltas, connectionDeltas, droppedComments: plan.dropped, created: { elements: [], connections: [] } };
 }
 
 function build(project: ProjectInput, file: string, text: string): Project {

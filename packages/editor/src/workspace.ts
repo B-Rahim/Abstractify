@@ -1,5 +1,5 @@
 import type { EditOp, EditResult } from '@abstractify/core';
-import type { NodeMove } from '@abstractify/layout';
+import type { Anchor, NodeMove } from '@abstractify/layout';
 import { useEffect, useRef, useState } from 'react';
 import { loadSnapshot, watchChanges, writeFile } from './api';
 import { EditorModel, type ModelState, type Placement } from './model';
@@ -13,6 +13,8 @@ export interface Workspace extends ModelState {
   edit(file: string, ops: EditOp[], opts?: { status?: string; place?: (r: Extract<EditResult, { ok: true }>) => Placement | undefined }): EditResult;
   /** Moves dragged nodes of a view (layout only). */
   move(file: string, view: string, moves: NodeMove[]): void;
+  resize(file: string, view: string, id: string, rect: { x: number; y: number; width: number; height: number }): void;
+  anchor(file: string, view: string, edgeId: string, end: 'source' | 'target', anchor: Anchor | undefined): void;
 }
 
 /**
@@ -69,6 +71,8 @@ export function useWorkspace(): { ws?: Workspace; error?: string } {
       live,
       edit: (file, ops, opts) => m.edit(file, ops, opts),
       move: (file, view, moves) => m.move(file, view, moves),
+      resize: (file, view, id, rect) => m.resize(file, view, id, rect),
+      anchor: (file, view, edgeId, end, anchor) => m.anchor(file, view, edgeId, end, anchor),
     },
   };
 }

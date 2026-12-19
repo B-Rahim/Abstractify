@@ -87,7 +87,9 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
 .abs-node.state-dim { opacity: 0.18; }
 .role-frame.state-dim { opacity: 0.35; }
 .shape { position: absolute; inset: 0; overflow: visible; }
-.state-focus .shape > *, .state-focus .shape g > * { stroke: var(--accent) !important; }
+.state-focus .shape > *, .state-focus .shape g > *, .state-selected .shape > *, .state-selected .shape g > * { stroke: var(--accent) !important; }
+.state-selected .shape { filter: drop-shadow(0 0 0.5px var(--accent)); }
+.role-frame.state-selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .state-focus .shape { filter: drop-shadow(0 0 0.5px var(--accent)); }
 .node-text {
   position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -97,7 +99,7 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
 .node-sub { font-size: 11px; color: var(--muted); line-height: 1.2; overflow-wrap: anywhere; }
 .block-text { justify-content: flex-start; padding-top: 12px !important; }
 .block-actions { position: absolute; right: 4px; bottom: 4px; display: flex; gap: 2px; opacity: 0; transition: opacity 0.15s; }
-.abs-node:hover .block-actions, .state-focus .block-actions { opacity: 1; }
+.abs-node:hover .block-actions, .state-focus .block-actions, .state-selected .block-actions { opacity: 1; }
 .icon-btn {
   display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px;
   background: transparent; color: var(--muted); cursor: pointer;

@@ -15,7 +15,7 @@
  * others are routed again around the nodes (route.ts).
  */
 import { routeEdges, labelAnchor, type Point, type Rect, type RouteEnd, type RouteRequest, type Side } from './route.js';
-import type { View, ViewEdge, ViewNode, ViewPort } from './types.js';
+import type { Anchor, View, ViewEdge, ViewNode, ViewPort } from './types.js';
 import type { ViewGraph } from './views.js';
 
 /** Frame padding; matches FRAME_OPTIONS in elk.ts. */
@@ -54,7 +54,7 @@ export interface ReconcileResult {
  * @param pinned ids of nodes a human placed
  * @param fresh ELK's layout of the new graph: sizes, and the inside of new containers
  */
-export function reconcile(prev: View, pinned: ReadonlySet<string>, g: ViewGraph, fresh: View): ReconcileResult {
+export function reconcile(prev: View, pinned: ReadonlySet<string>, g: ViewGraph, fresh: View, sized: ReadonlySet<string> = new Set()): ReconcileResult {
   const prevById = new Map(prev.nodes.map((n) => [n.id, n]));
   const freshById = new Map(fresh.nodes.map((n) => [n.id, n]));
   const rel = (n: ViewNode, all: Map<string, ViewNode>) => {
@@ -67,10 +67,12 @@ export function reconcile(prev: View, pinned: ReadonlySet<string>, g: ViewGraph,
     const old = prevById.get(n.id);
     const kept = !!old && old.parent === n.parent;
     const at = kept ? rel(old!, prevById) : rel(n, freshById);
-    // Kept frames keep their size and only grow when their children need it.
+    // A size a human set is kept (frames still grow to fit their children, below).
+    // Other kept frames keep their size and only grow when their children need it.
     // Other nodes take their measured size: a pin is a position, not a size.
-    const w = kept && n.role === 'frame' ? Math.max(old!.width, n.width) : n.width;
-    const h = kept && n.role === 'frame' ? Math.max(old!.height, n.height) : n.height;
+    const own = kept && sized.has(n.id);
+    const w = own ? old!.width : kept && n.role === 'frame' ? Math.max(old!.width, n.width) : n.width;
+    const h = own ? old!.height : kept && n.role === 'frame' ? Math.max(old!.height, n.height) : n.height;
     const box: Box = { id: n.id, parent: n.parent, x: Math.round(at.x), y: Math.round(at.y), w: Math.round(w), h: Math.round(h), kept, pinned: kept && pinned.has(n.id) };
     if (kept) box.orig = { x: box.x, y: box.y, w: Math.round(old!.width), h: Math.round(old!.height) };
     boxes.set(n.id, box);
@@ -313,7 +315,14 @@ function assemble(fresh: View, prev: View, boxes: Map<string, Box>): View {
     });
     return { ...n, x: a.x, y: a.y, width: b.w, height: b.h, ports };
   });
-  return withRoutes({ ...fresh, nodes }, prev);
+  // Fixed attachment points stay with their connection while its ends stay the same.
+  const prevEdges = new Map(prev.edges.map((e) => [e.id, e]));
+  const edges = fresh.edges.map((e) => {
+    const o = prevEdges.get(e.id);
+    if (!o || o.source !== e.source || o.target !== e.target) return e;
+    return { ...e, ...(o.sourceAnchor ? { sourceAnchor: o.sourceAnchor } : {}), ...(o.targetAnchor ? { targetAnchor: o.targetAnchor } : {}) };
+  });
+  return withRoutes({ ...fresh, nodes, edges }, prev);
 }
 
 /**
@@ -346,7 +355,8 @@ export function withRoutes(view: View, prev: View | undefined, force: ReadonlySe
   const todo: ViewEdge[] = [];
   for (const e of view.edges) {
     const old = prevEdges.get(e.id);
-    if (!force.has(e.id) && old && old.source === e.source && old.target === e.target && old.sourcePort === e.sourcePort && old.targetPort === e.targetPort && same(e.source) && same(e.target) && !crossesAny(old.points, obstaclesFor(e))) {
+    const sameAnchors = JSON.stringify([old?.sourceAnchor, old?.targetAnchor]) === JSON.stringify([e.sourceAnchor, e.targetAnchor]);
+    if (!force.has(e.id) && old && sameAnchors && old.source === e.source && old.target === e.target && old.sourcePort === e.sourcePort && old.targetPort === e.targetPort && same(e.source) && same(e.target) && !crossesAny(old.points, obstaclesFor(e))) {
       const k: ViewEdge = { ...e, points: old.points };
       delete k.labelBox;
       if (e.labelBox) {
@@ -362,8 +372,8 @@ export function withRoutes(view: View, prev: View | undefined, force: ReadonlySe
   }
   const reqs: RouteRequest[] = todo.map((e) => ({
     id: e.id,
-    source: endOf(byId.get(e.source)!, e.sourcePort, ancestors(e.target).has(e.source)),
-    target: endOf(byId.get(e.target)!, e.targetPort, ancestors(e.source).has(e.target)),
+    source: endOf(byId.get(e.source)!, e.sourcePort, ancestors(e.target).has(e.source), e.sourceAnchor),
+    target: endOf(byId.get(e.target)!, e.targetPort, ancestors(e.source).has(e.target), e.targetAnchor),
     obstacles: obstaclesFor(e).map(rectOf),
   }));
   const routes = routeEdges(reqs, { existing: [...kept.values()].map((e) => e.points) });
@@ -388,9 +398,26 @@ export function withRoutes(view: View, prev: View | undefined, force: ReadonlySe
 
 const rectOf = (n: { x: number; y: number; width: number; height: number }): Rect => ({ x: n.x, y: n.y, width: n.width, height: n.height });
 
-function endOf(n: ViewNode, portId: string | undefined, inward: boolean): RouteEnd {
+/** Point on a node's border for an anchor; also used by the canvas to draw connection points. */
+export function anchorPoint(n: { x: number; y: number; width: number; height: number }, a: Anchor): Point {
+  const t = Math.min(1, Math.max(0, a.at));
+  switch (a.side) {
+    case 'left':
+      return { x: n.x, y: Math.round(n.y + t * n.height) };
+    case 'right':
+      return { x: n.x + n.width, y: Math.round(n.y + t * n.height) };
+    case 'top':
+      return { x: Math.round(n.x + t * n.width), y: n.y };
+    case 'bottom':
+      return { x: Math.round(n.x + t * n.width), y: n.y + n.height };
+  }
+}
+
+function endOf(n: ViewNode, portId: string | undefined, inward: boolean, anchor?: Anchor): RouteEnd {
   const end: RouteEnd = { rect: rectOf(n), ...(inward ? { inward } : {}) };
   const p = portId ? n.ports.find((q) => q.id === portId) : undefined;
+  // A port decides where an end attaches; otherwise a human's fixed point does (not when leaving inwards).
+  if (!p && anchor && !inward) end.port = { ...anchorPoint(n, anchor), side: anchor.side };
   if (p) {
     const cx = p.x + p.width / 2;
     const cy = p.y + p.height / 2;

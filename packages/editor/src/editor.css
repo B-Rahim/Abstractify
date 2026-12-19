@@ -40,24 +40,19 @@
 /* ---------------------------------------------------------------- canvas editing */
 .editing .react-flow__node { cursor: grab; }
 .editing .react-flow__node.dragging { cursor: grabbing; }
-/* Connection handles: a dot on each side, shown on hover; drag one onto another node. */
-.editing .abs-handle { pointer-events: all; width: 11px !important; height: 11px !important; border-radius: 50%; background: var(--accent); border: 2px solid var(--bg) !important; cursor: crosshair; }
-.editing .react-flow__node:hover > div > .abs-handle, .editing .react-flow__node:hover > .abs-handle,
-.editing .react-flow__node:hover .abs-node > .abs-handle { opacity: 1; }
 .react-flow__connectionline path { stroke: var(--accent); stroke-width: 1.8; stroke-dasharray: 5 4; }
 .abs-node.drop-target { outline: 2px dashed var(--accent); outline-offset: 3px; }
 .rename-box { font: inherit; font-weight: 600; font-size: 13px; width: 100%; min-width: 60px; box-sizing: border-box; padding: 2px 4px; border: 1px solid var(--accent); border-radius: 4px; background: var(--bg); color: inherit; pointer-events: all; }
 .frame-title .rename-box { width: auto; flex: 0 1 220px; }
 .edge-hint { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); z-index: 25; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 5px 12px; font-size: 12px; color: var(--muted); pointer-events: none; }
 
-/* Library of kinds in the explorer: drag onto the canvas. */
+/* Shape palette in the explorer: drag a shape onto the canvas. */
 .library { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 6px; }
-.library input { width: calc(100% - 28px); margin: 0 14px 6px; box-sizing: border-box; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: inherit; }
-.library li { display: flex; align-items: center; gap: 8px; padding: 4px 14px; cursor: grab; font-size: 13px; }
-.library li:hover { background: color-mix(in srgb, var(--accent) 6%, transparent); }
-.library .k-group { color: var(--muted); font-size: 11px; margin-left: auto; }
-.library .k-head { font-size: 11px; color: var(--muted); padding: 6px 14px 2px; cursor: default; }
-.library .k-head:hover { background: none; }
+.shape-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 4px; padding: 0 10px 10px !important; }
+.shape-grid li { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px 4px; border-radius: 6px; cursor: grab; color: var(--text, inherit); font-size: 11px; text-align: center; line-height: 1.15; }
+.shape-grid li svg { color: var(--muted); overflow: visible; }
+.shape-grid li:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.shape-grid li:hover svg { color: var(--accent); }
 
 /* Quick picker (double-click on the canvas). */
 .picker { position: fixed; z-index: 40; width: 260px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 10px 30px rgb(0 0 0 / 25%); padding: 6px; }
@@ -66,3 +61,18 @@
 .picker li button { display: flex; width: 100%; gap: 8px; background: none; border: 0; padding: 5px 8px; border-radius: 5px; text-align: left; cursor: pointer; color: inherit; font-size: 13px; }
 .picker li button.active, .picker li button:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .picker .k-group { color: var(--muted); font-size: 11px; margin-left: auto; }
+
+/* Connection points (draw.io's blue crosses): shown on the hovered shape; drag one to connect. */
+.editing .abs-point { width: 9px !important; height: 9px !important; min-width: 0; border: 0 !important; border-radius: 0; background: transparent; opacity: 0; cursor: crosshair; z-index: 5; }
+.editing .abs-point::before, .editing .abs-point::after { content: ''; position: absolute; left: 50%; top: 50%; width: 9px; height: 1.6px; background: var(--accent); transform: translate(-50%, -50%) rotate(45deg); }
+.editing .abs-point::after { transform: translate(-50%, -50%) rotate(-45deg); }
+.editing .react-flow__node:hover .abs-point, .react-flow__node .abs-point.connectingto, .react-flow__node .abs-point.connectingfrom { opacity: 1; }
+.react-flow__node .abs-point.connectingto::before, .react-flow__node .abs-point.connectingto::after { width: 13px; height: 2.4px; }
+/* While a connection is being drawn, every shape shows its points (they are the targets). */
+.react-flow.connecting .editing .abs-point, .editing .react-flow:has(.react-flow__connectionline) .abs-point { opacity: 0.85; }
+/* Resize handles on the selected shape. */
+.abs-resize-handle { width: 8px !important; height: 8px !important; border-radius: 2px; background: var(--bg) !important; border: 1.5px solid var(--accent) !important; }
+.abs-resize-line { border-color: var(--accent) !important; border-style: dashed !important; }
+/* Ends of the selected edge: drag to another point or shape. */
+.edge-end { position: absolute; width: 11px; height: 11px; border-radius: 50%; background: var(--bg); border: 2px solid var(--accent); cursor: move; pointer-events: all; z-index: 70; }
+.rewire-line line { stroke: var(--accent); stroke-width: 1.8; stroke-dasharray: 5 4; }

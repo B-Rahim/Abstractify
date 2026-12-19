@@ -55,6 +55,16 @@ export interface ViewPort {
   height: number;
 }
 
+/**
+ * Where a connection end is fixed on its node's border (draw.io's fixed
+ * connection point): a side, and how far along it (0 = left/top, 1 = right/bottom).
+ * Without one, the end floats: the router picks the side.
+ */
+export interface Anchor {
+  side: 'left' | 'right' | 'top' | 'bottom';
+  at: number;
+}
+
 export interface ViewEdge {
   id: string;
   /** Model connection this edge draws. */
@@ -66,5 +76,8 @@ export interface ViewEdge {
   direction: 'forward' | 'both' | 'none';
   label?: string;
   points: { x: number; y: number }[];
+  /** Fixed attachment points set by a human; kept by reconcile, dropped by Re-layout. */
+  sourceAnchor?: Anchor;
+  targetAnchor?: Anchor;
   labelBox?: { x: number; y: number; width: number; height: number };
 }

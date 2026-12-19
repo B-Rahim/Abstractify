@@ -127,4 +127,31 @@ describe('EditorModel', () => {
     const r = t.m.edit('main.abs', [{ op: 'setLabel', path: 'web', label: 'W' }]);
     expect(r.ok).toBe(false);
   });
+
+  it('fixes a drawn connection at the points it was drawn between, once laid out', async () => {
+    const t = setup();
+    await t.m.rebuild('loaded');
+    await settle(t.m);
+    const r = t.m.edit('main.abs', [{ op: 'connect', from: { path: 'web' }, to: { path: 'box.db' } }], {
+      place: (res) => ({ view: '', anchors: [{ connection: res.created.connections[0]!, end: 'target', anchor: { side: 'top', at: 0.25 } }] }),
+    });
+    expect(r.ok && r.created.connections).toEqual(['web->box.db']);
+    await settle(t.m);
+    const e = t.layout().views['']!.view.edges.find((x) => x.connection === 'web->box.db')!;
+    expect(e.targetAnchor).toEqual({ side: 'top', at: 0.25 });
+    const db = t.node('box.db')!;
+    expect(e.points.at(-1)).toEqual({ x: Math.round(db.x + 0.25 * db.width), y: db.y });
+  });
+
+  it('resizes a node and keeps the size through an edit', async () => {
+    const t = setup();
+    await t.m.rebuild('loaded');
+    await settle(t.m);
+    const web = t.node('web')!;
+    t.m.resize('main.abs', '', 'web', { x: web.x, y: web.y, width: 300, height: 140 });
+    await settle(t.m);
+    t.m.edit('main.abs', [{ op: 'addElement', parent: '', id: 'extra', kind: 'rectangle' }]);
+    await settle(t.m);
+    expect(t.node('web')).toMatchObject({ width: 300, height: 140 });
+  });
 });

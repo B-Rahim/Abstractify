@@ -1,5 +1,5 @@
 import { applyEdits, buildProject, type Diagnostic, type EditOp, type EditResult, type Project, type SourceFile } from '@abstractify/core';
-import { applyIdDeltas, buildBundle, moveNodes, upgradeSidecar, type NodeMove, type Sidecar, type ViewerBundle } from '@abstractify/layout';
+import { applyIdDeltas, buildBundle, moveNodes, resizeNode, setAnchor, upgradeSidecar, type Anchor, type NodeMove, type Sidecar, type ViewerBundle } from '@abstractify/layout';
 import type { Change, Snapshot, WriteResult } from './api';
 
 /** Layout sidecar of a diagram file: `system.abs` → `system.layout.json` (as the CLI names it). */
@@ -19,10 +19,39 @@ export interface ModelState {
   status: string;
 }
 
-/** Nodes to put where the user dropped them once the edit is laid out (ids as they are after the edit). */
+/** A fixed attachment point for an end of a connection (by its model id). */
+export interface AnchorSet {
+  connection: string;
+  end: 'source' | 'target';
+  anchor: Anchor | undefined;
+}
+
+/**
+ * What the user decided on the canvas that only exists once the edit is laid
+ * out: where dropped nodes go, and where a drawn connection attaches (ids as
+ * they are after the edit).
+ */
 export interface Placement {
   view: string;
-  moves: NodeMove[];
+  moves?: NodeMove[];
+  anchors?: AnchorSet[];
+}
+
+/** Applies a placement to a laid-out sidecar; what is not in the view is skipped. */
+function applyPlacement(sc: Sidecar, p: Placement): Sidecar | undefined {
+  const v = sc.views[p.view]?.view;
+  if (!v) return undefined;
+  const ids = new Set(v.nodes.map((n) => n.id));
+  const moves = (p.moves ?? []).filter((m) => ids.has(m.id));
+  let out = moves.length ? moveNodes(sc, p.view, moves) : sc;
+  let changed = moves.length > 0;
+  for (const a of p.anchors ?? []) {
+    const e = out.views[p.view]!.view.edges.find((x) => x.connection === a.connection);
+    if (!e) continue;
+    out = setAnchor(out, p.view, e.id, a.end, a.anchor);
+    changed = true;
+  }
+  return changed ? out : undefined;
 }
 
 export interface Io {
@@ -120,10 +149,9 @@ export class EditorModel {
     let placed = false;
     for (const p of places) {
       const sc = sidecars[p.file];
-      const ids = new Set(sc?.views[p.view]?.view.nodes.map((n) => n.id) ?? []);
-      const moves = p.moves.filter((m) => ids.has(m.id));
-      if (!sc || !moves.length) continue;
-      sidecars = { ...sidecars, [p.file]: moveNodes(sc, p.view, moves) };
+      const next = sc && applyPlacement(sc, p);
+      if (!next) continue;
+      sidecars = { ...sidecars, [p.file]: next };
       placed = true;
     }
     if (placed) {
@@ -163,7 +191,17 @@ export class EditorModel {
     this.layoutOf.get(file)!.set(r.text, this.sidecars[file]);
     // Drops still waiting to be placed follow renames and moves.
     const follow = (id: string) => (id in r.idDeltas ? r.idDeltas[id] : id);
-    this.pending = this.pending.map((p) => (p.file !== file ? p : { ...p, view: follow(p.view) ?? p.view, moves: p.moves.flatMap((m) => (follow(m.id) ? [{ ...m, id: follow(m.id)! }] : [])) }));
+    const followConn = (id: string) => (id in r.connectionDeltas ? r.connectionDeltas[id] : id);
+    this.pending = this.pending.map((p) =>
+      p.file !== file
+        ? p
+        : {
+            ...p,
+            view: follow(p.view) ?? p.view,
+            moves: (p.moves ?? []).flatMap((m) => (follow(m.id) ? [{ ...m, id: follow(m.id)! }] : [])),
+            anchors: (p.anchors ?? []).flatMap((a) => (followConn(a.connection) ? [{ ...a, connection: followConn(a.connection)! }] : [])),
+          },
+    );
     this.saveText(file);
     const place = opts.place?.(r);
     void this.rebuild(opts.status ?? 'edited', place ? { file, ...place } : undefined);
@@ -179,6 +217,22 @@ export class EditorModel {
     if (!sc || !known.length) return;
     this.sidecars[file] = moveNodes(sc, view, known);
     void this.rebuild('moved');
+  }
+
+  /** Resizes a node to the rectangle the user dragged (layout only). */
+  resize(file: string, view: string, id: string, rect: { x: number; y: number; width: number; height: number }): void {
+    const sc = this.sidecars[file];
+    if (!sc?.views[view]?.view.nodes.some((n) => n.id === id)) return;
+    this.sidecars[file] = resizeNode(sc, view, id, rect);
+    void this.rebuild('resized');
+  }
+
+  /** Fixes an end of an edge to a point on its node's border, or lets it float (layout only). */
+  anchor(file: string, view: string, edgeId: string, end: 'source' | 'target', anchor: Anchor | undefined): void {
+    const sc = this.sidecars[file];
+    if (!sc?.views[view]?.view.edges.some((e) => e.id === edgeId)) return;
+    this.sidecars[file] = setAnchor(sc, view, edgeId, end, anchor);
+    void this.rebuild(anchor ? 'attached' : 'detached');
   }
 
   /** A change made by someone else: on disk, or in another tab. */
