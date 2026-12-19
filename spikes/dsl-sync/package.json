@@ -1,0 +1,11 @@
+{
+  "name": "@abstractify/spike-dsl-sync",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Throwaway prototype: canvas edits written back into DSL text, comments preserved.",
+  "dependencies": {
+    "@abstractify/core": "workspace:*",
+    "langium": "^4.0.0"
+  }
+}

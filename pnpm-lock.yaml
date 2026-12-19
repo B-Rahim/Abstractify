@@ -100,6 +100,15 @@ importers:
         specifier: ^2.3.4
         version: 2.3.4(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1))
 
+  spikes/dsl-sync:
+    dependencies:
+      '@abstractify/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      langium:
+        specifier: ^4.0.0
+        version: 4.5.0
+
   spikes/rf-perf:
     dependencies:
       '@xyflow/react':
