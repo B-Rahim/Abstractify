@@ -22,8 +22,7 @@ import {
   type NodeProps,
 } from '@xyflow/react';
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import type { Anchor } from '@abstractify/layout';
-import { dropParent, key, type ConnectionInfo, type ElementInfo, type View, type ViewNode, type ViewerBundle } from './data';
+import { dropParent, key, type Anchor, type ConnectionInfo, type ElementInfo, type View, type ViewNode, type ViewerBundle } from './data';
 import { labelInsets, ShapeOutline } from './shapes';
 
 interface CanvasActions {

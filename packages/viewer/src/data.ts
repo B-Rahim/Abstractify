@@ -1,6 +1,6 @@
-import type { ConnectionInfo, ElementInfo, View, ViewerBundle, ViewNode } from '@abstractify/layout';
+import type { Anchor, ConnectionInfo, ElementInfo, View, ViewerBundle, ViewNode } from '@abstractify/layout';
 
-export type { ConnectionInfo, ElementInfo, View, ViewerBundle, ViewNode };
+export type { Anchor, ConnectionInfo, ElementInfo, View, ViewerBundle, ViewNode };
 
 /** Reads the bundle the CLI embedded in the page. In dev, fetches a sample. */
 export async function loadBundle(): Promise<ViewerBundle> {
