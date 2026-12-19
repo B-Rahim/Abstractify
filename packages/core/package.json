@@ -1,0 +1,22 @@
+{
+  "name": "@abstractify/core",
+  "version": "0.0.1",
+  "type": "module",
+  "description": "Abstractify DSL: parser, model, checker and formatter. Headless.",
+  "exports": {
+    ".": { "source": "./src/index.ts", "types": "./dist/index.d.ts", "default": "./dist/index.js" }
+  },
+  "files": ["dist", "libraries"],
+  "scripts": {
+    "langium:generate": "langium generate",
+    "build": "langium generate && tsc -p tsconfig.json",
+    "typecheck": "langium generate && tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "langium": "~4.5.0",
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "langium-cli": "~4.5.0"
+  }
+}

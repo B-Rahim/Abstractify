@@ -1,0 +1,7 @@
+{
+  "projectName": "Abstractify",
+  "languages": [
+    { "id": "abstractify", "grammar": "src/grammar/abstractify.langium", "fileExtensions": [".abs"] }
+  ],
+  "out": "src/generated"
+}
