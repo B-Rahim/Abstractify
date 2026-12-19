@@ -4,3 +4,4 @@ out/
 *.tsbuildinfo
 packages/core/src/generated/
 .DS_Store
+demo/out/
