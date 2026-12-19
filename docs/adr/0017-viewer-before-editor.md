@@ -1,0 +1,3 @@
+# Build DSL → viewer first, then the editor
+
+The text-first tools (Mermaid, D2, Structurizr, LikeC4) all shipped DSL plus renderer first. It's useful immediately and much smaller than an editor. Milestone 1 delivers the DSL, CLI, layout and exported viewer, so agents can write diagrams and humans can read them. It also lets us compare Abstractify against D2, Mermaid, LikeC4 and Structurizr on a shared benchmark corpus of mixed-domain systems: layout quality, DSL clarity and agent error rates. Milestone 2 adds the editor. A throwaway two-way-sync prototype runs during milestone 1, so the riskiest editor assumption is tested early.
