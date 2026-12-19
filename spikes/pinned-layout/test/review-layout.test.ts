@@ -1,3 +1,7 @@
+// Adversarial cases from the independent review of the M2 prototypes (2026-12-19).
+// `it.fails` marks confirmed findings kept as evidence: BUG = fix in the real
+// implementation (M2 slices 1 and 2), LIMIT = accepted prototype gap. When a fix
+// lands, the test starts passing, `it.fails` then fails, and the marker is removed.
 // Independent review: adversarial cases for the pinned + auto layout spike.
 // "BUG:" tests are expected to fail and document a real defect; "LIMIT:" fail
 // but are acceptable spike limitations; the rest should pass.
@@ -92,7 +96,7 @@ async function scenario(ops: Op[], pin: (v: View) => Set<string>, start = L.text
 const all = (v: View) => new Set(v.nodes.map((n) => n.id));
 
 describe('review: reconcile', () => {
-  it('BUG (minor): no edit, everything pinned: a frame still grows by 0.1px (rounded child positions vs exact padding); routes are kept', async () => {
+  it.fails('BUG (minor): no edit, everything pinned: a frame still grows by 0.1px (rounded child positions vs exact padding); routes are kept', async () => {
     const res = await scenario([], all);
     for (const { prev, r } of res.values()) {
       expect(r.placed).toEqual([]);
@@ -184,7 +188,7 @@ describe('review: reconcile', () => {
     }
   });
 
-  it('BUG: new top-level nodes may get negative coordinates (view size ignores them)', async () => {
+  it.fails('BUG: new top-level nodes may get negative coordinates (view size ignores them)', async () => {
     const ops: Op[] = [];
     for (let i = 0; i < 4; i++) ops.push({ op: 'add', parent: '', id: `src${i}`, kind: 'person', label: `Source ${i}` });
     // Incoming neighbours prefer "above" and "left" of their target: the top-left nodes.

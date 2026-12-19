@@ -1,3 +1,7 @@
+// Adversarial cases from the independent review of the M2 prototypes (2026-12-19).
+// `it.fails` marks confirmed findings kept as evidence: BUG = fix in the real
+// implementation (M2 slices 1 and 2), LIMIT = accepted prototype gap. When a fix
+// lands, the test starts passing, `it.fails` then fails, and the marker is removed.
 // Independent review: adversarial cases for the two-way sync spike.
 // Tests named "BUG:" are expected to fail and document a real defect;
 // "LIMIT:" fail but are acceptable spike limitations; the rest should pass.
@@ -165,25 +169,25 @@ describe('review: comment placement', () => {
     });
   }
 
-  it('BUG: setting an attribute on a body-less element moves its trailing comment onto the next element', () => {
+  it.fails('BUG: setting an attribute on a body-less element moves its trailing comment onto the next element', () => {
     const out = ok(ODD, { op: 'set', path: 'gw.radio', key: 'tech', value: '"LoRa"' });
     // Expected: "# trailing on radio" still describes radio (above it or inside it).
     expect(out).not.toMatch(/# trailing on radio\n\s*cpu/);
   });
 
-  it('BUG: connect appends after an end-of-file comment, which then travels into a container with the connection', () => {
+  it.fails('BUG: connect appends after an end-of-file comment, which then travels into a container with the connection', () => {
     const out = ok(ODD, { op: 'connect', from: 'cloud.db', to: 'cloud.api', label: 'cb' });
     expect(out.trimEnd().endsWith('# end of file')).toBe(true);
   });
 
-  it('BUG: adding into a body whose last line is a comment adopts that comment; deleting the new element then loses it', () => {
+  it.fails('BUG: adding into a body whose last line is a comment adopts that comment; deleting the new element then loses it', () => {
     const t = ok(ODD, { op: 'add', parent: 'gw', id: 'flash', kind: 'datastore' });
     expect(t).not.toMatch(/# dangling at end of gw\n\s*flash/);
     const r = applyEdit(FILE, t, { op: 'delete', path: 'gw.flash' }, CTX);
     expect(r.droppedComments ?? []).toEqual([]);
   });
 
-  it('LIMIT: a section-header comment separated by a blank line is glued to the first element and deleted with it', () => {
+  it.fails('LIMIT: a section-header comment separated by a blank line is glued to the first element and deleted with it', () => {
     const src = `# == Sensors ==\n\na = rectangle "A"\nb = rectangle "B"\n`;
     const r = applyEdit(FILE, src, { op: 'delete', path: 'a' }, CTX);
     expect(r.text).toContain('# == Sensors ==');
@@ -208,7 +212,7 @@ gw = container "GW" {
     expect(t).toBeDefined();
   });
 
-  it('BUG: adding an element can shadow an outward reference of a named connection (silently retargets it)', () => {
+  it.fails('BUG: adding an element can shadow an outward reference of a named connection (silently retargets it)', () => {
     ok(NAMED, { op: 'add', parent: 'gw', id: 'x', kind: 'rectangle' });
   });
 
@@ -257,12 +261,12 @@ a.b.y -> x "outer"
     ok(src, { op: 'delete', path: 'node' });
   });
 
-  it('BUG: set an attribute on a body-less module instance is refused when modules are given', () => {
+  it.fails('BUG: set an attribute on a body-less module instance is refused when modules are given', () => {
     const src = readFileSync(join(DIR, FILE), 'utf8');
     ok(src, { op: 'set', path: 'radio', key: 'collapsed', value: 'true' });
   });
 
-  it('LIMIT: connect cannot target a module instance port (no port in the op)', () => {
+  it.fails('LIMIT: connect cannot target a module instance port (no port in the op)', () => {
     const src = readFileSync(join(DIR, FILE), 'utf8');
     ok(src, { op: 'connect', from: 'farmer', to: 'radio.uart' } as Op);
   });
@@ -270,11 +274,11 @@ a.b.y -> x "outer"
 
 describe('review: input validation', () => {
   const SRC = `a = rectangle "A"\n`;
-  it('BUG: kind is spliced unvalidated (injects a second element)', () => {
+  it.fails('BUG: kind is spliced unvalidated (injects a second element)', () => {
     const r = applyEdit(FILE, SRC, { op: 'add', parent: '', id: 'b', kind: 'rectangle\nevil = rectangle' });
     expect(r.error).toBeDefined();
   });
-  it('BUG: attribute key/value are spliced unvalidated (injects an element)', () => {
+  it.fails('BUG: attribute key/value are spliced unvalidated (injects an element)', () => {
     const r = applyEdit(FILE, SRC, { op: 'set', path: 'a', key: 'tech', value: '"x"\n  evil = rectangle' });
     expect(r.error).toBeDefined();
     const r2 = applyEdit(FILE, SRC, { op: 'set', path: 'a', key: 'evil = rectangle\n  tech', value: '"x"' });
@@ -285,7 +289,7 @@ describe('review: input validation', () => {
     const t = ok(SRC, { op: 'add', parent: '', id: 'b', kind: 'rectangle', label });
     expect(elements(build(t)).find((e) => e.path === 'b')!.label).toBe(label);
   });
-  it('BUG (minor): control characters in labels round-trip', () => {
+  it.fails('BUG (minor): control characters in labels round-trip', () => {
     const label = 'tab\there\u0007bell';
     const r = applyEdit(FILE, SRC, { op: 'add', parent: '', id: 'b', kind: 'rectangle', label });
     if (r.error) return; // refusing is fine

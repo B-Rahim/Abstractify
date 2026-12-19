@@ -69,3 +69,30 @@ The measured numbers are in `spikes/rf-perf/README.md`. They come from a product
 - At 1365 nodes, dragging a frame with 341 descendants keeps a 60 fps median, with occasional 50 ms frames. Edges are the cost at that size.
 
 **Decision.** Use `parentId` sub-flows in the editor, with `onlyRenderVisibleElements` off. Drill-down keeps real views to tens or a few hundred nodes. Measure again with our real node and edge components once the editor canvas exists.
+
+## Independent review
+
+An independent agent reviewed the three prototypes. It added 71 adversarial tests (`spikes/*/test/review-*.test.ts`); the 12 failing ones are kept as `it.fails` evidence. Its verdict: both approaches are sound to build Milestone 2 on. No comment was ever lost silently, references stayed correct, and the layout invariants held everywhere.
+
+**Fixed already.**
+- The formatter printed an element with the id `port` as a port declaration. Fixed on main.
+- The canvas-speed prototype drew no edges, which invalidated its first numbers. It was re-measured.
+
+**To fix in slice 1 (edit operations):**
+- **Comment ownership when splicing.**
+  - A trailing comment on a body-less element moves to the next element when the element gets a body.
+  - An end-of-file comment is adopted by an appended statement.
+  - When a body ends with a comment, a newly added element adopts it.
+- **Shadowing in `add`.** Adding `gw.x` silently retargets a named connection inside `gw` that pointed at a top-level `x`. Rename and move already check for this.
+- **Attributes on module instances.** Setting an attribute on a body-less module instance is wrongly refused.
+- **Input validation.** Validate the kind, attribute key and attribute value, which are currently spliced in raw. Escape control characters in labels properly.
+- **Missing operations.** Connect to module ports, and delete, relabel or re-point a connection.
+
+**To fix in slice 2 (reconcile layout):**
+- New top-level nodes can get negative coordinates, and the view size ignores them.
+- A frame grows by 0.1 px with no edit, because of rounding. Add a tolerance in `fit`.
+- A pinned node's ports could jump sides, because port sides come from the fresh ELK run. The review saw this risk but did not reproduce it.
+
+**Accepted as is.**
+- A section-header comment followed by a blank line belongs to the first element after it, and is deleted with it.
+- CRLF line endings become LF.
