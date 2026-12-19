@@ -1,54 +1,104 @@
 import type { Diagram } from '@abstractify/core';
 import { LAYOUT_FINGERPRINT, layoutGraph } from './elk.js';
 import type { View } from './types.js';
+import { measureView } from './measure-view.js';
+import { reconcile } from './reconcile.js';
 import { buildViewGraph, viewIds, type ViewGraph } from './views.js';
 
 export * from './types.js';
 export { buildViewGraph, viewIds } from './views.js';
+export { routeEdges, type Point, type Rect, type RouteRequest } from './route.js';
 
 /**
  * The layout sidecar, stored next to each diagram as `<name>.layout.json`
  * (ADR-0001). It keeps every view's geometry, keyed by a hash of the view's
- * structure: while the structure is unchanged the stored layout is reused, so
- * positions are stable and the editor can later pin hand-made positions here.
- * Mixing pinned and auto-placed elements is the Milestone 1 risk prototype.
+ * structure: while the structure is unchanged the stored view is used as is.
+ * When it changed, the view is reconciled (ADR-0021): what was there keeps its
+ * place, new things are placed around it. `pinned` lists the nodes a human
+ * placed; those never move relative to their frame.
  */
 export interface Sidecar {
+  version: 2;
+  views: Record<string, SidecarView>;
+}
+
+export interface SidecarView {
+  hash: string;
+  view: View;
+  pinned?: string[];
+}
+
+/** What older versions stored; read, and upgraded on the next write. */
+interface SidecarV1 {
   version: 1;
   views: Record<string, { hash: string; view: View }>;
 }
 
 export function emptySidecar(): Sidecar {
-  return { version: 1, views: {} };
+  return { version: 2, views: {} };
+}
+
+/** Reads any sidecar version; anything unknown is treated as empty. */
+export function upgradeSidecar(s: Sidecar | SidecarV1 | undefined | null): Sidecar {
+  if (s?.version === 2 && s.views) return s;
+  if (s?.version === 1 && s.views) return { version: 2, views: Object.fromEntries(Object.entries(s.views).map(([k, v]) => [k, { hash: v.hash, view: v.view }])) };
+  return emptySidecar();
 }
 
 export interface DiagramLayout {
   views: View[];
   sidecar: Sidecar;
-  /** Views that had to be laid out again because their structure changed. */
+  /** Views whose structure changed and that were reconciled or laid out afresh. */
   relaidOut: string[];
+  /** Per view: pinned nodes that overlap and could not be separated. */
+  conflicts: Record<string, [string, string][]>;
 }
 
-export async function layoutDiagram(diagram: Diagram, previous?: Sidecar): Promise<DiagramLayout> {
+export async function layoutDiagram(diagram: Diagram, previous?: Sidecar | SidecarV1): Promise<DiagramLayout> {
+  const prev = upgradeSidecar(previous);
   const sidecar = emptySidecar();
   const views: View[] = [];
   const relaidOut: string[] = [];
+  const conflicts: Record<string, [string, string][]> = {};
   for (const id of viewIds(diagram)) {
     const graph = buildViewGraph(diagram, id);
     const hash = structureHash(graph);
-    const old = previous?.version === 1 ? previous.views[id] : undefined;
+    const old = prev.views[id];
     let view: View;
+    let pinned = old?.pinned ?? [];
     if (old && old.hash === hash) {
       view = old.view;
     } else {
-      view = await layoutGraph(graph, diagram.file);
+      // Sizes without ELK when possible; ELK when something needs arranging.
+      const fresh = (old && measureView(graph, diagram.file, old.view)) || (await layoutGraph(graph, diagram.file));
+      if (old) {
+        const r = reconcile(old.view, new Set(pinned), graph, fresh);
+        view = r.view;
+        if (r.conflicts.length) conflicts[id] = r.conflicts;
+      } else {
+        view = fresh;
+      }
+      const ids = new Set(view.nodes.map((n) => n.id));
+      pinned = pinned.filter((p) => ids.has(p));
       relaidOut.push(id);
     }
     views.push(view);
-    sidecar.views[id] = { hash, view };
+    sidecar.views[id] = { hash, view, ...(pinned.length ? { pinned } : {}) };
   }
-  return { views, sidecar, relaidOut };
+  return { views, sidecar, relaidOut, conflicts };
 }
+
+/**
+ * Lays one view out afresh with ELK and forgets its pins ("Re-layout").
+ * The next `layoutDiagram` reuses the result.
+ */
+export async function relayoutView(diagram: Diagram, sidecar: Sidecar, viewId: string): Promise<Sidecar> {
+  const graph = buildViewGraph(diagram, viewId);
+  const view = await layoutGraph(graph, diagram.file);
+  return { ...sidecar, views: { ...sidecar.views, [viewId]: { hash: structureHash(graph), view } } };
+}
+
+export { moveNodes, applyIdDeltas, type NodeMove } from './edit.js';
 
 /**
  * Everything the stored view holds besides coordinates: nodes, roles, labels,

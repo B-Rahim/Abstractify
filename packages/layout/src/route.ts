@@ -48,6 +48,8 @@ export interface RouteOptions {
   shared?: number;
   /** Distance between parallel segments of different routes. */
   spacing?: number;
+  /** Routes already drawn, which new routes prefer not to share lines with. */
+  existing?: Point[][];
 }
 
 const DIRS: Record<Side, Point> = { left: { x: -1, y: 0 }, right: { x: 1, y: 0 }, top: { x: 0, y: -1 }, bottom: { x: 0, y: 1 } };
@@ -57,6 +59,7 @@ const SIDES: Side[] = ['left', 'right', 'top', 'bottom'];
 export function routeEdges(requests: RouteRequest[], options: RouteOptions = {}): Map<string, Point[]> {
   const used = new Map<string, number>();
   const out = new Map<string, Point[]>();
+  for (const pts of options.existing ?? []) for (let i = 1; i < pts.length; i++) used.set(segKey(pts[i - 1]!, pts[i]!), (used.get(segKey(pts[i - 1]!, pts[i]!)) ?? 0) + 1);
   for (const r of requests) {
     const pts = routeOne(r, options, used);
     out.set(r.id, pts);

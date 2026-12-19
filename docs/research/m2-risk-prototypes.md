@@ -4,8 +4,8 @@ Before building the editor, the design asked for three prototypes ([design.md](.
 
 | Risk | Prototype | Verdict |
 |---|---|---|
-| Two-way sync with comments preserved | `spikes/dsl-sync` | Retired. Build on it. |
-| ELK mixing pinned and auto-placed elements in nested containers | `spikes/pinned-layout` | Retired with a change of plan: ELK cannot do it; our own reconcile step does. Edge routing remains open. |
+| Two-way sync with comments preserved | `spikes/dsl-sync` (removed in slice 2; now `packages/core/src/edit.ts`) | Retired. Build on it. |
+| ELK mixing pinned and auto-placed elements in nested containers | `spikes/pinned-layout` (removed in slice 2; now `packages/layout/src/reconcile.ts`) | Retired with a change of plan: ELK cannot do it; our own reconcile step does. Edge routing remains open. |
 | React Flow speed with deep nesting | `spikes/rf-perf` | Retired. Use `parentId` sub-flows. |
 
 ## 1. Two-way sync
@@ -53,7 +53,7 @@ It is a hybrid of the two reference styles. The splices are simple because the f
   - kept elements move only when pushed;
   - no sibling overlaps;
   - every child stays inside its frame.
-- A visual check (`npx tsx --conditions=source spikes/pinned-layout/demo.ts`) shows before, after and a full ELK re-layout for three agent edits. In each, new elements land next to what they connect to and nothing else moves.
+- A visual check (now `pnpm --filter @abstractify/layout demo`) shows before, after and a full ELK re-layout for three agent edits. In each, new elements land next to what they connect to and nothing else moves.
 - Reconcile takes about 40 ms per view, mostly the ELK run used to measure sizes.
 
 **Still open.**
@@ -88,7 +88,7 @@ An independent agent reviewed the three prototypes. It added 71 adversarial test
 - **Input validation.** Validate the kind, attribute key and attribute value, which are currently spliced in raw. Escape control characters in labels properly.
 - **Missing operations.** Connect to module ports, and delete, relabel or re-point a connection.
 
-**To fix in slice 2 (reconcile layout):**
+**To fix in slice 2 (reconcile layout):** all done in slice 2.
 - New top-level nodes can get negative coordinates, and the view size ignores them.
 - A frame grows by 0.1 px with no edit, because of rounding. Add a tolerance in `fit`.
 - A pinned node's ports could jump sides, because port sides come from the fresh ELK run. The review saw this risk but did not reproduce it.

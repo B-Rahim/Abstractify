@@ -1,0 +1,378 @@
+/**
+ * Reconcile: lay out a view again after the model changed, keeping what a
+ * human placed (ADR-0021). ELK cannot keep one node at exact coordinates while
+ * it lays out the rest, so ELK only provides sizes and the arrangement inside
+ * brand-new containers; this step does the rest, per view, from the deepest
+ * frame up:
+ *   1. kept nodes (same id, same frame) keep their position relative to their frame;
+ *   2. kept siblings pushed into each other by a grown frame are moved apart
+ *      (never a pinned one);
+ *   3. each new node goes next to its already placed neighbours, at the nearest
+ *      spot free of nodes and existing lines;
+ *   4. frames grow to fit their children, never shrink. Absolute positions of
+ *      children never change because their frame grew.
+ * Routes whose ends did not move, and that no node now covers, are kept; the
+ * others are routed again around the nodes (route.ts).
+ */
+import { routeEdges, labelAnchor, type Point, type Rect, type RouteEnd, type RouteRequest, type Side } from './route.js';
+import type { View, ViewEdge, ViewNode, ViewPort } from './types.js';
+import type { ViewGraph } from './views.js';
+
+/** Frame padding; matches FRAME_OPTIONS in elk.ts. */
+const PAD = { top: 46, left: 22, right: 22, bottom: 22 };
+/** Margin around the whole view; matches ROOT_OPTIONS in elk.ts. */
+const MARGIN = 24;
+const GAP = 36;
+const STEP = 12;
+
+interface Box {
+  id: string;
+  parent: string | undefined;
+  /** Position relative to the parent frame's top-left (absolute for top-level nodes). */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  kept: boolean;
+  pinned: boolean;
+  /** Previous rectangle (parent-relative), for kept nodes. */
+  orig?: { x: number; y: number; w: number; h: number };
+}
+
+export interface ReconcileResult {
+  view: View;
+  /** Nodes that were placed automatically. */
+  placed: string[];
+  /** Nodes moved to make room (never pinned ones). */
+  pushed: string[];
+  /** Pinned nodes that overlap and could not be separated. */
+  conflicts: [string, string][];
+}
+
+/**
+ * @param prev the view as it was shown before the change
+ * @param pinned ids of nodes a human placed
+ * @param fresh ELK's layout of the new graph: sizes, and the inside of new containers
+ */
+export function reconcile(prev: View, pinned: ReadonlySet<string>, g: ViewGraph, fresh: View): ReconcileResult {
+  const prevById = new Map(prev.nodes.map((n) => [n.id, n]));
+  const freshById = new Map(fresh.nodes.map((n) => [n.id, n]));
+  const rel = (n: ViewNode, all: Map<string, ViewNode>) => {
+    const p = n.parent ? all.get(n.parent) : undefined;
+    return { x: n.x - (p?.x ?? 0), y: n.y - (p?.y ?? 0) };
+  };
+
+  const boxes = new Map<string, Box>();
+  for (const n of fresh.nodes) {
+    const old = prevById.get(n.id);
+    const kept = !!old && old.parent === n.parent;
+    const at = kept ? rel(old!, prevById) : rel(n, freshById);
+    // Kept frames keep their size and only grow when their children need it.
+    // Other nodes take their measured size: a pin is a position, not a size.
+    const w = kept && n.role === 'frame' ? old!.width : n.width;
+    const h = kept && n.role === 'frame' ? old!.height : n.height;
+    const box: Box = { id: n.id, parent: n.parent, x: Math.round(at.x), y: Math.round(at.y), w: Math.round(w), h: Math.round(h), kept, pinned: kept && pinned.has(n.id) };
+    if (kept) box.orig = { x: box.x, y: box.y, w: Math.round(old!.width), h: Math.round(old!.height) };
+    boxes.set(n.id, box);
+  }
+
+  const childrenOf = new Map<string | undefined, Box[]>();
+  for (const n of fresh.nodes) {
+    const b = boxes.get(n.id)!;
+    childrenOf.set(b.parent, [...(childrenOf.get(b.parent) ?? []), b]);
+  }
+  const depth = (id: string | undefined): number => (id ? 1 + depth(boxes.get(id)!.parent) : 0);
+  // Which child of `frame` an edge end belongs to.
+  const childUnder = (frame: string | undefined, id: string): string | undefined => {
+    for (let c: string | undefined = id; c; c = boxes.get(c)?.parent) if (boxes.get(c)?.parent === frame) return c;
+    return undefined;
+  };
+
+  const placed: string[] = [];
+  const pushed: string[] = [];
+  const conflicts: [string, string][] = [];
+  const frames = fresh.nodes.filter((n) => n.role === 'frame').map((n) => n.id).sort((a, b) => depth(b) - depth(a));
+
+  for (const frame of [...frames, undefined]) {
+    const kids = childrenOf.get(frame) ?? [];
+    const fb = frame ? boxes.get(frame)! : undefined;
+    // A new frame with nothing kept inside: ELK's own arrangement is the best start.
+    if (fb && !fb.kept && !kids.some((k) => k.kept)) {
+      placed.push(...kids.map((k) => k.id));
+      continue;
+    }
+    const isSet = new Set<Box>(kids.filter((k) => k.kept));
+    separate([...isSet], pushed, conflicts);
+
+    const neighbours = (b: Box) =>
+      g.edges.flatMap((e) => {
+        const s = childUnder(frame, e.source.id);
+        const t = childUnder(frame, e.target.id);
+        if (s === b.id && t && t !== b.id) return [{ box: boxes.get(t)!, out: true }];
+        if (t === b.id && s && s !== b.id) return [{ box: boxes.get(s)!, out: false }];
+        return [];
+      });
+    // Inside a pinned frame, and at the top level, new nodes stay right of and below the padding.
+    const minX = !frame ? MARGIN : fb!.pinned ? PAD.left : -Infinity;
+    const minY = !frame ? MARGIN : fb!.pinned ? PAD.top : -Infinity;
+    const lines = edgeObstacles(prev, boxes, frame);
+    // Most connected to already placed siblings first.
+    const queue = kids.filter((k) => !k.kept);
+    while (queue.length) {
+      queue.sort((a, b) => neighbours(b).filter((n) => isSet.has(n.box)).length - neighbours(a).filter((n) => isSet.has(n.box)).length);
+      const b = queue.shift()!;
+      const ns = neighbours(b).filter((n) => isSet.has(n.box));
+      const others = [...isSet];
+      const ideals: Point[] = [];
+      for (const { box: n, out } of ns) {
+        const below = { x: n.x + (n.w - b.w) / 2, y: n.y + n.h + GAP };
+        const above = { x: n.x + (n.w - b.w) / 2, y: n.y - GAP - b.h };
+        const right = { x: n.x + n.w + GAP, y: n.y + (n.h - b.h) / 2 };
+        const left = { x: n.x - GAP - b.w, y: n.y + (n.h - b.h) / 2 };
+        ideals.push(...(out ? [below, right, above, left] : [above, left, below, right]));
+      }
+      if (!ideals.length) {
+        // Unconnected: below everything, left-aligned.
+        const bb = bounds(others);
+        ideals.push(bb ? { x: bb.x, y: bb.y + bb.h + GAP } : { x: frame ? PAD.left : MARGIN, y: frame ? PAD.top : MARGIN });
+      }
+      let best: (Point & { cost: number }) | undefined;
+      ideals.forEach((ideal, rank) => {
+        const spot = nearestFree(b, { x: Math.round(ideal.x), y: Math.round(ideal.y) }, others, lines, minX, minY);
+        const cost = Math.hypot(spot.x - ideal.x, spot.y - ideal.y) + rank * 6;
+        if (!best || cost < best.cost) best = { ...spot, cost };
+      });
+      b.x = best!.x;
+      b.y = best!.y;
+      isSet.add(b);
+      placed.push(b.id);
+    }
+
+    if (fb) fit(fb, kids);
+  }
+
+  return { view: assemble(fresh, prev, boxes), placed, pushed, conflicts };
+}
+
+function overlaps(a: { x: number; y: number; w: number; h: number }, b: Box, gap: number): boolean {
+  return a.x < b.x + b.w + gap && b.x < a.x + a.w + gap && a.y < b.y + b.h + gap && b.y < a.y + a.h + gap;
+}
+
+function bounds(bs: Box[]) {
+  if (!bs.length) return undefined;
+  const x = Math.min(...bs.map((b) => b.x));
+  const y = Math.min(...bs.map((b) => b.y));
+  return { x, y, w: Math.max(...bs.map((b) => b.x + b.w)) - x, h: Math.max(...bs.map((b) => b.y + b.h)) - y };
+}
+
+/**
+ * Segments of the previous routes inside `frame`, as thin boxes in the frame's
+ * coordinates, so new nodes are not dropped onto existing lines.
+ */
+function edgeObstacles(prev: View, boxes: Map<string, Box>, frame: string | undefined): Box[] {
+  const prevById = new Map(prev.nodes.map((n) => [n.id, n]));
+  const f = frame ? prevById.get(frame) : undefined;
+  if (frame && !f) return [];
+  const ox = f?.x ?? 0;
+  const oy = f?.y ?? 0;
+  const inside = (p: Point) => !f || (p.x >= f.x && p.x <= f.x + f.width && p.y >= f.y && p.y <= f.y + f.height);
+  const out: Box[] = [];
+  for (const e of prev.edges) {
+    if (!boxes.get(e.source)?.kept || !boxes.get(e.target)?.kept) continue;
+    for (let i = 1; i < e.points.length; i++) {
+      const a = e.points[i - 1]!;
+      const b = e.points[i]!;
+      if (!inside(a) || !inside(b)) continue;
+      out.push({ id: e.id, parent: frame, x: Math.min(a.x, b.x) - 6 - ox, y: Math.min(a.y, b.y) - 6 - oy, w: Math.abs(a.x - b.x) + 12, h: Math.abs(a.y - b.y) + 12, kept: true, pinned: true });
+    }
+  }
+  return out;
+}
+
+/** Rings of growing radius around `ideal`, on a grid; first free spot wins, nearest within a ring. */
+function nearestFree(b: Box, ideal: Point, others: Box[], lines: Box[], minX: number, minY: number): Point {
+  const free = (x: number, y: number) =>
+    x >= minX && y >= minY && !others.some((o) => overlaps({ x, y, w: b.w, h: b.h }, o, GAP - 1)) && !lines.some((l) => overlaps({ x, y, w: b.w, h: b.h }, l, 0));
+  for (let r = 0; r < 1000; r++) {
+    let hit: (Point & { d: number }) | undefined;
+    for (let i = -r; i <= r; i++) {
+      for (const [dx, dy] of [[i, -r], [i, r], [-r, i], [r, i]] as const) {
+        const x = Math.max(minX, ideal.x + dx * STEP);
+        const y = Math.max(minY, ideal.y + dy * STEP);
+        if (!free(x, y)) continue;
+        const d = Math.hypot(x - ideal.x, y - ideal.y);
+        if (!hit || d < hit.d) hit = { x, y, d };
+      }
+    }
+    if (hit) return { x: hit.x, y: hit.y };
+  }
+  // Nothing free nearby (cannot happen with finite boxes): below everything.
+  const bb = bounds(others);
+  return { x: Math.max(minX, bb?.x ?? 0), y: (bb ? bb.y + bb.h : 0) + GAP };
+}
+
+/** Pushes unpinned siblings apart, in the direction that moves them least. */
+function separate(kids: Box[], pushed: string[], conflicts: [string, string][]): void {
+  for (let round = 0; round < 50; round++) {
+    let moved = false;
+    for (const a of kids) {
+      for (const b of kids) {
+        // Only what got closer than before counts: ELK may have put them nearer than GAP.
+        if (a === b || !overlaps(a, b, Math.min(GAP - 1, clearance(a, b)))) continue;
+        // Move the unpinned one; if both are free, the one further down/right.
+        const [stay, go] = a.pinned && b.pinned ? [a, undefined] : a.pinned ? [a, b] : b.pinned ? [b, a] : a.y + a.x <= b.y + b.x ? [a, b] : [b, a];
+        if (!go) {
+          if (a.id < b.id && !conflicts.some(([x, y]) => x === a.id && y === b.id)) conflicts.push([a.id, b.id]);
+          continue;
+        }
+        const down = stay.y + stay.h + GAP - go.y;
+        const right = stay.x + stay.w + GAP - go.x;
+        if (down <= right) go.y += down;
+        else go.x += right;
+        if (!pushed.includes(go.id)) pushed.push(go.id);
+        moved = true;
+      }
+    }
+    if (!moved) return;
+  }
+}
+
+/** How far apart two kept boxes were before. */
+function clearance(a: Box, b: Box): number {
+  if (!a.orig || !b.orig) return GAP - 1;
+  const dx = Math.max(b.orig.x - (a.orig.x + a.orig.w), a.orig.x - (b.orig.x + b.orig.w));
+  const dy = Math.max(b.orig.y - (a.orig.y + a.orig.h), a.orig.y - (b.orig.y + b.orig.h));
+  return Math.max(0, Math.max(dx, dy) - 1);
+}
+
+/**
+ * Grows a frame around its children; children keep their absolute positions.
+ * A pinned frame keeps its corner: children placed too far up or left inside
+ * it are moved instead (only ELK-placed ones can be, by rounding).
+ */
+function fit(f: Box, kids: Box[]): void {
+  const bb = bounds(kids);
+  if (!bb) return;
+  const dx = Math.max(0, PAD.left - bb.x);
+  const dy = Math.max(0, PAD.top - bb.y);
+  if (f.pinned) {
+    for (const k of kids) {
+      k.x += dx;
+      k.y += dy;
+    }
+  } else {
+    f.x -= dx;
+    f.y -= dy;
+    for (const k of kids) {
+      k.x += dx;
+      k.y += dy;
+    }
+  }
+  f.w = Math.max(f.w + (f.pinned ? 0 : dx), bb.x + dx + bb.w + PAD.right);
+  f.h = Math.max(f.h + (f.pinned ? 0 : dy), bb.y + dy + bb.h + PAD.bottom);
+}
+
+function assemble(fresh: View, prev: View, boxes: Map<string, Box>): View {
+  const abs = new Map<string, Point>();
+  const absOf = (id: string): Point => {
+    const hit = abs.get(id);
+    if (hit) return hit;
+    const b = boxes.get(id)!;
+    const p = b.parent ? absOf(b.parent) : { x: 0, y: 0 };
+    const out = { x: p.x + b.x, y: p.y + b.y };
+    abs.set(id, out);
+    return out;
+  };
+  const prevNodes = new Map(prev.nodes.map((n) => [n.id, n]));
+  const nodes: ViewNode[] = fresh.nodes.map((n) => {
+    const b = boxes.get(n.id)!;
+    const a = absOf(n.id);
+    // A kept node keeps its ports where they were (side and relative spot); new ports come from ELK.
+    const old = b.kept ? prevNodes.get(n.id) : undefined;
+    const ports: ViewPort[] = n.ports.map((p) => {
+      const was = old?.ports.find((q) => q.id === p.id);
+      const [src, of] = was ? [was, old!] : [p, n];
+      const fx = (src.x - of.x) / Math.max(of.width, 1);
+      const fy = (src.y - of.y) / Math.max(of.height, 1);
+      return { ...p, side: src.side, x: Math.round(a.x + fx * b.w), y: Math.round(a.y + fy * b.h) };
+    });
+    return { ...n, x: a.x, y: a.y, width: b.w, height: b.h, ports };
+  });
+  return withRoutes({ ...fresh, nodes }, prev);
+}
+
+/**
+ * Keeps the routes of edges whose ends did not move and that no node now
+ * covers; routes the others around the nodes. Also sets the view's size.
+ */
+export function withRoutes(view: View, prev: View | undefined, force: ReadonlySet<string> = new Set()): View {
+  const byId = new Map(view.nodes.map((n) => [n.id, n]));
+  const prevNodes = new Map(prev?.nodes.map((n) => [n.id, n]) ?? []);
+  const prevEdges = new Map(prev?.edges.map((e) => [e.id, e]) ?? []);
+  const same = (id: string) => {
+    const a = byId.get(id);
+    const b = prevNodes.get(id);
+    return !!a && !!b && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+  };
+  const ancestors = (id: string): Set<string> => {
+    const out = new Set<string>();
+    for (let p = byId.get(id)?.parent; p; p = byId.get(p)?.parent) out.add(p);
+    return out;
+  };
+  const obstaclesFor = (e: ViewEdge): ViewNode[] => {
+    const skip = new Set([e.source, e.target, ...ancestors(e.source), ...ancestors(e.target)]);
+    // Nodes inside an end are behind that end's own box.
+    return view.nodes.filter((n) => !skip.has(n.id) && !(n.parent && (ancestors(n.id).has(e.source) || ancestors(n.id).has(e.target))));
+  };
+  const crossesAny = (pts: Point[], nodes: ViewNode[]) =>
+    pts.some((a, i) => i > 0 && nodes.some((n) => segmentHits(pts[i - 1]!, a, rectOf(n))));
+
+  const kept = new Map<string, ViewEdge>();
+  const todo: ViewEdge[] = [];
+  for (const e of view.edges) {
+    const old = prevEdges.get(e.id);
+    if (!force.has(e.id) && old && old.source === e.source && old.target === e.target && old.sourcePort === e.sourcePort && old.targetPort === e.targetPort && same(e.source) && same(e.target) && !crossesAny(old.points, obstaclesFor(e))) {
+      kept.set(e.id, { ...e, points: old.points, ...(old.labelBox ? { labelBox: old.labelBox } : {}) });
+    } else todo.push(e);
+  }
+  const reqs: RouteRequest[] = todo.map((e) => ({
+    id: e.id,
+    source: endOf(byId.get(e.source)!, e.sourcePort, ancestors(e.target).has(e.source)),
+    target: endOf(byId.get(e.target)!, e.targetPort, ancestors(e.source).has(e.target)),
+    obstacles: obstaclesFor(e).map(rectOf),
+  }));
+  const routes = routeEdges(reqs, { existing: [...kept.values()].map((e) => e.points) });
+  const edges = view.edges.map((e) => {
+    const k = kept.get(e.id);
+    if (k) return k;
+    const points = routes.get(e.id)!;
+    const out: ViewEdge = { ...e, points };
+    if (e.labelBox) {
+      const m = labelAnchor(points);
+      out.labelBox = { ...e.labelBox, x: Math.round(m.x - e.labelBox.width / 2), y: Math.round(m.y - e.labelBox.height / 2) };
+    }
+    return out;
+  });
+  const xs = [...view.nodes.flatMap((n) => [n.x + n.width]), ...edges.flatMap((e) => e.points.map((p) => p.x))];
+  const ys = [...view.nodes.flatMap((n) => [n.y + n.height]), ...edges.flatMap((e) => e.points.map((p) => p.y))];
+  return { ...view, edges, width: Math.ceil(Math.max(0, ...xs) + MARGIN), height: Math.ceil(Math.max(0, ...ys) + MARGIN) };
+}
+
+const rectOf = (n: { x: number; y: number; width: number; height: number }): Rect => ({ x: n.x, y: n.y, width: n.width, height: n.height });
+
+function endOf(n: ViewNode, portId: string | undefined, inward: boolean): RouteEnd {
+  const end: RouteEnd = { rect: rectOf(n), ...(inward ? { inward } : {}) };
+  const p = portId ? n.ports.find((q) => q.id === portId) : undefined;
+  if (p) {
+    const cx = p.x + p.width / 2;
+    const cy = p.y + p.height / 2;
+    const at: Record<Side, Point> = { left: { x: n.x, y: cy }, right: { x: n.x + n.width, y: cy }, top: { x: cx, y: n.y }, bottom: { x: cx, y: n.y + n.height } };
+    end.port = { ...at[p.side], side: p.side };
+  }
+  return end;
+}
+
+function segmentHits(a: Point, b: Point, r: Rect): boolean {
+  const x0 = Math.min(a.x, b.x), x1 = Math.max(a.x, b.x), y0 = Math.min(a.y, b.y), y1 = Math.max(a.y, b.y);
+  return x1 > r.x + 0.5 && x0 < r.x + r.width - 0.5 && y1 > r.y + 0.5 && y0 < r.y + r.height - 0.5;
+}
