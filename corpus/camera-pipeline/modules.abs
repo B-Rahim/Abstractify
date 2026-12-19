@@ -1,0 +1,22 @@
+# Defect detector IP: placed once here, but written as a module because the
+# team reuses it on other production lines.
+module DefectDetector "Defect detector" {
+  description: "Compares each frame against a golden template"
+  tech: "VHDL"
+
+  port pixels "pixels in"
+  port frames "frames out"
+  port irq    "IRQ"
+
+  align    = ipblock "Frame aligner"
+  diff     = ipblock "Template diff"
+  template = cylinder "Template BRAM"
+  decide   = ipblock "Threshold + blob count"
+
+  pixels -> align
+  align -> diff
+  template -> diff
+  diff -> decide
+  align -> frames
+  decide -> irq
+}

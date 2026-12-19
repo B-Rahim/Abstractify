@@ -1,0 +1,45 @@
+%% Camera inspection pipeline, written in Mermaid for comparison.
+%% No modules, ports, collapse or drill-down: everything is one flat picture.
+flowchart LR
+  camera["Image sensor<br/>MIPI CSI-2, 1080p60"]
+
+  subgraph soc["SoC board"]
+    subgraph fabric["Programmable logic"]
+      rx["CSI-2 receiver"]
+      subgraph isp["Image signal processor"]
+        debayer["Debayer"] -- AXI-Stream --> ccm["Color correction"]
+        ccm -- AXI-Stream --> gamma["Gamma"]
+      end
+      subgraph detect["Defect detector (VHDL)"]
+        align["Frame aligner"] --> diff["Template diff"]
+        template[("Template BRAM")] --> diff
+        diff --> decide["Threshold + blob count"]
+      end
+      vdma["Video DMA"]
+      axi{{"AXI interconnect"}}
+      rx -- AXI-Stream --> debayer
+      gamma -- AXI-Stream --> align
+      align -- AXI-Stream --> vdma
+      vdma ---|AXI HP| axi
+    end
+    subgraph cpu["Processor system"]
+      app["Inspection app<br/>C++ / Linux"] --> driver["VDMA driver"]
+    end
+    ddr[("DDR4<br/>2 GB")]
+    axi ---|memory port| ddr
+    driver -- AXI-Lite config --> axi
+    decide -- defect IRQ --> app
+  end
+
+  plc["Line PLC<br/>EtherCAT master"]
+  ejector["Reject ejector"]
+  operator(["Line operator"])
+  hmi["Inspection dashboard<br/>TypeScript"]
+  archive[("Image archive<br/>S3")]
+
+  camera -- MIPI --> rx
+  app -- reject signal --> plc
+  plc -- 24 V output --> ejector
+  app -- results --> hmi
+  app -- defect images --> archive
+  operator --> hmi

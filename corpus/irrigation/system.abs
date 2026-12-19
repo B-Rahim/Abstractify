@@ -1,0 +1,61 @@
+title: "Smart irrigation system"
+
+# One field node per irrigation zone. Power is settled, so it starts collapsed.
+node = container "Field node" {
+  description: "Solar-powered unit, one per field zone"
+
+  mcu   = mcu      "Controller"    { tech: "ESP32" }
+  soil  = sensor   "Soil moisture" { tech: "Capacitive probe" }
+  rain  = sensor   "Rain gauge"
+  valve = actuator "Water valve"   { tech: "12 V solenoid" }
+  pwr   = container "Power" {
+    collapsed: true
+    panel = rectangle "Solar panel" { tech: "6 W" }
+    mppt  = regulator "Charge controller"
+    batt  = rectangle "Battery" { tech: "LiFePO4 3.2 V" }
+    ldo   = regulator "3.3 V regulator"
+    panel -> mppt
+    mppt -> batt
+    batt -> ldo
+  }
+
+  soil -> mcu "ADC"
+  rain -> mcu "pulse counter"
+  mcu -> valve "GPIO"
+  pwr.ldo -> mcu "3.3 V"
+}
+
+radio = RadioLink "LoRa link"
+
+backend = container "Cloud backend" {
+  description: "Receives telemetry, decides when to water"
+
+  gateway = service   "Network server" { tech: "ChirpStack" }
+  api     = service   "Ingest API"     { tech: "Go" }
+  db      = datastore "Telemetry DB"   { tech: "TimescaleDB", tags: [critical] }
+  rules   = service   "Rules engine"   { tech: "Python" }
+  queue   = queue     "Commands"       { tech: "MQTT" }
+
+  gateway -> api "decoded uplinks"
+  api -> db "writes"
+  rules -> db "reads"
+  rules -> queue "watering commands"
+  queue -> gateway "downlinks"
+}
+
+farmer  = person    "Farmer"
+app     = rectangle "Mobile app" { tech: "React Native" }
+weather = cloud     "Weather service" {
+  description: "Third-party rain forecast"
+  link: "https://example.com/weather-api"
+}
+
+node.mcu <-> radio.uart "UART"
+radio.rf <-> backend.gateway "LoRaWAN" { style { stroke-dash: 4 } }
+backend.rules -> weather "forecast" { type: "REST" }
+farmer -> app
+app -> backend.api "HTTPS" { type: "REST" }
+
+styles {
+  tag critical { stroke-width: 3 }
+}

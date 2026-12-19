@@ -1,0 +1,56 @@
+title: "Camera inspection pipeline"
+
+camera = sensor "Image sensor" { tech: "MIPI CSI-2, 1080p60" }
+
+soc = container "SoC board" {
+  description: "FPGA fabric plus an embedded processor running Linux"
+
+  fabric = container "Programmable logic" {
+    rx     = ipblock "CSI-2 receiver"
+    isp    = container "Image signal processor" {
+      collapsed: true
+      debayer = ipblock "Debayer"
+      ccm     = ipblock "Color correction"
+      gamma   = ipblock "Gamma"
+      debayer -> ccm "AXI-Stream"
+      ccm -> gamma "AXI-Stream"
+    }
+    detect = DefectDetector "Defect detector"
+    vdma   = ipblock "Video DMA"
+    axi    = bus "AXI interconnect"
+
+    rx -> isp.debayer "AXI-Stream"
+    isp.gamma -> detect.pixels "AXI-Stream"
+    detect.frames -> vdma "AXI-Stream"
+    vdma -- axi "AXI HP"
+  }
+
+  cpu = container "Processor system" {
+    app    = service "Inspection app" { tech: "C++ / Linux" }
+    driver = rectangle "VDMA driver"
+    app -> driver
+  }
+
+  ddr = cylinder "DDR4" { tech: "2 GB" }
+
+  fabric.axi -- ddr "memory port"
+  cpu.driver -> fabric.axi "AXI-Lite config"
+  fabric.detect.irq -> cpu.app "defect IRQ"
+}
+
+plc      = rectangle "Line PLC" { tech: "EtherCAT master" }
+ejector  = actuator  "Reject ejector"
+operator = person    "Line operator"
+hmi      = service   "Inspection dashboard" { tech: "TypeScript" }
+archive  = datastore "Image archive" { tech: "S3", tags: [external] }
+
+camera -> soc.fabric.rx "MIPI"
+soc.cpu.app -> plc "reject signal" { type: "EtherCAT" }
+plc -> ejector "24 V output"
+soc.cpu.app -> hmi "results" { type: "WebSocket" }
+soc.cpu.app -> archive "defect images" { type: "HTTPS" }
+operator -> hmi
+
+styles {
+  tag external { stroke-dash: 4 }
+}

@@ -1,0 +1,47 @@
+%% Smart irrigation system, written in Mermaid for comparison.
+%% No collapse, drill-down, modules or ports; edges to subgraphs are limited.
+flowchart LR
+  subgraph node["Field node"]
+    mcu["Controller<br/>ESP32"]
+    soil["Soil moisture<br/>Capacitive probe"]
+    rain["Rain gauge"]
+    valve["Water valve<br/>12 V solenoid"]
+    subgraph pwr["Power"]
+      panel["Solar panel<br/>6 W"] --> mppt["Charge controller"]
+      mppt --> batt["Battery<br/>LiFePO4 3.2 V"]
+      batt --> ldo["3.3 V regulator"]
+    end
+    soil -- ADC --> mcu
+    rain -- pulse counter --> mcu
+    mcu -- GPIO --> valve
+    ldo -- 3.3 V --> mcu
+  end
+
+  subgraph radio["LoRa link"]
+    tx["Transceiver<br/>SX1276"] --> ant(("Antenna"))
+  end
+
+  subgraph backend["Cloud backend"]
+    gateway["Network server<br/>ChirpStack"]
+    api["Ingest API<br/>Go"]
+    db[("Telemetry DB<br/>TimescaleDB")]:::critical
+    rules["Rules engine<br/>Python"]
+    queue[["Commands<br/>MQTT"]]
+    gateway -- decoded uplinks --> api
+    api -- writes --> db
+    rules -- reads --> db
+    rules -- watering commands --> queue
+    queue -- downlinks --> gateway
+  end
+
+  farmer(["Farmer"])
+  app["Mobile app<br/>React Native"]
+  weather>"Weather service"]
+
+  mcu <-- UART --> tx
+  ant <-. LoRaWAN .-> gateway
+  rules -- forecast --> weather
+  farmer --> app
+  app -- HTTPS --> api
+
+  classDef critical stroke-width:3px

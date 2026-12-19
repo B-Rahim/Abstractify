@@ -1,0 +1,59 @@
+# Camera inspection pipeline, written in D2 for comparison.
+# The DefectDetector module is inlined (D2 has no ports), and the ISP is
+# always expanded (no collapse or drill-down).
+direction: right
+
+camera: "Image sensor\nMIPI CSI-2, 1080p60"
+
+soc: SoC board {
+  fabric: Programmable logic {
+    rx: CSI-2 receiver
+    isp: Image signal processor {
+      debayer: Debayer
+      ccm: Color correction
+      gamma: Gamma
+      debayer -> ccm: AXI-Stream
+      ccm -> gamma: AXI-Stream
+    }
+    detect: "Defect detector\nVHDL" {
+      align: Frame aligner
+      diff: Template diff
+      template: Template BRAM {shape: cylinder}
+      decide: Threshold + blob count
+      align -> diff
+      template -> diff
+      diff -> decide
+    }
+    vdma: Video DMA
+    axi: AXI interconnect {shape: hexagon}
+    rx -> isp.debayer: AXI-Stream
+    isp.gamma -> detect.align: AXI-Stream
+    detect.align -> vdma: AXI-Stream
+    vdma -- axi: AXI HP
+  }
+  cpu: Processor system {
+    app: "Inspection app\nC++ / Linux"
+    driver: VDMA driver
+    app -> driver
+  }
+  ddr: "DDR4\n2 GB" {shape: cylinder}
+  fabric.axi -- ddr: memory port
+  cpu.driver -> fabric.axi: AXI-Lite config
+  fabric.detect.decide -> cpu.app: defect IRQ
+}
+
+plc: "Line PLC\nEtherCAT master"
+ejector: Reject ejector
+operator: Line operator {shape: person}
+hmi: "Inspection dashboard\nTypeScript"
+archive: "Image archive\nS3" {
+  shape: cylinder
+  style.stroke-dash: 4
+}
+
+camera -> soc.fabric.rx: MIPI
+soc.cpu.app -> plc: reject signal
+plc -> ejector: 24 V output
+soc.cpu.app -> hmi: results
+soc.cpu.app -> archive: defect images
+operator -> hmi
