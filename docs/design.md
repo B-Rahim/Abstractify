@@ -67,6 +67,10 @@ The design repeatedly borrows from existing tools and avoids their known traps. 
 
 ## Implementation decisions
 
+### Layers
+
+- **The packages are layers, and each uses only those below it:** `core` (DSL: parse, model, text edits) ← `layout` (positions, sizes, routes, sidecar) ← `viewer` (drawing on the canvas) ← `editor` (connects them) ← `cli`. The viewer shares the layout's output types but none of its code, and only through `viewer/src/data.ts`. A bug or change in one layer stays there, and each layer is tested on its own. `packages/core/test/layer-boundaries.test.ts` fails on any import that crosses these lines or isn't declared.
+
 ### Model and files
 
 - **The DSL is the source of truth; the canvas writes back to it** ([ADR-0001](./adr/0001-dsl-is-the-source-of-truth.md)). Positions, sizes, port placement, connection bends and attachment points live in a **layout sidecar** next to each diagram file. Moving a box changes only the sidecar, so DSL diffs show structural changes only.
