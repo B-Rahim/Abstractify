@@ -37,6 +37,19 @@ importers:
         specifier: ~4.5.0
         version: 4.5.0
 
+  packages/layout:
+    dependencies:
+      '@abstractify/core':
+        specifier: workspace:*
+        version: link:../core
+      elkjs:
+        specifier: ^0.12.2
+        version: 0.12.2
+    devDependencies:
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.5
+
 packages:
 
   '@chevrotain/cst-dts-gen@13.2.0':
@@ -501,6 +514,9 @@ packages:
   detect-libc@2.1.2:
     resolution: {integrity: sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ==}
     engines: {node: '>=8'}
+
+  elkjs@0.12.2:
+    resolution: {integrity: sha512-YC42gyUwsOeKWB/EVTr1abEnNhDEoz+qeLshCBufNW0qrJPcxk+/s1lih4Sbke4BOgjficJGvJ2D9jL/QTC/ew==}
 
   es-module-lexer@2.3.2:
     resolution: {integrity: sha512-poHGpORABojJJucnV9KbOavETW8lBVnphkW77ER5/BQ5Fz7oXSoCNek7IH3vR5nRjdsEz926ibFYX8KtLQmdyw==}
@@ -1086,6 +1102,8 @@ snapshots:
   commander@15.1.0: {}
 
   detect-libc@2.1.2: {}
+
+  elkjs@0.12.2: {}
 
   es-module-lexer@2.3.2: {}
 

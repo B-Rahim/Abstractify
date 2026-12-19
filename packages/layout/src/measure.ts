@@ -1,0 +1,46 @@
+import type { Element } from '@abstractify/core';
+
+/**
+ * Text measurement without a DOM. The renderer uses the same font stack and
+ * sizes (13px labels, 11px secondary text), so an average glyph width is close
+ * enough to size boxes; the renderer centers text inside them.
+ */
+const CHAR = 7.1;
+const SMALL_CHAR = 6.1;
+
+export function textWidth(text: string, small = false): number {
+  let w = 0;
+  for (const ch of text) w += /[A-Z0-9MW@#%&]/.test(ch) ? (small ? 6.8 : 8.2) : ch === ' ' || /[il.,:;'|!]/.test(ch) ? (small ? 3.4 : 3.8) : small ? SMALL_CHAR : CHAR;
+  return Math.ceil(w);
+}
+
+export function elementSize(el: Element): { width: number; height: number } {
+  const label = textWidth(el.label);
+  const sub = Math.max(el.tech ? textWidth(el.tech, true) : 0, textWidth(el.kindLabel, true) * 0.9);
+  const content = Math.max(label, sub);
+  const lines = el.tech ? 3 : 2;
+  switch (el.shape) {
+    case 'circle':
+    case 'oval': {
+      const d = Math.max(72, content * 0.8 + 28);
+      return { width: Math.round(el.shape === 'oval' ? d * 1.4 : d), height: Math.round(Math.max(64, d * 0.7)) };
+    }
+    case 'person':
+      return { width: Math.max(96, content + 24), height: 92 };
+    case 'diamond':
+      return { width: Math.max(120, content * 1.5 + 30), height: 84 };
+    case 'cylinder':
+      return { width: clamp(content + 36, 120, 280), height: 40 + lines * 15 };
+    case 'hexagon':
+    case 'parallelogram':
+      return { width: clamp(content + 56, 130, 300), height: 26 + lines * 15 };
+    case 'cloud':
+      return { width: clamp(content + 60, 140, 300), height: 40 + lines * 15 };
+    default:
+      return { width: clamp(content + 36, 120, 280), height: 24 + lines * 15 };
+  }
+}
+
+export function clamp(v: number, lo: number, hi: number): number {
+  return Math.max(lo, Math.min(hi, Math.round(v)));
+}

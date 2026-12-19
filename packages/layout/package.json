@@ -1,0 +1,21 @@
+{
+  "name": "@abstractify/layout",
+  "version": "0.0.1",
+  "type": "module",
+  "description": "Abstractify layout: views per container, ELK auto-layout, layout sidecar.",
+  "exports": {
+    ".": { "source": "./src/index.ts", "types": "./dist/index.d.ts", "default": "./dist/index.js" }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@abstractify/core": "workspace:*",
+    "elkjs": "^0.12.2"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0"
+  }
+}
