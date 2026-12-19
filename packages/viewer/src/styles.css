@@ -13,7 +13,6 @@
   --node-bg: light-dark(#ffffff, #0d1733);
   --node-fill: light-dark(#ffffff, #0d1733);
   --node-stroke: light-dark(#3d4560, #8d97b8);
-  --fill-mix: light-dark(100%, 22%);
   --frame-bg: light-dark(rgba(11, 31, 75, 0.035), rgba(255, 255, 255, 0.035));
   --frame-line: light-dark(#b9c1d6, #34447a);
   --edge: light-dark(#5d6480, #8d97b8);
