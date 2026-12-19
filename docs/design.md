@@ -252,7 +252,7 @@ Order rationale: [ADR-0017](./adr/0017-viewer-before-editor.md).
 **Milestone 2 slices** (planned 2026-12-19, after the risk prototypes; each slice is a branch, reviewed and tested, merged with a demo where marked):
 
 1. **Edit operations in `core`**: add, connect, set/unset attribute, rename, move, delete, collapse, as in [ADR-0020](./adr/0020-canvas-edits-splice-then-reprint.md), with ID deltas and round-trip tests. Also the four deferred M1 findings. *Done 2026-12-19.*
-2. **Reconcile layout in `layout`**: pins relative to their frame in the sidecar, the reconcile step of [ADR-0021](./adr/0021-pinned-layout-by-reconcile.md), sizes measured without ELK, and an obstacle-aware router for new edges. A router prototype (libavoid-js against our own) comes first.
+2. **Reconcile layout in `layout`**: pins relative to their frame in the sidecar, the reconcile step of [ADR-0021](./adr/0021-pinned-layout-by-reconcile.md), sizes measured without ELK, and an obstacle-aware router for new edges. A router prototype (libavoid-js against our own) comes first. *Done 2026-12-19: our own router; see ADR-0021 "As built".*
 3. **Editor shell** (`packages/editor`, `abstractify serve` gains editing): file write and watch API, explorer tree, canvas with `parentId` sub-flows, drill-down, read-only properties. Demo.
 4. **Canvas editing**: drag to move (pins), create from the library or the double-click picker, connect, delete, rename, re-parent by dropping into a frame, collapse toggle. Demo.
 5. **DSL panel, undo, problems**: Monaco panel synced both ways, one undo history for canvas and text, problems panel.

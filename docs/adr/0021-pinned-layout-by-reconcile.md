@@ -5,3 +5,70 @@ ADR-0018 requires that elements a human positioned never move when the DSL chang
 So each view is laid out by a reconcile step of our own, from the deepest frame up: kept elements keep their position relative to their frame, pinned elements never move relative to their frame, new elements are placed next to their neighbours at the nearest spot free of nodes and existing lines, frames grow to fit (never shrink; a pinned frame keeps its top-left corner), and unpinned siblings that a grown frame now overlaps are pushed aside. ELK is still used for the first layout, for "Re-layout", for measuring, and for the internal arrangement of brand-new containers.
 
 Pins are relative to their frame. When an unpinned frame is pushed aside, the pinned elements inside it go with it; that is the only way a pinned element moves. Routes of edges whose ends did not move are kept; new and changed edges need an obstacle-aware orthogonal router, which is still open. Evidence: [m2-risk-prototypes.md](../research/m2-risk-prototypes.md).
+
+## Router decision (M2 slice 2, 2026-12-19)
+
+Edges that are new, or whose ends moved, get routed by our own orthogonal router, `packages/layout/src/route.ts`. We chose it over libavoid-js.
+
+**How it works.** It is the approach of libavoid's orthogonal router, simplified:
+- a sparse grid built from the lines along every obstacle (at a margin) plus channel midlines;
+- A* over (point, heading), with costs for length, bends, and lines already used;
+- ends attach anywhere along a side, so aligned boxes get straight lines;
+- overlapping parallel segments are nudged apart afterwards.
+
+**Measured:**
+- 900 random routes: none crossed a box, 1.6 bends on average;
+- 9.6 ms per edge among 100 boxes.
+
+**Why not libavoid-js:**
+- it is about 1 MB of WebAssembly under the LGPL;
+- it would be one more asynchronous dependency to load in the viewer;
+- we only route the few edges an edit touches.
+
+Revisit if routing quality complaints come up on dense diagrams.
+
+## As built (M2 slice 2, 2026-12-19)
+
+**Code in `packages/layout/src`:**
+- `reconcile.ts`: the reconcile step;
+- `measure-view.ts`: sizes without ELK;
+- `route.ts`: the router;
+- `edit.ts`: the editor operations;
+- `index.ts`: the sidecar.
+
+**Sidecar version 2.** Each view stores `{ hash, view, pinned? }`, so pins are per view: an element can appear in several views. Version 1 files are read and upgraded on the next write.
+
+**When ELK runs.** Only for a view's first layout, for "Re-layout" (`relayoutView`, which also forgets the pins), and when an edit adds something that needs ELK:
+- a new port;
+- a node with ports whose content grew;
+- a frame none of whose children existed before.
+
+Otherwise `measureView` gives the sizes ELK would. That makes a reconcile take 25 to 50 ms for all views of the camera-pipeline diagram.
+
+**Geometry rules:**
+- Whole pixels everywhere, so positions relative to a frame add up exactly.
+- No negative coordinates: a top-level node that a frame pushed past the margin is moved back.
+- Ports of a kept node stay on their side.
+- Up to 2 px short of a frame's padding counts as rounding, not a reason to grow.
+- The view's size covers label boxes. It keeps its previous size while that fits with no more than the margin to spare.
+
+**Routes:**
+- A route is kept when its ends did not move and no node covers it. A kept route gets a new label box when the label changes.
+- Other routes are drawn by the router, which looks within 240 px around the two ends first, then over everything.
+- An obstacle closer to an end than the margin halves the margin for that route.
+- An obstacle overlapping an end is ignored, because a route can't avoid a node dropped onto its own end.
+
+**Editor operations:**
+- `moveNodes`, for a drag:
+  - pins the dragged nodes;
+  - moves a frame's contents with it, keeping the routes inside;
+  - keeps a node inside its frame's padding;
+  - grows frames right and down;
+  - redraws edges whose ends moved or whose frame grew.
+- `applyIdDeltas` follows core's `idDeltas` and `connectionDeltas`, so renamed and moved elements keep their place and pins. Explicit port ids are module names, not paths.
+
+**Measured:**
+- 300 nodes: first ELK layout 2 s, reconcile of an edit 54 ms, dragging a frame 16 ms;
+- router: 43 ms per route among 300 boxes.
+
+**Not done yet:** a drag can leave nodes overlapping. They are separated on the next edit, not reported straight away.
