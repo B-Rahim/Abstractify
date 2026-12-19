@@ -304,8 +304,12 @@ function kindText(info: ElementInfo | undefined): string | undefined {
 
 function frameStyle(style: Record<string, unknown>): React.CSSProperties {
   const s: React.CSSProperties = {};
-  if (style.fill) s.background = `color-mix(in srgb, ${String(style.fill)} 35%, transparent)`;
-  if (style.stroke) s.borderColor = String(style.stroke);
+  // A faint wash of the group's colour, so an open frame matches its collapsed block.
+  const tint = style.stroke ?? style.fill;
+  if (style.fill || tint) {
+    s.background = `light-dark(color-mix(in srgb, ${String(style.fill ?? tint)} 45%, transparent), color-mix(in srgb, ${String(tint)} 9%, transparent))`;
+  }
+  if (style.stroke) s.borderColor = `color-mix(in srgb, ${String(style.stroke)} 55%, transparent)`;
   if (style['stroke-width']) s.borderWidth = Number(style['stroke-width']);
   if (style['stroke-dash']) s.borderStyle = 'dashed';
   return s;

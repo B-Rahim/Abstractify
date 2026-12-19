@@ -104,3 +104,23 @@ describe('sidecar invalidation', () => {
     expect(second.relaidOut).toContain('c');
   });
 });
+
+describe('group colours', () => {
+  it('colours containers and modules, the same for every instance, unless styled', async () => {
+    const { buildBundle } = await import('../src/index.js');
+    const p = buildProject({
+      name: 't', root: 'main.abs', libraries: [], builtinLibraries: [],
+      files: [
+        { file: 'main.abs', text: 'a = M\nb = M\nc = container {\n  x = circle\n}\nd = container {\n  style { fill: "#ffffff" }\n  y = circle\n}\n' },
+        { file: 'm.abs', text: 'module M {\n  port p\n}\n' },
+      ],
+    });
+    const { bundle } = await buildBundle(p);
+    const style = (path: string) => bundle.elements[`main.abs#${path}`]!.style;
+    expect(style('a').stroke).toBeDefined();
+    expect(style('a')).toEqual(style('b'));
+    expect(style('c').stroke).not.toBe(style('a').stroke);
+    expect(style('d')).toEqual({ fill: '#ffffff' });
+    expect(style('c.x')).toEqual({});
+  });
+});

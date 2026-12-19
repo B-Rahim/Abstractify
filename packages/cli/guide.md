@@ -117,7 +117,7 @@ styles {
 }
 ```
 
-The effective style is the kind's style, then the tag styles, then inline `style { }`.
+The effective style is the kind's style, then the tag styles, then inline `style { }`. Modules and containers without a colour get one automatically (the same for every instance of a module).
 
 ## Files
 

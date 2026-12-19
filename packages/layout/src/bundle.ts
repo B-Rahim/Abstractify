@@ -58,9 +58,27 @@ export interface ConnectionInfo {
 
 export const viewKey = (file: string, id: string) => `${file}#${id}`;
 
+/** Hues kept apart from the built-in library kinds, so groups and parts differ. */
+const GROUP_COLORS: StyleMap[] = [
+  { fill: '#fde7ef', stroke: '#d6336c' },
+  { fill: '#e7f0d9', stroke: '#5c8a1e' },
+  { fill: '#e4ecf7', stroke: '#3b5b8c' },
+  { fill: '#fbeadf', stroke: '#b8572a' },
+  { fill: '#e1f3f7', stroke: '#1d7f99' },
+  { fill: '#efe6f6', stroke: '#8547b0' },
+  { fill: '#f7f0d7', stroke: '#9a7a12' },
+  { fill: '#e8e6f9', stroke: '#5a4fc4' },
+];
+
 export async function buildBundle(project: Project, sidecars: Record<string, Sidecar | undefined> = {}): Promise<{ bundle: ViewerBundle; sidecars: Record<string, Sidecar> }> {
   const bundle: ViewerBundle = { version: 1, project: project.name, diagrams: [], views: {}, elements: {}, connections: {}, diagnostics: project.diagnostics };
   const outSidecars: Record<string, Sidecar> = {};
+  const groupColors = new Map<string, StyleMap>();
+  const groupColor = (key: string): StyleMap => {
+    let c = groupColors.get(key);
+    if (!c) groupColors.set(key, (c = GROUP_COLORS[groupColors.size % GROUP_COLORS.length]!));
+    return c;
+  };
   // Root diagram first.
   const diagrams = [...project.diagrams].sort((a, b) => Number(b.file === project.root) - Number(a.file === project.root));
   for (const d of diagrams) {
@@ -84,6 +102,11 @@ export async function buildBundle(project: Project, sidecars: Record<string, Sid
       const style: StyleMap = { ...(kind?.style ?? {}) };
       for (const t of el.tags) Object.assign(style, d.tagStyles[t] ?? {});
       Object.assign(style, el.style);
+      // Modules and containers have no kind colour: give each one its own, the
+      // same for every instance of a module. Anything set explicitly wins.
+      if (style.fill === undefined && style.stroke === undefined && (el.instanceOf || el.children.length)) {
+        Object.assign(style, groupColor(el.instanceOf ?? `${d.file}#${el.path}`));
+      }
       const info: ElementInfo = {
         path: el.path,
         label: el.label,
