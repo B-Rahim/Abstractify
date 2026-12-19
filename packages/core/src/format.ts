@@ -394,8 +394,10 @@ function alignGroup(group: Stmt[]): string[] {
   return group.map((g) => {
     const [id, kind, lbl, rest] = g.cols!;
     // Ports read `port name "Label"`; declarations read `id = kind "Label"`.
-    let line = id === 'port' ? `port ${kind.padEnd(w[1]!)}`.trimEnd() : `${id.padEnd(w[0]!)} = ${kind}`;
-    if (id === 'port') return (lbl || rest ? `port ${kind.padEnd(w[1]!)}${lbl ? ' ' + lbl.padEnd(rest ? w[2]! : 0) : ''}${rest ? ' ' + rest : ''}` : line).trimEnd() + (g.trailing ? ` ${g.trailing}` : '');
+    // Tell ports apart by section, not by the `port` marker: `port` is also a valid element id.
+    const isPort = g.section === SECTION.port;
+    let line = isPort ? `port ${kind.padEnd(w[1]!)}`.trimEnd() : `${id.padEnd(w[0]!)} = ${kind}`;
+    if (isPort) return (lbl || rest ? `port ${kind.padEnd(w[1]!)}${lbl ? ' ' + lbl.padEnd(rest ? w[2]! : 0) : ''}${rest ? ' ' + rest : ''}` : line).trimEnd() + (g.trailing ? ` ${g.trailing}` : '');
     if (lbl || rest) line = line.padEnd(w[0]! + 3 + w[1]!) + (lbl ? ` ${lbl}` : '');
     if (rest) line = line.padEnd(w[0]! + 3 + w[1]! + (w[2]! ? w[2]! + 1 : 0)) + ` ${rest}`;
     return line.trimEnd() + (g.trailing ? ` ${g.trailing}` : '');
