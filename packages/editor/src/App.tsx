@@ -160,6 +160,7 @@ export function App({ ws }: { ws: Workspace }) {
       return port ? `${name} (${el?.ports?.find((p) => p.id === port)?.label ?? port})` : name;
     };
     return {
+      previewMove: (moves) => ws.previewMove(file, current.view, moves),
       move(moves, into) {
         const path = into && elementAt(into.node);
         if (!into || !path) return ws.move(file, current.view, moves);

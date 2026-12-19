@@ -1,5 +1,5 @@
 import { applyEdits, buildProject, type Diagnostic, type EditOp, type EditResult, type Project, type SourceFile } from '@abstractify/core';
-import { addArrow, applyIdDeltas, buildBundle, moveArrow, moveNodes, removeArrows, resizeNode, setAnchor, setArrowEnd, upgradeSidecar, type Anchor, type ArrowEnd, type NodeMove, type Sidecar, type ViewerBundle } from '@abstractify/layout';
+import { addArrow, applyIdDeltas, buildBundle, moveArrow, moveNodes, removeArrows, resizeNode, setAnchor, setArrowEnd, upgradeSidecar, type Anchor, type ArrowEnd, type NodeMove, type Sidecar, type View, type ViewerBundle } from '@abstractify/layout';
 import type { Change, LayoutFor, Snapshot, WriteResult } from './api';
 
 /** Layout sidecar of a diagram file: `system.abs` → `system.layout.json` (as the CLI names it). */
@@ -248,6 +248,19 @@ export class EditorModel {
     if (!sc || !known.length) return;
     this.sidecars[file] = moveNodes(sc, view, known);
     void this.rebuild('moved');
+  }
+
+  /**
+   * The view as it would be with these moves, without keeping or saving them:
+   * drawn while the nodes are being dragged, so connections and arrows keep
+   * their points and follow, routed as they will be on release.
+   */
+  previewMove(file: string, view: string, moves: NodeMove[]): View | undefined {
+    const sc = this.sidecars[file];
+    const ids = new Set(sc?.views[view]?.view.nodes.map((n) => n.id) ?? []);
+    const known = moves.filter((m) => ids.has(m.id));
+    if (!sc || !known.length) return undefined;
+    return moveNodes(sc, view, known).views[view]?.view;
   }
 
   /** Resizes a node to the rectangle the user dragged (layout only). */
