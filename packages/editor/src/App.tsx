@@ -23,6 +23,9 @@ export function App({ ws }: { ws: Workspace }) {
   const searchRef = useRef<HTMLInputElement>(null);
   const [selectedEdge, setSelectedEdge] = useState<string>();
   const [selectedArrow, setSelectedArrow] = useState<string>();
+  // The Hierarchy section of the explorer: closed unless the user opened it (remembered).
+  const [treeOpen, setTreeOpen] = useState(() => localStorage.getItem('abstractify.hierarchy') === 'open');
+  useEffect(() => localStorage.setItem('abstractify.hierarchy', treeOpen ? 'open' : 'closed'), [treeOpen]);
   /** Nodes selected along with the main selection (box select, Shift-click), in the view they were picked in. */
   const [also, setAlso] = useState<{ view: string; ids: string[] }>();
   const [renaming, setRenaming] = useState<string>();
@@ -410,11 +413,21 @@ export function App({ ws }: { ws: Workspace }) {
               ))}
             </ul>
           </section>
-          <section className="tree-section">
-            <h3>Hierarchy</h3>
-            {diagram && <Tree elements={diagram.elements} view={current.view} selected={current.selected} onPick={(p) => reveal(p)} onOpen={open} hasView={(p) => !!bundle.views[key(current.file, p)]} />}
-          </section>
           {editable && <Library choices={choices} />}
+          {/* Docked at the bottom and closed by default (as VS Code's Outline): the shapes stay in view as the diagram grows. */}
+          <section className={`tree-section${treeOpen ? ' open' : ''}`}>
+            <h3>
+              <button className="section-toggle" aria-expanded={treeOpen} onClick={() => setTreeOpen((o) => !o)}>
+                <span className="chevron" aria-hidden="true">›</span>
+                Hierarchy
+              </button>
+            </h3>
+            {treeOpen && diagram && (
+              <div className="section-body">
+                <Tree elements={diagram.elements} view={current.view} selected={current.selected} onPick={(p) => reveal(p)} onOpen={open} hasView={(p) => !!bundle.views[key(current.file, p)]} />
+              </div>
+            )}
+          </section>
         </aside>
 
         <main className="stage">

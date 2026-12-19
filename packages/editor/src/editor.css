@@ -8,7 +8,11 @@
 
 .workbench { display: grid; grid-template-columns: 260px 1fr 320px; min-height: 0; }
 .explorer, .properties { background: var(--panel); overflow-y: auto; min-height: 0; }
-.explorer { border-right: 1px solid var(--line); padding: 10px 0; }
+.explorer { border-right: 1px solid var(--line); padding: 10px 0 0; display: flex; flex-direction: column; overflow: hidden; }
+/* Each section scrolls on its own: Diagrams on top, Shapes fill the middle, Hierarchy docks at the bottom. */
+.explorer > section { min-height: 0; }
+.explorer > section:first-child { flex: none; max-height: 30%; overflow-y: auto; }
+.explorer > .library { flex: 1 1 auto; overflow-y: auto; }
 .properties { border-left: 1px solid var(--line); }
 .explorer h3 { font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin: 8px 14px 6px; }
 .explorer ul { list-style: none; margin: 0; padding: 0; }
@@ -17,7 +21,13 @@
 .files button.active { background: color-mix(in srgb, var(--accent) 10%, transparent); box-shadow: inset 3px 0 0 var(--accent); }
 .f-title { font-weight: 600; }
 .f-name { color: var(--muted); font-size: 12px; }
-.tree-section { margin-top: 10px; }
+.tree-section { flex: none; margin-top: auto; border-top: 1px solid var(--line); display: flex; flex-direction: column; }
+.tree-section.open { flex: 0 1 45%; }
+.tree-section .section-body { overflow-y: auto; min-height: 0; padding-bottom: 8px; }
+.section-toggle { display: flex; align-items: center; gap: 6px; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; }
+.section-toggle:hover { color: var(--ink); }
+.section-toggle .chevron { display: inline-block; width: 10px; font-size: 14px; line-height: 1; transition: transform 0.12s; }
+.tree-section.open .section-toggle .chevron { transform: rotate(90deg); }
 .t-row { display: flex; align-items: center; gap: 2px; padding-right: 8px; }
 .t-row.selected { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .t-row.in-view .t-label { font-weight: 600; }
