@@ -45,5 +45,10 @@ export function writeHash(bundle: ViewerBundle, p: Place): void {
   const loc = p.file === root ? p.view : `${p.file}::${p.view}`;
   const h = loc + (p.selected ? `/${p.selected}` : '');
   const next = h ? `#${encodeURIComponent(h).replace(/%2F/g, '/').replace(/%3A/g, ':')}` : ' ';
-  if (location.hash !== next) history.replaceState(null, '', next === ' ' ? location.pathname + location.search : next);
+  if (location.hash === next) return;
+  try {
+    history.replaceState(null, '', next === ' ' ? location.pathname + location.search : next);
+  } catch {
+    // Some hosts (sandboxed previews, opaque origins) refuse URL changes: navigation still works, links just aren't kept.
+  }
 }

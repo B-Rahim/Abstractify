@@ -68,10 +68,13 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
   const focus = selected ?? hovered;
   const { lit, litEdges } = useMemo(() => focusSets(view, focus), [view, focus]);
 
+  const byId = useMemo(() => new Map(view.nodes.map((n) => [n.id, n])), [view]);
   const nodes: Node<NodeData>[] = useMemo(
     () =>
       view.nodes.map((n) => {
         const depth = depthOf(view, n);
+        // Sub-flows: a node inside a frame is positioned relative to it, so moving a frame moves its contents.
+        const parent = n.parent ? byId.get(n.parent) : undefined;
         const state = !focus ? 'normal' : n.id === focus ? 'focus' : lit.has(n.id) ? 'lit' : 'dim';
         const data: NodeData = { node: n, state, interactive };
         const info = n.element ? bundle.elements[key(view.diagram, n.element)] : undefined;
@@ -79,7 +82,8 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
         return {
           id: n.id,
           type: 'abs',
-          position: { x: n.x, y: n.y },
+          position: parent ? { x: n.x - parent.x, y: n.y - parent.y } : { x: n.x, y: n.y },
+          ...(parent ? { parentId: parent.id } : {}),
           width: n.width,
           height: n.height,
           data,
@@ -89,7 +93,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
           selectable: false,
         };
       }),
-    [view, bundle, focus, lit, interactive],
+    [view, byId, bundle, focus, lit, interactive],
   );
 
   const edges: Edge<EdgeData>[] = useMemo(
@@ -144,6 +148,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
         nodesDraggable={false}
+        elevateNodesOnSelect={false}
         nodesConnectable={false}
         elementsSelectable={false}
         panOnDrag={interactive}

@@ -204,7 +204,7 @@ A single self-contained HTML file, read-only, rendered by the same components as
 - `abstractify check`: validation, with errors written for agents.
 - `abstractify fmt`: canonical formatting.
 - `abstractify export`: the self-contained HTML viewer.
-- `abstractify serve`: the local server hosting the browser UI, with file watching and live reload ([ADR-0012](./adr/0012-local-cli-plus-browser-ui.md)).
+- `abstractify serve`: the local server hosting the browser editor, with file watching, versioned writes and a session token ([ADR-0012](./adr/0012-local-cli-plus-browser-ui.md)).
 - `abstractify guide`: prints the agent-oriented DSL guide, which can also be pasted into an agent's instructions.
 
 ### Tech stack and architecture
@@ -253,7 +253,7 @@ Order rationale: [ADR-0017](./adr/0017-viewer-before-editor.md).
 
 1. **Edit operations in `core`**: add, connect, set/unset attribute, rename, move, delete, collapse, as in [ADR-0020](./adr/0020-canvas-edits-splice-then-reprint.md), with ID deltas and round-trip tests. Also the four deferred M1 findings. *Done 2026-12-19.*
 2. **Reconcile layout in `layout`**: pins relative to their frame in the sidecar, the reconcile step of [ADR-0021](./adr/0021-pinned-layout-by-reconcile.md), sizes measured without ELK, and an obstacle-aware router for new edges. A router prototype (libavoid-js against our own) comes first. *Done 2026-12-19: our own router; see ADR-0021 "As built".*
-3. **Editor shell** (`packages/editor`, `abstractify serve` gains editing): file write and watch API, explorer tree, canvas with `parentId` sub-flows, drill-down, read-only properties. Demo.
+3. **Editor shell** (`packages/editor`, `abstractify serve` gains editing): file write and watch API, explorer tree, canvas with `parentId` sub-flows, drill-down, read-only properties. Demo. *Done 2026-12-19: the editor builds and lays out in the browser; the server only stores text, behind a session token and Host/Origin checks ([ADR-0022](./adr/0022-editor-runs-in-the-browser-server-stores-text.md)).*
 4. **Canvas editing**: drag to move (pins), create from the library or the double-click picker, connect, delete, rename, re-parent by dropping into a frame, collapse toggle. Demo.
 5. **DSL panel, undo, problems**: Monaco panel synced both ways, one undo history for canvas and text, problems panel.
 6. **Properties and Style section**: the full right panel writing inline `style {}`. Final M2 demo and tag.

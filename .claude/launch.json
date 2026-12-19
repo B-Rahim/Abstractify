@@ -2,6 +2,20 @@
   "version": "0.0.1",
   "configurations": [
     {
+      "name": "editor-irrigation",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "tsx",
+        "--conditions=source",
+        "packages/cli/src/index.ts",
+        "serve",
+        "scratch/irrigation",
+        "--port",
+        "4110"
+      ],
+      "port": 4110
+    },
+    {
       "name": "serve-irrigation",
       "runtimeExecutable": "npx",
       "runtimeArgs": [

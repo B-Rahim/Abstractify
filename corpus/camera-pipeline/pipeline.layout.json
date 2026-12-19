@@ -1,8 +1,8 @@
 {
- "version": 1,
+ "version": 2,
  "views": {
   "": {
-   "hash": "a86716d6",
+   "hash": "5ce424ac",
    "view": {
     "id": "",
     "diagram": "pipeline.abs",
@@ -15,7 +15,7 @@
       "role": "element",
       "label": "Image sensor",
       "drillable": false,
-      "x": 388.5,
+      "x": 389,
       "y": 24,
       "width": 154,
       "height": 69,
@@ -27,9 +27,9 @@
       "role": "frame",
       "label": "SoC board",
       "drillable": true,
-      "x": 195.2,
+      "x": 195,
       "y": 242,
-      "width": 418.8,
+      "width": 419,
       "height": 1248,
       "ports": [],
       "element": "soc"
@@ -39,9 +39,9 @@
       "role": "frame",
       "label": "Programmable logic",
       "drillable": true,
-      "x": 302.8,
+      "x": 303,
       "y": 630,
-      "width": 278.2,
+      "width": 278,
       "height": 692,
       "ports": [],
       "element": "soc.fabric",
@@ -52,7 +52,7 @@
       "role": "element",
       "label": "CSI-2 receiver",
       "drillable": false,
-      "x": 398.5,
+      "x": 399,
       "y": 676,
       "width": 134,
       "height": 54,
@@ -75,7 +75,7 @@
         "label": "Debayer",
         "explicit": false,
         "side": "top",
-        "x": 460.5,
+        "x": 461,
         "y": 786,
         "width": 10,
         "height": 10,
@@ -86,7 +86,7 @@
         "label": "Gamma",
         "explicit": false,
         "side": "bottom",
-        "x": 460.5,
+        "x": 461,
         "y": 894,
         "width": 10,
         "height": 10,
@@ -111,7 +111,7 @@
         "label": "pixels in",
         "explicit": true,
         "side": "top",
-        "x": 460.5,
+        "x": 461,
         "y": 960,
         "width": 10,
         "height": 10
@@ -121,7 +121,7 @@
         "label": "frames out",
         "explicit": true,
         "side": "bottom",
-        "x": 438.8,
+        "x": 439,
         "y": 1068,
         "width": 10,
         "height": 10
@@ -131,7 +131,7 @@
         "label": "IRQ",
         "explicit": true,
         "side": "bottom",
-        "x": 501.2,
+        "x": 501,
         "y": 1068,
         "width": 10,
         "height": 10
@@ -145,7 +145,7 @@
       "role": "element",
       "label": "Video DMA",
       "drillable": false,
-      "x": 376.2,
+      "x": 376,
       "y": 1134,
       "width": 120,
       "height": 54,
@@ -158,7 +158,7 @@
       "role": "element",
       "label": "AXI interconnect",
       "drillable": false,
-      "x": 324.8,
+      "x": 325,
       "y": 1244,
       "width": 167,
       "height": 56,
@@ -171,7 +171,7 @@
       "role": "frame",
       "label": "Processor system",
       "drillable": true,
-      "x": 223.2,
+      "x": 223,
       "y": 313,
       "width": 208,
       "height": 231,
@@ -184,7 +184,7 @@
       "role": "element",
       "label": "Inspection app",
       "drillable": false,
-      "x": 245.2,
+      "x": 245,
       "y": 359,
       "width": 130,
       "height": 69,
@@ -197,7 +197,7 @@
       "role": "element",
       "label": "VDMA driver",
       "drillable": false,
-      "x": 289.2,
+      "x": 289,
       "y": 468,
       "width": 120,
       "height": 54,
@@ -210,7 +210,7 @@
       "role": "element",
       "label": "DDR4",
       "drillable": false,
-      "x": 348.3,
+      "x": 348,
       "y": 1383,
       "width": 120,
       "height": 85,
@@ -247,7 +247,7 @@
       "role": "element",
       "label": "Line operator",
       "drillable": false,
-      "x": 444.3,
+      "x": 444,
       "y": 1559,
       "width": 111,
       "height": 92,
@@ -288,19 +288,19 @@
       "direction": "forward",
       "points": [
        {
-        "x": 465.5,
+        "x": 466,
         "y": 730
        },
        {
-        "x": 465.5,
-        "y": 786
+        "x": 466,
+        "y": 796
        }
       ],
       "targetPort": "in:soc.fabric.isp.debayer",
       "label": "AXI-Stream",
       "labelBox": {
-       "x": 468.5,
-       "y": 750,
+       "x": 429,
+       "y": 755,
        "width": 74,
        "height": 16
       }
@@ -339,27 +339,19 @@
       "direction": "forward",
       "points": [
        {
-        "x": 443.8,
-        "y": 1078
+        "x": 444,
+        "y": 1068
        },
        {
-        "x": 443.8,
-        "y": 1088
-       },
-       {
-        "x": 436.2,
-        "y": 1088
-       },
-       {
-        "x": 436.2,
+        "x": 444,
         "y": 1134
        }
       ],
       "sourcePort": "frames",
       "label": "AXI-Stream",
       "labelBox": {
-       "x": 360.2,
-       "y": 1098,
+       "x": 407,
+       "y": 1093,
        "width": 74,
        "height": 16
       }
@@ -372,17 +364,17 @@
       "direction": "none",
       "points": [
        {
-        "x": 436.2,
+        "x": 434,
         "y": 1188
        },
        {
-        "x": 436.2,
+        "x": 434,
         "y": 1244
        }
       ],
       "label": "AXI HP",
       "labelBox": {
-       "x": 386.2,
+       "x": 410,
        "y": 1208,
        "width": 48,
        "height": 16
@@ -396,11 +388,11 @@
       "direction": "forward",
       "points": [
        {
-        "x": 349.2,
+        "x": 332,
         "y": 428
        },
        {
-        "x": 349.2,
+        "x": 332,
         "y": 468
        }
       ]
@@ -413,18 +405,18 @@
       "direction": "none",
       "points": [
        {
-        "x": 408.3,
+        "x": 408,
         "y": 1300
        },
        {
-        "x": 408.3,
+        "x": 408,
         "y": 1383
        }
       ],
       "label": "memory port",
       "labelBox": {
-       "x": 411.3,
-       "y": 1347,
+       "x": 371,
+       "y": 1334,
        "width": 75,
        "height": 16
       }
@@ -437,26 +429,26 @@
       "direction": "forward",
       "points": [
        {
-        "x": 349.2,
+        "x": 349,
         "y": 522
        },
        {
-        "x": 349.2,
-        "y": 1234
+        "x": 349,
+        "y": 1232
        },
        {
-        "x": 380.5,
-        "y": 1234
+        "x": 367,
+        "y": 1232
        },
        {
-        "x": 380.5,
+        "x": 367,
         "y": 1244
        }
       ],
       "label": "AXI-Lite config",
       "labelBox": {
-       "x": 250.2,
-       "y": 589,
+       "x": 301,
+       "y": 869,
        "width": 97,
        "height": 16
       }
@@ -469,35 +461,31 @@
       "direction": "forward",
       "points": [
        {
-        "x": 506.2,
-        "y": 1078
+        "x": 506,
+        "y": 1068
        },
        {
-        "x": 506.2,
-        "y": 1337
+        "x": 506,
+        "y": 1080
        },
        {
-        "x": 591,
-        "y": 1337
+        "x": 571,
+        "y": 1080
        },
        {
-        "x": 591,
-        "y": 298
+        "x": 571,
+        "y": 418
        },
        {
-        "x": 310.2,
-        "y": 298
-       },
-       {
-        "x": 310.2,
-        "y": 359
+        "x": 375,
+        "y": 418
        }
       ],
       "sourcePort": "irq",
       "label": "defect IRQ",
       "labelBox": {
-       "x": 518,
-       "y": 589,
+       "x": 536,
+       "y": 741,
        "width": 71,
        "height": 16
       }
@@ -510,18 +498,26 @@
       "direction": "forward",
       "points": [
        {
-        "x": 465.5,
-        "y": 93
+        "x": 543,
+        "y": 83
        },
        {
-        "x": 465.5,
-        "y": 676
+        "x": 555,
+        "y": 83
+       },
+       {
+        "x": 555,
+        "y": 686
+       },
+       {
+        "x": 533,
+        "y": 686
        }
       ],
       "label": "MIPI",
       "labelBox": {
-       "x": 425.5,
-       "y": 157,
+       "x": 536,
+       "y": 377,
        "width": 38,
        "height": 16
       }
@@ -534,42 +530,22 @@
       "direction": "forward",
       "points": [
        {
-        "x": 271.2,
-        "y": 428
+        "x": 245,
+        "y": 393.5
        },
        {
-        "x": 271.2,
-        "y": 438
+        "x": 162,
+        "y": 393.5
        },
        {
-        "x": 256.2,
-        "y": 438
-       },
-       {
-        "x": 256.2,
-        "y": 559
-       },
-       {
-        "x": 217.2,
-        "y": 559
-       },
-       {
-        "x": 217.2,
-        "y": 1517
-       },
-       {
-        "x": 108,
-        "y": 1517
-       },
-       {
-        "x": 108,
+        "x": 162,
         "y": 1723
        }
       ],
       "label": "reject signal",
       "labelBox": {
-       "x": 24,
-       "y": 1597,
+       "x": 121,
+       "y": 1050,
        "width": 82,
        "height": 16
       }
@@ -606,50 +582,30 @@
       "direction": "forward",
       "points": [
        {
-        "x": 323.2,
-        "y": 428
+        "x": 245,
+        "y": 418
        },
        {
-        "x": 323.2,
-        "y": 458
+        "x": 233,
+        "y": 418
        },
        {
-        "x": 278.2,
-        "y": 458
+        "x": 233,
+        "y": 1703
        },
        {
-        "x": 278.2,
-        "y": 579
+        "x": 377,
+        "y": 1703
        },
        {
-        "x": 239.2,
-        "y": 579
-       },
-       {
-        "x": 239.2,
-        "y": 1517
-       },
-       {
-        "x": 407.3,
-        "y": 1517
-       },
-       {
-        "x": 407.3,
-        "y": 1673
-       },
-       {
-        "x": 424.7,
-        "y": 1673
-       },
-       {
-        "x": 424.7,
+        "x": 377,
         "y": 1715
        }
       ],
       "label": "results",
       "labelBox": {
-       "x": 355.2,
-       "y": 1597,
+       "x": 208,
+       "y": 1053,
        "width": 50,
        "height": 16
       }
@@ -662,32 +618,16 @@
       "direction": "forward",
       "points": [
        {
-        "x": 297.2,
+        "x": 288,
         "y": 428
        },
        {
-        "x": 297.2,
-        "y": 448
-       },
-       {
-        "x": 267.2,
-        "y": 448
-       },
-       {
-        "x": 267.2,
-        "y": 569
-       },
-       {
-        "x": 228.2,
-        "y": 569
-       },
-       {
-        "x": 228.2,
-        "y": 1531
+        "x": 288,
+        "y": 456
        },
        {
         "x": 269.5,
-        "y": 1531
+        "y": 456
        },
        {
         "x": 269.5,
@@ -696,8 +636,8 @@
       ],
       "label": "defect images",
       "labelBox": {
-       "x": 183.5,
-       "y": 1597,
+       "x": 228,
+       "y": 1078,
        "width": 84,
        "height": 16
       }
@@ -710,19 +650,11 @@
       "direction": "forward",
       "points": [
        {
-        "x": 499.8,
+        "x": 492,
         "y": 1651
        },
        {
-        "x": 499.8,
-        "y": 1673
-       },
-       {
-        "x": 482.3,
-        "y": 1673
-       },
-       {
-        "x": 482.3,
+        "x": 492,
         "y": 1715
        }
       ]
@@ -731,7 +663,7 @@
    }
   },
   "soc": {
-   "hash": "50f75813",
+   "hash": "4ace5b9c",
    "view": {
     "id": "soc",
     "diagram": "pipeline.abs",
@@ -744,9 +676,9 @@
       "role": "frame",
       "label": "SoC board",
       "drillable": true,
-      "x": 153.8,
+      "x": 154,
       "y": 201,
-      "width": 418.8,
+      "width": 419,
       "height": 1248,
       "ports": [],
       "element": "soc"
@@ -756,9 +688,9 @@
       "role": "frame",
       "label": "Programmable logic",
       "drillable": true,
-      "x": 261.4,
+      "x": 262,
       "y": 589,
-      "width": 278.2,
+      "width": 278,
       "height": 692,
       "ports": [],
       "element": "soc.fabric",
@@ -769,7 +701,7 @@
       "role": "element",
       "label": "CSI-2 receiver",
       "drillable": false,
-      "x": 357.1,
+      "x": 358,
       "y": 635,
       "width": 134,
       "height": 54,
@@ -782,7 +714,7 @@
       "role": "block",
       "label": "Image signal processor",
       "drillable": true,
-      "x": 330.6,
+      "x": 331,
       "y": 755,
       "width": 187,
       "height": 98,
@@ -792,7 +724,7 @@
         "label": "Debayer",
         "explicit": false,
         "side": "top",
-        "x": 419.1,
+        "x": 420,
         "y": 745,
         "width": 10,
         "height": 10,
@@ -803,7 +735,7 @@
         "label": "Gamma",
         "explicit": false,
         "side": "bottom",
-        "x": 419.1,
+        "x": 420,
         "y": 853,
         "width": 10,
         "height": 10,
@@ -818,7 +750,7 @@
       "role": "block",
       "label": "Defect detector",
       "drillable": true,
-      "x": 350.6,
+      "x": 351,
       "y": 929,
       "width": 147,
       "height": 98,
@@ -828,7 +760,7 @@
         "label": "pixels in",
         "explicit": true,
         "side": "top",
-        "x": 419.1,
+        "x": 420,
         "y": 919,
         "width": 10,
         "height": 10
@@ -838,7 +770,7 @@
         "label": "frames out",
         "explicit": true,
         "side": "bottom",
-        "x": 397.4,
+        "x": 398,
         "y": 1027,
         "width": 10,
         "height": 10
@@ -848,7 +780,7 @@
         "label": "IRQ",
         "explicit": true,
         "side": "bottom",
-        "x": 459.8,
+        "x": 460,
         "y": 1027,
         "width": 10,
         "height": 10
@@ -862,7 +794,7 @@
       "role": "element",
       "label": "Video DMA",
       "drillable": false,
-      "x": 334.8,
+      "x": 335,
       "y": 1093,
       "width": 120,
       "height": 54,
@@ -875,7 +807,7 @@
       "role": "element",
       "label": "AXI interconnect",
       "drillable": false,
-      "x": 283.4,
+      "x": 284,
       "y": 1203,
       "width": 167,
       "height": 56,
@@ -888,7 +820,7 @@
       "role": "frame",
       "label": "Processor system",
       "drillable": true,
-      "x": 181.8,
+      "x": 182,
       "y": 272,
       "width": 208,
       "height": 231,
@@ -901,7 +833,7 @@
       "role": "element",
       "label": "Inspection app",
       "drillable": false,
-      "x": 203.8,
+      "x": 204,
       "y": 318,
       "width": 130,
       "height": 69,
@@ -914,7 +846,7 @@
       "role": "element",
       "label": "VDMA driver",
       "drillable": false,
-      "x": 247.8,
+      "x": 248,
       "y": 427,
       "width": 120,
       "height": 54,
@@ -927,7 +859,7 @@
       "role": "element",
       "label": "DDR4",
       "drillable": false,
-      "x": 306.9,
+      "x": 307,
       "y": 1342,
       "width": 120,
       "height": 85,
@@ -940,7 +872,7 @@
       "role": "stub",
       "label": "Image sensor",
       "drillable": false,
-      "x": 374.1,
+      "x": 374,
       "y": 24,
       "width": 100,
       "height": 28,
@@ -952,7 +884,7 @@
       "role": "stub",
       "label": "Line PLC",
       "drillable": false,
-      "x": 70.5,
+      "x": 71,
       "y": 1598,
       "width": 75,
       "height": 28,
@@ -964,7 +896,7 @@
       "role": "stub",
       "label": "Inspection dashboard",
       "drillable": false,
-      "x": 181.5,
+      "x": 182,
       "y": 1598,
       "width": 146,
       "height": 28,
@@ -976,7 +908,7 @@
       "role": "stub",
       "label": "Image archive",
       "drillable": false,
-      "x": 363.5,
+      "x": 364,
       "y": 1598,
       "width": 103,
       "height": 28,
@@ -993,19 +925,19 @@
       "direction": "forward",
       "points": [
        {
-        "x": 424.1,
+        "x": 425,
         "y": 689
        },
        {
-        "x": 424.1,
-        "y": 745
+        "x": 425,
+        "y": 755
        }
       ],
       "targetPort": "in:soc.fabric.isp.debayer",
       "label": "AXI-Stream",
       "labelBox": {
-       "x": 427.1,
-       "y": 709,
+       "x": 388,
+       "y": 714,
        "width": 74,
        "height": 16
       }
@@ -1018,19 +950,19 @@
       "direction": "forward",
       "points": [
        {
-        "x": 424.1,
-        "y": 863
+        "x": 425,
+        "y": 853
        },
        {
-        "x": 424.1,
-        "y": 919
+        "x": 425,
+        "y": 929
        }
       ],
       "sourcePort": "in:soc.fabric.isp.gamma",
       "targetPort": "pixels",
       "label": "AXI-Stream",
       "labelBox": {
-       "x": 427.1,
+       "x": 388,
        "y": 883,
        "width": 74,
        "height": 16
@@ -1044,27 +976,19 @@
       "direction": "forward",
       "points": [
        {
-        "x": 402.4,
-        "y": 1037
+        "x": 403,
+        "y": 1027
        },
        {
-        "x": 402.4,
-        "y": 1047
-       },
-       {
-        "x": 394.8,
-        "y": 1047
-       },
-       {
-        "x": 394.8,
+        "x": 403,
         "y": 1093
        }
       ],
       "sourcePort": "frames",
       "label": "AXI-Stream",
       "labelBox": {
-       "x": 318.8,
-       "y": 1057,
+       "x": 366,
+       "y": 1052,
        "width": 74,
        "height": 16
       }
@@ -1077,17 +1001,17 @@
       "direction": "none",
       "points": [
        {
-        "x": 394.8,
+        "x": 393,
         "y": 1147
        },
        {
-        "x": 394.8,
+        "x": 393,
         "y": 1203
        }
       ],
       "label": "AXI HP",
       "labelBox": {
-       "x": 344.8,
+       "x": 369,
        "y": 1167,
        "width": 48,
        "height": 16
@@ -1101,11 +1025,11 @@
       "direction": "forward",
       "points": [
        {
-        "x": 307.8,
+        "x": 291,
         "y": 387
        },
        {
-        "x": 307.8,
+        "x": 291,
         "y": 427
        }
       ]
@@ -1118,18 +1042,18 @@
       "direction": "none",
       "points": [
        {
-        "x": 366.9,
+        "x": 367,
         "y": 1259
        },
        {
-        "x": 366.9,
+        "x": 367,
         "y": 1342
        }
       ],
       "label": "memory port",
       "labelBox": {
-       "x": 369.9,
-       "y": 1306,
+       "x": 330,
+       "y": 1293,
        "width": 75,
        "height": 16
       }
@@ -1142,26 +1066,26 @@
       "direction": "forward",
       "points": [
        {
-        "x": 307.8,
+        "x": 308,
         "y": 481
        },
        {
-        "x": 307.8,
-        "y": 1193
+        "x": 308,
+        "y": 1191
        },
        {
-        "x": 339.1,
-        "y": 1193
+        "x": 326,
+        "y": 1191
        },
        {
-        "x": 339.1,
+        "x": 326,
         "y": 1203
        }
       ],
       "label": "AXI-Lite config",
       "labelBox": {
-       "x": 208.8,
-       "y": 548,
+       "x": 260,
+       "y": 828,
        "width": 97,
        "height": 16
       }
@@ -1174,35 +1098,31 @@
       "direction": "forward",
       "points": [
        {
-        "x": 464.8,
-        "y": 1037
+        "x": 465,
+        "y": 1027
        },
        {
-        "x": 464.7,
-        "y": 1296
+        "x": 465,
+        "y": 1039
        },
        {
-        "x": 549.6,
-        "y": 1296
+        "x": 530,
+        "y": 1039
        },
        {
-        "x": 549.6,
-        "y": 257
+        "x": 530,
+        "y": 377
        },
        {
-        "x": 268.7,
-        "y": 257
-       },
-       {
-        "x": 268.8,
-        "y": 318
+        "x": 334,
+        "y": 377
        }
       ],
       "sourcePort": "irq",
       "label": "defect IRQ",
       "labelBox": {
-       "x": 476.6,
-       "y": 548,
+       "x": 495,
+       "y": 700,
        "width": 71,
        "height": 16
       }
@@ -1215,18 +1135,18 @@
       "direction": "forward",
       "points": [
        {
-        "x": 424.1,
+        "x": 424,
         "y": 52
        },
        {
-        "x": 424.1,
+        "x": 424,
         "y": 635
        }
       ],
       "label": "MIPI",
       "labelBox": {
-       "x": 384.1,
-       "y": 116,
+       "x": 405,
+       "y": 336,
        "width": 38,
        "height": 16
       }
@@ -1239,42 +1159,22 @@
       "direction": "forward",
       "points": [
        {
-        "x": 229.8,
-        "y": 387
+        "x": 204,
+        "y": 352.5
        },
        {
-        "x": 229.8,
-        "y": 397
+        "x": 139,
+        "y": 352.5
        },
        {
-        "x": 214.8,
-        "y": 397
-       },
-       {
-        "x": 214.8,
-        "y": 518
-       },
-       {
-        "x": 175.8,
-        "y": 518
-       },
-       {
-        "x": 175.8,
-        "y": 1476
-       },
-       {
-        "x": 108,
-        "y": 1476
-       },
-       {
-        "x": 108,
+        "x": 139,
         "y": 1598
        }
       ],
       "label": "reject signal",
       "labelBox": {
-       "x": 24,
-       "y": 1518,
+       "x": 98,
+       "y": 967,
        "width": 82,
        "height": 16
       }
@@ -1287,42 +1187,26 @@
       "direction": "forward",
       "points": [
        {
-        "x": 255.8,
-        "y": 387
+        "x": 204,
+        "y": 377
        },
        {
-        "x": 255.8,
-        "y": 407
+        "x": 170,
+        "y": 377
        },
        {
-        "x": 225.8,
-        "y": 407
+        "x": 170,
+        "y": 1605
        },
        {
-        "x": 225.8,
-        "y": 528
-       },
-       {
-        "x": 186.8,
-        "y": 528
-       },
-       {
-        "x": 186.8,
-        "y": 1490
-       },
-       {
-        "x": 254.5,
-        "y": 1490
-       },
-       {
-        "x": 254.5,
-        "y": 1598
+        "x": 182,
+        "y": 1605
        }
       ],
       "label": "results",
       "labelBox": {
-       "x": 202.5,
-       "y": 1518,
+       "x": 145,
+       "y": 983,
        "width": 50,
        "height": 16
       }
@@ -1335,42 +1219,30 @@
       "direction": "forward",
       "points": [
        {
-        "x": 281.8,
-        "y": 387
+        "x": 204,
+        "y": 377
        },
        {
-        "x": 281.8,
-        "y": 417
+        "x": 192,
+        "y": 377
        },
        {
-        "x": 236.8,
-        "y": 417
+        "x": 192,
+        "y": 1586
        },
        {
-        "x": 236.8,
-        "y": 538
+        "x": 371,
+        "y": 1586
        },
        {
-        "x": 197.8,
-        "y": 538
-       },
-       {
-        "x": 197.8,
-        "y": 1476
-       },
-       {
-        "x": 415,
-        "y": 1476
-       },
-       {
-        "x": 415,
+        "x": 371,
         "y": 1598
        }
       ],
       "label": "defect images",
       "labelBox": {
-       "x": 329,
-       "y": 1518,
+       "x": 150,
+       "y": 974,
        "width": 84,
        "height": 16
       }
@@ -1379,7 +1251,7 @@
    }
   },
   "soc.fabric": {
-   "hash": "1c74ea19",
+   "hash": "ec880198",
    "view": {
     "id": "soc.fabric",
     "diagram": "pipeline.abs",
@@ -1392,9 +1264,9 @@
       "role": "frame",
       "label": "Programmable logic",
       "drillable": true,
-      "x": 105.2,
+      "x": 105,
       "y": 213,
-      "width": 278.2,
+      "width": 278,
       "height": 692,
       "ports": [],
       "element": "soc.fabric"
@@ -1404,7 +1276,7 @@
       "role": "element",
       "label": "CSI-2 receiver",
       "drillable": false,
-      "x": 200.8,
+      "x": 201,
       "y": 259,
       "width": 134,
       "height": 54,
@@ -1417,7 +1289,7 @@
       "role": "block",
       "label": "Image signal processor",
       "drillable": true,
-      "x": 174.3,
+      "x": 174,
       "y": 379,
       "width": 187,
       "height": 98,
@@ -1427,7 +1299,7 @@
         "label": "Debayer",
         "explicit": false,
         "side": "top",
-        "x": 262.8,
+        "x": 263,
         "y": 369,
         "width": 10,
         "height": 10,
@@ -1438,7 +1310,7 @@
         "label": "Gamma",
         "explicit": false,
         "side": "bottom",
-        "x": 262.8,
+        "x": 263,
         "y": 477,
         "width": 10,
         "height": 10,
@@ -1453,7 +1325,7 @@
       "role": "block",
       "label": "Defect detector",
       "drillable": true,
-      "x": 194.3,
+      "x": 194,
       "y": 553,
       "width": 147,
       "height": 98,
@@ -1463,7 +1335,7 @@
         "label": "pixels in",
         "explicit": true,
         "side": "top",
-        "x": 262.8,
+        "x": 263,
         "y": 543,
         "width": 10,
         "height": 10
@@ -1473,7 +1345,7 @@
         "label": "frames out",
         "explicit": true,
         "side": "bottom",
-        "x": 241.2,
+        "x": 241,
         "y": 651,
         "width": 10,
         "height": 10
@@ -1483,7 +1355,7 @@
         "label": "IRQ",
         "explicit": true,
         "side": "bottom",
-        "x": 303.5,
+        "x": 303,
         "y": 651,
         "width": 10,
         "height": 10
@@ -1497,7 +1369,7 @@
       "role": "element",
       "label": "Video DMA",
       "drillable": false,
-      "x": 178.5,
+      "x": 178,
       "y": 717,
       "width": 120,
       "height": 54,
@@ -1510,7 +1382,7 @@
       "role": "element",
       "label": "AXI interconnect",
       "drillable": false,
-      "x": 127.2,
+      "x": 127,
       "y": 827,
       "width": 167,
       "height": 56,
@@ -1523,9 +1395,9 @@
       "role": "stub",
       "label": "DDR4",
       "drillable": false,
-      "x": 140.5,
+      "x": 141,
       "y": 1054,
-      "width": 76.6,
+      "width": 77,
       "height": 40,
       "ports": [],
       "element": "soc.ddr",
@@ -1536,9 +1408,9 @@
       "role": "stub",
       "label": "VDMA driver",
       "drillable": false,
-      "x": 35.7,
+      "x": 36,
       "y": 24,
-      "width": 174.7,
+      "width": 175,
       "height": 40,
       "ports": [],
       "element": "soc.cpu.driver",
@@ -1549,9 +1421,9 @@
       "role": "stub",
       "label": "Inspection app",
       "drillable": false,
-      "x": 253.1,
+      "x": 253,
       "y": 1054,
-      "width": 174.7,
+      "width": 175,
       "height": 40,
       "ports": [],
       "element": "soc.cpu.app",
@@ -1562,7 +1434,7 @@
       "role": "stub",
       "label": "Image sensor",
       "drillable": false,
-      "x": 246.4,
+      "x": 246,
       "y": 36,
       "width": 100,
       "height": 28,
@@ -1579,19 +1451,19 @@
       "direction": "forward",
       "points": [
        {
-        "x": 267.8,
+        "x": 268,
         "y": 313
        },
        {
-        "x": 267.8,
-        "y": 369
+        "x": 268,
+        "y": 379
        }
       ],
       "targetPort": "in:soc.fabric.isp.debayer",
       "label": "AXI-Stream",
       "labelBox": {
-       "x": 270.8,
-       "y": 333,
+       "x": 231,
+       "y": 338,
        "width": 74,
        "height": 16
       }
@@ -1604,19 +1476,19 @@
       "direction": "forward",
       "points": [
        {
-        "x": 267.8,
-        "y": 487
+        "x": 268,
+        "y": 477
        },
        {
-        "x": 267.8,
-        "y": 543
+        "x": 268,
+        "y": 553
        }
       ],
       "sourcePort": "in:soc.fabric.isp.gamma",
       "targetPort": "pixels",
       "label": "AXI-Stream",
       "labelBox": {
-       "x": 270.8,
+       "x": 231,
        "y": 507,
        "width": 74,
        "height": 16
@@ -1630,27 +1502,19 @@
       "direction": "forward",
       "points": [
        {
-        "x": 246.2,
-        "y": 661
+        "x": 246,
+        "y": 651
        },
        {
-        "x": 246.2,
-        "y": 671
-       },
-       {
-        "x": 238.5,
-        "y": 671
-       },
-       {
-        "x": 238.5,
+        "x": 246,
         "y": 717
        }
       ],
       "sourcePort": "frames",
       "label": "AXI-Stream",
       "labelBox": {
-       "x": 162.5,
-       "y": 681,
+       "x": 209,
+       "y": 676,
        "width": 74,
        "height": 16
       }
@@ -1663,17 +1527,17 @@
       "direction": "none",
       "points": [
        {
-        "x": 238.5,
+        "x": 236,
         "y": 771
        },
        {
-        "x": 238.5,
+        "x": 236,
         "y": 827
        }
       ],
       "label": "AXI HP",
       "labelBox": {
-       "x": 188.5,
+       "x": 212,
        "y": 791,
        "width": 48,
        "height": 16
@@ -1687,26 +1551,18 @@
       "direction": "none",
       "points": [
        {
-        "x": 210.7,
+        "x": 179.5,
         "y": 883
        },
        {
-        "x": 210.7,
-        "y": 932
-       },
-       {
-        "x": 178.8,
-        "y": 932
-       },
-       {
-        "x": 178.8,
+        "x": 179.5,
         "y": 1054
        }
       ],
       "label": "memory port",
       "labelBox": {
-       "x": 101.8,
-       "y": 974,
+       "x": 142,
+       "y": 961,
        "width": 75,
        "height": 16
       }
@@ -1719,34 +1575,26 @@
       "direction": "forward",
       "points": [
        {
-        "x": 123,
+        "x": 123.5,
         "y": 64
        },
        {
-        "x": 123,
-        "y": 166
+        "x": 123.5,
+        "y": 815
        },
        {
-        "x": 151.5,
-        "y": 166
+        "x": 169,
+        "y": 815
        },
        {
-        "x": 151.5,
-        "y": 817
-       },
-       {
-        "x": 182.8,
-        "y": 817
-       },
-       {
-        "x": 182.8,
+        "x": 169,
         "y": 827
        }
       ],
       "label": "AXI-Lite config",
       "labelBox": {
-       "x": 24,
-       "y": 128,
+       "x": 75,
+       "y": 432,
        "width": 97,
        "height": 16
       }
@@ -1759,27 +1607,27 @@
       "direction": "forward",
       "points": [
        {
-        "x": 308.5,
-        "y": 661
+        "x": 308,
+        "y": 651
        },
        {
-        "x": 308.5,
-        "y": 932
+        "x": 308,
+        "y": 705
        },
        {
-        "x": 340.4,
-        "y": 932
+        "x": 340.5,
+        "y": 705
        },
        {
-        "x": 340.4,
+        "x": 340.5,
         "y": 1054
        }
       ],
       "sourcePort": "irq",
       "label": "defect IRQ",
       "labelBox": {
-       "x": 343.4,
-       "y": 974,
+       "x": 305,
+       "y": 872,
        "width": 71,
        "height": 16
       }
@@ -1792,26 +1640,18 @@
       "direction": "forward",
       "points": [
        {
-        "x": 296.4,
+        "x": 290.5,
         "y": 64
        },
        {
-        "x": 296.4,
-        "y": 166
-       },
-       {
-        "x": 267.8,
-        "y": 166
-       },
-       {
-        "x": 267.8,
+        "x": 290.5,
         "y": 259
        }
       ],
       "label": "MIPI",
       "labelBox": {
-       "x": 299.4,
-       "y": 128,
+       "x": 272,
+       "y": 154,
        "width": 38,
        "height": 16
       }
@@ -1820,12 +1660,12 @@
    }
   },
   "soc.fabric.isp": {
-   "hash": "20c204e7",
+   "hash": "ee0c5a48",
    "view": {
     "id": "soc.fabric.isp",
     "diagram": "pipeline.abs",
     "title": "Image signal processor",
-    "width": 238.5,
+    "width": 284,
     "height": 768,
     "nodes": [
      {
@@ -1835,7 +1675,7 @@
       "drillable": true,
       "x": 24,
       "y": 213,
-      "width": 190.5,
+      "width": 191,
       "height": 342,
       "ports": [],
       "element": "soc.fabric.isp"
@@ -1858,7 +1698,7 @@
       "role": "element",
       "label": "Color correction",
       "drillable": false,
-      "x": 51.5,
+      "x": 52,
       "y": 369,
       "width": 141,
       "height": 54,
@@ -1884,9 +1724,9 @@
       "role": "stub",
       "label": "CSI-2 receiver",
       "drillable": false,
-      "x": 32.8,
+      "x": 33,
       "y": 24,
-      "width": 178.3,
+      "width": 178,
       "height": 40,
       "ports": [],
       "element": "soc.fabric.rx",
@@ -1897,9 +1737,9 @@
       "role": "stub",
       "label": "Defect detector · pixels in",
       "drillable": false,
-      "x": 32.8,
+      "x": 33,
       "y": 704,
-      "width": 178.3,
+      "width": 178,
       "height": 40,
       "ports": [],
       "element": "soc.fabric.detect",
@@ -1925,7 +1765,7 @@
       ],
       "label": "AXI-Stream",
       "labelBox": {
-       "x": 46,
+       "x": 85,
        "y": 333,
        "width": 74,
        "height": 16
@@ -1949,7 +1789,7 @@
       ],
       "label": "AXI-Stream",
       "labelBox": {
-       "x": 46,
+       "x": 85,
        "y": 443,
        "width": 74,
        "height": 16
@@ -1963,18 +1803,26 @@
       "direction": "forward",
       "points": [
        {
-        "x": 122,
-        "y": 64
+        "x": 33,
+        "y": 54
        },
        {
-        "x": 122,
-        "y": 259
+        "x": 21,
+        "y": 54
+       },
+       {
+        "x": 21,
+        "y": 269
+       },
+       {
+        "x": 62,
+        "y": 269
        }
       ],
       "label": "AXI-Stream",
       "labelBox": {
-       "x": 46,
-       "y": 128,
+       "x": -16,
+       "y": 154,
        "width": 74,
        "height": 16
       }
@@ -1987,18 +1835,26 @@
       "direction": "forward",
       "points": [
        {
-        "x": 122,
-        "y": 533
+        "x": 182,
+        "y": 523
        },
        {
-        "x": 122,
-        "y": 704
+        "x": 223,
+        "y": 523
+       },
+       {
+        "x": 223,
+        "y": 714
+       },
+       {
+        "x": 211,
+        "y": 714
        }
       ],
       "label": "AXI-Stream",
       "labelBox": {
-       "x": 46,
-       "y": 624,
+       "x": 186,
+       "y": 611,
        "width": 74,
        "height": 16
       }
@@ -2007,12 +1863,12 @@
    }
   },
   "soc.fabric.detect": {
-   "hash": "9bda1f19",
+   "hash": "5d0b4d72",
    "view": {
     "id": "soc.fabric.detect",
     "diagram": "pipeline.abs",
     "title": "Defect detector",
-    "width": 683,
+    "width": 623,
     "height": 261,
     "nodes": [
      {
@@ -2063,7 +1919,7 @@
       "role": "element",
       "label": "Frame aligner",
       "drillable": false,
-      "x": 107.3,
+      "x": 107,
       "y": 160,
       "width": 120,
       "height": 54,
@@ -2120,11 +1976,11 @@
       "direction": "forward",
       "points": [
        {
-        "x": 70,
+        "x": 80,
         "y": 187
        },
        {
-        "x": 107.3,
+        "x": 107,
         "y": 187
        }
       ],
@@ -2138,20 +1994,16 @@
       "direction": "forward",
       "points": [
        {
-        "x": 227.3,
-        "y": 178
+        "x": 227,
+        "y": 170
        },
        {
-        "x": 240,
-        "y": 178
+        "x": 260,
+        "y": 170
        },
        {
-        "x": 240,
-        "y": 123
-       },
-       {
-        "x": 250,
-        "y": 123
+        "x": 260,
+        "y": 141
        }
       ]
      },
@@ -2197,11 +2049,19 @@
       "direction": "forward",
       "points": [
        {
-        "x": 227.3,
+        "x": 227,
+        "y": 187
+       },
+       {
+        "x": 239,
+        "y": 187
+       },
+       {
+        "x": 239,
         "y": 196
        },
        {
-        "x": 599,
+        "x": 589,
         "y": 196
        }
       ],
@@ -2229,7 +2089,7 @@
    }
   },
   "soc.cpu": {
-   "hash": "b198593b",
+   "hash": "c0ba04d2",
    "view": {
     "id": "soc.cpu",
     "diagram": "pipeline.abs",
@@ -2242,7 +2102,7 @@
       "role": "frame",
       "label": "Processor system",
       "drillable": true,
-      "x": 285.3,
+      "x": 285,
       "y": 213,
       "width": 208,
       "height": 231,
@@ -2254,7 +2114,7 @@
       "role": "element",
       "label": "Inspection app",
       "drillable": false,
-      "x": 307.3,
+      "x": 307,
       "y": 259,
       "width": 130,
       "height": 69,
@@ -2267,7 +2127,7 @@
       "role": "element",
       "label": "VDMA driver",
       "drillable": false,
-      "x": 351.3,
+      "x": 351,
       "y": 368,
       "width": 120,
       "height": 54,
@@ -2280,9 +2140,9 @@
       "role": "stub",
       "label": "AXI interconnect",
       "drillable": false,
-      "x": 502.5,
+      "x": 503,
       "y": 593,
-      "width": 178.3,
+      "width": 178,
       "height": 40,
       "ports": [],
       "element": "soc.fabric.axi",
@@ -2293,9 +2153,9 @@
       "role": "stub",
       "label": "Defect detector · IRQ",
       "drillable": false,
-      "x": 283.1,
+      "x": 283,
       "y": 24,
-      "width": 178.3,
+      "width": 178,
       "height": 40,
       "ports": [],
       "element": "soc.fabric.detect",
@@ -2306,7 +2166,7 @@
       "role": "stub",
       "label": "Line PLC",
       "drillable": false,
-      "x": 70.5,
+      "x": 71,
       "y": 593,
       "width": 75,
       "height": 28,
@@ -2318,7 +2178,7 @@
       "role": "stub",
       "label": "Inspection dashboard",
       "drillable": false,
-      "x": 181.5,
+      "x": 182,
       "y": 593,
       "width": 146,
       "height": 28,
@@ -2330,7 +2190,7 @@
       "role": "stub",
       "label": "Image archive",
       "drillable": false,
-      "x": 363.5,
+      "x": 364,
       "y": 593,
       "width": 103,
       "height": 28,
@@ -2347,11 +2207,11 @@
       "direction": "forward",
       "points": [
        {
-        "x": 411.3,
+        "x": 394,
         "y": 328
        },
        {
-        "x": 411.3,
+        "x": 394,
         "y": 368
        }
       ]
@@ -2364,26 +2224,22 @@
       "direction": "forward",
       "points": [
        {
-        "x": 411.3,
-        "y": 422
+        "x": 471,
+        "y": 412
        },
        {
-        "x": 411.3,
-        "y": 471
+        "x": 513,
+        "y": 412
        },
        {
-        "x": 591.7,
-        "y": 471
-       },
-       {
-        "x": 591.7,
+        "x": 513,
         "y": 593
        }
       ],
       "label": "AXI-Lite config",
       "labelBox": {
-       "x": 492.7,
-       "y": 513,
+       "x": 465,
+       "y": 495,
        "width": 97,
        "height": 16
       }
@@ -2396,18 +2252,18 @@
       "direction": "forward",
       "points": [
        {
-        "x": 372.3,
+        "x": 372,
         "y": 64
        },
        {
-        "x": 372.3,
+        "x": 372,
         "y": 259
        }
       ],
       "label": "defect IRQ",
       "labelBox": {
-       "x": 299.3,
-       "y": 128,
+       "x": 337,
+       "y": 154,
        "width": 71,
        "height": 16
       }
@@ -2420,34 +2276,22 @@
       "direction": "forward",
       "points": [
        {
-        "x": 333.3,
-        "y": 328
+        "x": 307,
+        "y": 318
        },
        {
-        "x": 333.3,
-        "y": 338
+        "x": 139,
+        "y": 318
        },
        {
-        "x": 318.3,
-        "y": 338
-       },
-       {
-        "x": 318.3,
-        "y": 471
-       },
-       {
-        "x": 108,
-        "y": 471
-       },
-       {
-        "x": 108,
+        "x": 139,
         "y": 593
        }
       ],
       "label": "reject signal",
       "labelBox": {
-       "x": 24,
-       "y": 513,
+       "x": 98,
+       "y": 448,
        "width": 82,
        "height": 16
       }
@@ -2460,34 +2304,18 @@
       "direction": "forward",
       "points": [
        {
-        "x": 359.3,
+        "x": 317.5,
         "y": 328
        },
        {
-        "x": 359.3,
-        "y": 348
-       },
-       {
-        "x": 329.3,
-        "y": 348
-       },
-       {
-        "x": 329.3,
-        "y": 485
-       },
-       {
-        "x": 254.5,
-        "y": 485
-       },
-       {
-        "x": 254.5,
+        "x": 317.5,
         "y": 593
        }
       ],
       "label": "results",
       "labelBox": {
-       "x": 202.5,
-       "y": 513,
+       "x": 293,
+       "y": 453,
        "width": 50,
        "height": 16
       }
@@ -2500,34 +2328,26 @@
       "direction": "forward",
       "points": [
        {
-        "x": 385.3,
-        "y": 328
+        "x": 437,
+        "y": 318
        },
        {
-        "x": 385.3,
-        "y": 358
+        "x": 483,
+        "y": 318
        },
        {
-        "x": 340.3,
-        "y": 358
+        "x": 483,
+        "y": 600
        },
        {
-        "x": 340.3,
-        "y": 485
-       },
-       {
-        "x": 415,
-        "y": 485
-       },
-       {
-        "x": 415,
-        "y": 593
+        "x": 467,
+        "y": 600
        }
       ],
       "label": "defect images",
       "labelBox": {
-       "x": 329,
-       "y": 513,
+       "x": 441,
+       "y": 451,
        "width": 84,
        "height": 16
       }

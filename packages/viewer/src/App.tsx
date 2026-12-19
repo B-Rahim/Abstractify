@@ -208,7 +208,7 @@ export function App({ bundle }: { bundle: ViewerBundle }) {
   );
 }
 
-function Search({ bundle, file, inputRef, onPick }: { bundle: ViewerBundle; file: string; inputRef: React.RefObject<HTMLInputElement | null>; onPick: (path: string) => void }) {
+export function Search({ bundle, file, inputRef, onPick }: { bundle: ViewerBundle; file: string; inputRef: React.RefObject<HTMLInputElement | null>; onPick: (path: string) => void }) {
   const [q, setQ] = useState('');
   const [active, setActive] = useState(0);
   const all = useMemo(() => Object.entries(bundle.elements).filter(([k]) => k.startsWith(file + '#')).map(([, v]) => v), [bundle, file]);
@@ -281,7 +281,7 @@ function pathContext(bundle: ViewerBundle, file: string, path: string): string {
   return parts.length ? ` · in ${parts.join(' › ')}` : '';
 }
 
-function Details({ info, bundle, file, canOpen, onOpen, onReveal, onClose }: {
+export function Details({ info, bundle, file, canOpen, onOpen, onReveal, onClose }: {
   info: ElementInfo;
   bundle: ViewerBundle;
   file: string;

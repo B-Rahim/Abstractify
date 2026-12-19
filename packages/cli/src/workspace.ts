@@ -1,0 +1,199 @@
+import { createHash } from 'node:crypto';
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, watch, writeFileSync, type FSWatcher } from 'node:fs';
+import { dirname, join, relative, resolve, sep } from 'node:path';
+import type { ProjectInput, SourceFile } from '@abstractify/core';
+import { builtinLibraries, readConfig, readSources } from '@abstractify/core/node';
+
+/**
+ * The project folder as the editor sees it (ADR-0012): the files it may read
+ * and write, each with a version, so an edit made against an old version is
+ * refused instead of overwriting a newer one (an agent or another tab may have
+ * written in between). The DSL stays the source of truth: the server only
+ * stores text; parsing, edits and layout happen in the browser.
+ */
+export interface Snapshot {
+  project: ProjectInput;
+  /** Why `abstractify.yml` could not be read; the last good settings (or defaults) are used. */
+  configError?: string;
+  /** Every editable file's version: `.abs` files and `abstractify.yml`. */
+  versions: Record<string, string>;
+  /** Layout sidecars by diagram file, as stored (any version). */
+  sidecars: Record<string, unknown>;
+}
+
+export type WriteResult = { ok: true; version: string } | { ok: false; conflict: true; text: string | null; version: string | null } | { ok: false; error: string };
+
+export interface Change {
+  file: string;
+  /** The client that made the change, when it came through `write` (it does not need to hear it back). */
+  by?: string;
+  /** New text, or null when the file was deleted. */
+  text: string | null;
+  version: string | null;
+}
+
+export const versionOf = (text: string) => createHash('sha1').update(text).digest('hex').slice(0, 16);
+
+/** Files the editor may write: diagram files, their sidecars and the project settings. */
+export function writable(file: string): boolean {
+  return /\.abs$/.test(file) || /\.layout\.json$/.test(file) || file === 'abstractify.yml';
+}
+
+export class Workspace {
+  readonly root: string;
+  /** What the server last read or wrote, by file. */
+  private known = new Map<string, string>();
+  private watcher: FSWatcher | undefined;
+  private config: ReturnType<typeof readConfig> | undefined;
+  private realRoot: string;
+
+  constructor(dir: string) {
+    this.root = resolve(dir);
+    this.realRoot = realpathSync(this.root);
+  }
+
+  /** Whether `full` is really inside the project, following links (a junction must not lead out). */
+  private inside(full: string): boolean {
+    let p = full;
+    // The file may not exist yet: check the nearest existing folder above it.
+    while (!existsSync(p)) {
+      const up = dirname(p);
+      if (up === p) return false;
+      p = up;
+    }
+    const real = realpathSync(p);
+    return real === this.realRoot || real.startsWith(this.realRoot + sep);
+  }
+
+  /** Resolves a project-relative path, refusing anything outside the project or not editable. */
+  private pathOf(file: string): string | undefined {
+    if (!writable(file) || file.includes('\0')) return undefined;
+    const full = resolve(this.root, file);
+    const rel = relative(this.root, full);
+    if (!rel || rel.startsWith('..') || resolve(rel) === rel || rel.split(sep).some((p) => p.startsWith('.') || p === 'node_modules')) return undefined;
+    if (!this.inside(full)) return undefined;
+    return full;
+  }
+
+  private readText(file: string): string | null {
+    const full = this.pathOf(file);
+    if (!full || !existsSync(full) || !statSync(full).isFile()) return null;
+    return readFileSync(full, 'utf8');
+  }
+
+  snapshot(): Snapshot {
+    let configError: string | undefined;
+    try {
+      this.config = readConfig(this.root);
+    } catch (e) {
+      configError = `abstractify.yml: ${(e instanceof Error ? e.message.split('\n')[0]! : String(e)).replace(/[:.\s]+$/, '')}`;
+      this.config ??= { name: this.root.split(/[\\/]/).pop() ?? 'project', root: 'main.abs', libraries: [] };
+    }
+    const config = this.config!;
+    const files = this.sources();
+    const versions: Record<string, string> = {};
+    // Only what the server has not seen yet becomes known here: a change still
+    // being debounced must still be reported to the tabs already open.
+    const remember = (file: string, version: string) => {
+      versions[file] = version;
+      if (!this.known.has(file)) this.known.set(file, version);
+    };
+    for (const f of files) remember(f.file, versionOf(f.text));
+    const yml = this.readText('abstractify.yml');
+    if (yml !== null) remember('abstractify.yml', versionOf(yml));
+    const sidecars: Record<string, unknown> = {};
+    for (const f of files) {
+      const p = f.file.replace(/\.abs$/, '.layout.json');
+      const text = this.readText(p);
+      if (text === null) continue;
+      try {
+        sidecars[f.file] = JSON.parse(text);
+      } catch {
+        // A broken sidecar is laid out again from scratch.
+      }
+    }
+    return {
+      project: { ...config, files, builtinLibraries: builtinLibraries(), ...(yml !== null ? { configFile: 'abstractify.yml' } : {}) },
+      ...(configError ? { configError } : {}),
+      versions,
+      sidecars,
+    };
+  }
+
+  /** The project's diagram files, without any reached through a link to outside it. */
+  private sources(): SourceFile[] {
+    return readSources(this.root).filter((f) => this.pathOf(f.file) !== undefined);
+  }
+
+  /**
+   * Writes `text` if the file is still at `base` (null: the file must not exist).
+   * Sidecars are layout, not content: they are written whatever their version.
+   */
+  write(file: string, text: string, base: string | null): WriteResult {
+    const full = this.pathOf(file);
+    if (!full) return { ok: false, error: `\`${file}\` is not a file the editor may write` };
+    const current = this.readText(file);
+    const now = current === null ? null : versionOf(current);
+    if (!file.endsWith('.layout.json') && now !== base) return { ok: false, conflict: true, text: current, version: now };
+    const version = versionOf(text);
+    mkdirSync(dirname(full), { recursive: true });
+    // Write then rename, so a watcher or an agent never reads half a file.
+    const tmp = join(dirname(full), `.${Math.random().toString(36).slice(2)}.tmp`);
+    try {
+      writeFileSync(tmp, text);
+      renameSync(tmp, full);
+    } finally {
+      rmSync(tmp, { force: true });
+    }
+    this.known.set(file, version);
+    return { ok: true, version };
+  }
+
+  /**
+   * Calls `onChange` for changes made by someone else (an agent, an editor, git).
+   * The server's own writes are recognised by their version and not reported.
+   */
+  watch(onChange: (c: Change) => void, onError: (e: Error) => void = () => {}): void {
+    let timer: NodeJS.Timeout | undefined;
+    const pending = new Set<string>();
+    let rescan = false;
+    const flush = () => {
+      timer = undefined;
+      try {
+        const files = new Set(pending);
+        pending.clear();
+        if (rescan) {
+          // A folder was added, removed or renamed: compare every diagram file with what is known.
+          rescan = false;
+          for (const f of this.sources()) files.add(f.file);
+          for (const f of this.known.keys()) if (f.endsWith('.abs')) files.add(f);
+        }
+        for (const file of [...files].sort()) {
+          const text = this.readText(file);
+          const version = text === null ? null : versionOf(text);
+          if ((this.known.get(file) ?? null) === version) continue;
+          if (version) this.known.set(file, version);
+          else this.known.delete(file);
+          onChange({ file, text, version });
+        }
+      } catch (e) {
+        onError(e instanceof Error ? e : new Error(String(e)));
+      }
+    };
+    this.watcher = watch(this.root, { recursive: true }, (_event, name) => {
+      if (!name) return;
+      const file = name.split(sep).join('/');
+      if (/(^|\/)(\.|node_modules\/)/.test(file)) return;
+      if (/\.abs$|^abstractify\.yml$/.test(file)) pending.add(file);
+      else if (!/\.[a-z0-9]+$/i.test(file)) rescan = true; // most likely a folder
+      else return;
+      clearTimeout(timer);
+      timer = setTimeout(flush, 80);
+    });
+    this.watcher.on('error', (e) => onError(e));
+  }
+
+  close(): void {
+    this.watcher?.close();
+  }
+}

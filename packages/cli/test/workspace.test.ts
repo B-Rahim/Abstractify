@@ -1,0 +1,81 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { versionOf, Workspace, type Change } from '../src/workspace.js';
+
+let dirs: string[] = [];
+function project(files: Record<string, string>): string {
+  const dir = mkdtempSync(join(tmpdir(), 'abs-ws-'));
+  for (const [f, t] of Object.entries(files)) writeFileSync(join(dir, f), t);
+  dirs.push(dir);
+  return dir;
+}
+afterEach(() => {
+  for (const d of dirs) rmSync(d, { recursive: true, force: true });
+  dirs = [];
+});
+
+const YML = 'name: t\nroot: main.abs\n';
+
+describe('workspace', () => {
+  it('snapshots the project with versions and sidecars', () => {
+    const dir = project({ 'abstractify.yml': YML, 'main.abs': 'a = rectangle\n', 'main.layout.json': '{"version":2,"views":{}}' });
+    const s = new Workspace(dir).snapshot();
+    expect(s.project.root).toBe('main.abs');
+    expect(s.project.files).toEqual([{ file: 'main.abs', text: 'a = rectangle\n' }]);
+    expect(s.project.builtinLibraries!.length).toBeGreaterThan(0);
+    expect(s.versions['main.abs']).toBe(versionOf('a = rectangle\n'));
+    expect(s.sidecars['main.abs']).toEqual({ version: 2, views: {} });
+  });
+
+  it('writes when the base version matches, refuses with the current text when it does not', () => {
+    const dir = project({ 'abstractify.yml': YML, 'main.abs': 'a = rectangle\n' });
+    const ws = new Workspace(dir);
+    const v0 = ws.snapshot().versions['main.abs']!;
+    const r1 = ws.write('main.abs', 'a = rectangle\nb = rectangle\n', v0);
+    expect(r1).toEqual({ ok: true, version: versionOf('a = rectangle\nb = rectangle\n') });
+    const r2 = ws.write('main.abs', 'stale\n', v0);
+    expect(r2).toEqual({ ok: false, conflict: true, text: 'a = rectangle\nb = rectangle\n', version: versionOf('a = rectangle\nb = rectangle\n') });
+    expect(readFileSync(join(dir, 'main.abs'), 'utf8')).toBe('a = rectangle\nb = rectangle\n');
+  });
+
+  it('creates a new file only when told it does not exist yet', () => {
+    const dir = project({ 'abstractify.yml': YML, 'main.abs': '' });
+    const ws = new Workspace(dir);
+    expect(ws.write('other.abs', 'x = rectangle\n', null).ok).toBe(true);
+    expect(ws.write('other.abs', 'y = rectangle\n', null).ok).toBe(false);
+  });
+
+  it('writes sidecars whatever their version', () => {
+    const dir = project({ 'abstractify.yml': YML, 'main.abs': '', 'main.layout.json': '{}' });
+    expect(new Workspace(dir).write('main.layout.json', '{"version":2}', 'old').ok).toBe(true);
+  });
+
+  it('refuses paths outside the project and files that are not editable', () => {
+    const dir = project({ 'abstractify.yml': YML, 'main.abs': '' });
+    const ws = new Workspace(dir);
+    for (const f of ['../evil.abs', '/etc/evil.abs', 'C:/evil.abs', 'x.js', 'package.json', '.git/x.abs', 'node_modules/x.abs', 'a/../../evil.abs']) {
+      expect(ws.write(f, 'x', null), f).toEqual({ ok: false, error: expect.stringContaining('may write') });
+    }
+    expect(existsSync(join(dir, '..', 'evil.abs'))).toBe(false);
+  });
+
+  it('reports changes made by others, not its own writes', async () => {
+    const dir = project({ 'abstractify.yml': YML, 'main.abs': 'a = rectangle\n' });
+    const ws = new Workspace(dir);
+    const v0 = ws.snapshot().versions['main.abs']!;
+    const seen: Change[] = [];
+    ws.watch((c) => seen.push(c));
+    try {
+      ws.write('main.abs', 'b = rectangle\n', v0);
+      await new Promise((r) => setTimeout(r, 300));
+      expect(seen).toEqual([]);
+      writeFileSync(join(dir, 'main.abs'), 'c = rectangle\n');
+      await new Promise((r) => setTimeout(r, 300));
+      expect(seen).toEqual([{ file: 'main.abs', text: 'c = rectangle\n', version: versionOf('c = rectangle\n') }]);
+    } finally {
+      ws.close();
+    }
+  });
+});
