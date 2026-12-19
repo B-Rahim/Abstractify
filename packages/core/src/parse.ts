@@ -12,7 +12,7 @@ import {
 } from 'langium';
 import { AbstractifyGeneratedModule, AbstractifyGeneratedSharedModule } from './generated/module.js';
 import type { Document } from './generated/ast.js';
-import { Diagnostic, offsetToPosition, type SourceSpan } from './diagnostics.js';
+import { offsetToPosition, type Diagnostic, type SourceSpan } from './diagnostics.js';
 
 /** Removes quotes, resolves escapes and dedents `"""` blocks. */
 class AbstractifyValueConverter extends DefaultValueConverter {

@@ -12,6 +12,7 @@
     "skipLibCheck": true,
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
-    "customConditions": ["source"]
+    "customConditions": ["source"],
+    "types": ["node"]
   }
 }

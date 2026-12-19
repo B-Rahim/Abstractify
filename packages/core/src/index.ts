@@ -1,0 +1,5 @@
+export * from './diagnostics.js';
+export * from './model.js';
+export { CORE_SHAPES, STYLE_KEYS } from './kinds.js';
+export { parseFile, type ParsedFile } from './parse.js';
+export { buildProject, type ProjectInput, type SourceFile } from './build.js';
