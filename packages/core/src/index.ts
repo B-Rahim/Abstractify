@@ -4,3 +4,4 @@ export { CORE_SHAPES, STYLE_KEYS } from './kinds.js';
 export { parseFile, type ParsedFile } from './parse.js';
 export { formatText, type FormatResult } from './format.js';
 export { buildProject, type ProjectInput, type SourceFile } from './build.js';
+export { applyEdit, applyEdits, comments, type EditOp, type EditResult, type EditSuccess, type EditFailure } from './edit.js';
