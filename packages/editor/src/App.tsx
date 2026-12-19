@@ -402,9 +402,9 @@ export function App({ ws }: { ws: Workspace }) {
           ))}
         </nav>
         <Search bundle={bundle} file={current.file} inputRef={searchRef} onPick={(path) => reveal(path)} />
-        <span className={`status ${ws.live ? 'live' : 'offline'}`} title={ws.live ? 'Following changes on disk' : 'Not connected to `abstractify serve`'}>
+        <span className={`status ${ws.live ? 'live' : 'offline'}`} title={`${ws.live ? 'Following changes on disk' : 'Not connected to `abstractify serve`'}: ${ws.status}`}>
           <span className="dot" />
-          {ws.live || /reload/.test(ws.status) ? ws.status : 'offline'}
+          <span className="status-text">{ws.live || /reload/.test(ws.status) ? ws.status : 'offline'}</span>
         </span>
         <button className={`problems-btn ${errors.length ? '' : 'ok'}`} onClick={() => setShowProblems((v) => !v)}>
           {errors.length ? `${errors.length} problem${errors.length > 1 ? 's' : ''}` : 'No problems'}
