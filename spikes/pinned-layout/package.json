@@ -1,0 +1,11 @@
+{
+  "name": "@abstractify/spike-pinned-layout",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Throwaway prototype: pinned and auto-placed elements in nested containers.",
+  "dependencies": {
+    "@abstractify/core": "workspace:*",
+    "@abstractify/layout": "workspace:*"
+  }
+}
