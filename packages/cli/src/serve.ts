@@ -12,7 +12,8 @@ import { Workspace, type Change } from './workspace.js';
  * The server only reads and writes text; the editor parses, edits and lays out
  * in the browser. API:
  *   GET  /api/project  the project files, their versions and layout sidecars
- *   PUT  /api/file     `{ file, text, base }`: write if the file is still at `base`;
+ *   PUT  /api/file     `{ file, text, base, for? }`: write if the file is still at `base`
+ *                      (and, for a layout, its diagram text is still at `for.version`);
  *                      409 with the current text otherwise
  *   GET  /api/events   server-sent events: files changed by someone else
  *
@@ -72,7 +73,7 @@ export async function serve(dir: string, opts: { port: number; host: string; edi
     if (url.pathname === '/api/file' && req.method === 'PUT') {
       if (!/^application\/json\b/.test(req.headers['content-type'] ?? '')) return json(res, 415, { error: 'send JSON' });
       const body = await readBody(req, 16 * 1024 * 1024);
-      let msg: { file?: unknown; text?: unknown; base?: unknown };
+      let msg: { file?: unknown; text?: unknown; base?: unknown; for?: unknown };
       try {
         msg = JSON.parse(body) as typeof msg;
       } catch {
@@ -81,9 +82,14 @@ export async function serve(dir: string, opts: { port: number; host: string; edi
       if (typeof msg.file !== 'string' || typeof msg.text !== 'string' || !(typeof msg.base === 'string' || msg.base === null)) {
         return json(res, 400, { error: 'expected { file, text, base }' });
       }
+      const f = msg.for as { file?: unknown; version?: unknown } | undefined;
+      if (f !== undefined && (typeof f !== 'object' || f === null || typeof f.file !== 'string' || !(typeof f.version === 'string' || f.version === null))) {
+        return json(res, 400, { error: 'expected for: { file, version }' });
+      }
+      const layoutFor = f ? { file: f.file as string, version: f.version as string | null } : undefined;
       let r: ReturnType<Workspace['write']>;
       try {
-        r = ws.write(msg.file, msg.text, msg.base);
+        r = ws.write(msg.file, msg.text, msg.base, layoutFor);
       } catch (e) {
         return json(res, 500, { ok: false, error: `could not write ${msg.file}: ${e instanceof Error ? e.message : String(e)}` });
       }

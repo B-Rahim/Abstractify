@@ -1,6 +1,6 @@
 import { applyEdits, buildProject, type Diagnostic, type EditOp, type EditResult, type Project, type SourceFile } from '@abstractify/core';
 import { applyIdDeltas, buildBundle, moveNodes, resizeNode, setAnchor, upgradeSidecar, type Anchor, type NodeMove, type Sidecar, type ViewerBundle } from '@abstractify/layout';
-import type { Change, Snapshot, WriteResult } from './api';
+import type { Change, LayoutFor, Snapshot, WriteResult } from './api';
 
 /** Layout sidecar of a diagram file: `system.abs` → `system.layout.json` (as the CLI names it). */
 export const sidecarFile = (file: string) => file.replace(/\.abs$/, '') + '.layout.json';
@@ -55,7 +55,7 @@ function applyPlacement(sc: Sidecar, p: Placement): Sidecar | undefined {
 }
 
 export interface Io {
-  write(file: string, text: string, base: string | null): Promise<WriteResult>;
+  write(file: string, text: string, base: string | null, layoutFor?: LayoutFor): Promise<WriteResult>;
 }
 
 /**
@@ -79,6 +79,12 @@ export class EditorModel {
   private sidecars: Record<string, Sidecar | undefined> = {};
   /** What the server has, per diagram file, as JSON. */
   private saved: Record<string, string | undefined> = {};
+  /**
+   * Per diagram file: a newer version of its text that the server has and this
+   * editor has not heard of yet. No layout is saved for it until then: it would
+   * be laid out for the old text.
+   */
+  private textAhead: Record<string, string | null> = {};
   /** Files with text changes not yet confirmed by the server. */
   private dirty = new Set<string>();
   /** Per dirty file: the layout matching each text sent or to be sent, to know the confirmed one. */
@@ -159,8 +165,11 @@ export class EditorModel {
       if (gen !== this.gen) return;
     }
     this.pending = this.pending.filter((p) => !places.includes(p));
-    for (const [file, layout] of Object.entries(sidecars)) if (!broken.includes(file)) this.sidecars[file] = layout;
-    for (const [file, layout] of sidecarsToSave(this.saved, sidecars, broken)) this.saveLayout(file, layout);
+    // While newer text is on its way, the layout stays as the server has it: fitted
+    // to the old text here, it would lose what only the new text has.
+    const waiting = [...broken, ...Object.keys(this.textAhead)];
+    for (const [file, layout] of Object.entries(sidecars)) if (!waiting.includes(file)) this.sidecars[file] = layout;
+    for (const [file, layout] of sidecarsToSave(this.saved, sidecars, waiting)) this.saveLayout(file, layout, this.files.get(file));
     this.last = { project, bundle };
     this.publish({ project, bundle, ...common, status });
   }
@@ -247,6 +256,7 @@ export class EditorModel {
         const parsed = JSON.parse(c.text) as Sidecar;
         this.sidecars[file] = upgradeSidecar(parsed);
         this.saved[file] = JSON.stringify(parsed);
+        if (c.version) this.versions[c.file] = c.version;
       } catch {
         return;
       }
@@ -262,6 +272,7 @@ export class EditorModel {
       this.files.set(c.file, c.text);
       if (c.version) this.versions[c.file] = c.version;
     }
+    if (this.textAhead[c.file] === (c.version ?? null)) delete this.textAhead[c.file];
     void this.rebuild(c.by ? `${c.file} changed in another tab` : `${c.file} changed on disk`);
   }
 
@@ -317,13 +328,40 @@ export class EditorModel {
     this.confirmed.delete(file);
   }
 
-  private saveLayout(file: string, layout: Sidecar): void {
+  /**
+   * Saves a layout, laid out for `text`, on top of the layout it was made from
+   * and for that text as the server has it. If either changed elsewhere (git,
+   * an agent, another tab), theirs is kept and this one dropped.
+   */
+  private saveLayout(file: string, layout: Sidecar, text: string | undefined): void {
     const json = JSON.stringify(layout);
+    const path = sidecarFile(file);
     this.enqueue(async () => {
       if (this.saved[file] === json) return;
-      const r = await this.io.write(sidecarFile(file), JSON.stringify(layout, null, 1) + '\n', null);
-      if (r.ok) this.saved[file] = json;
-      else this.publish({ ...this.state!, status: `could not save the layout of ${file}` });
+      // Laid out for text that has changed since (a newer rebuild saves its own),
+      // that isn't saved yet (this runs again after it), or that the server has replaced.
+      if (this.files.get(file) !== text || this.dirty.has(file) || file in this.textAhead) return;
+      const r = await this.io.write(path, JSON.stringify(layout, null, 1) + '\n', this.versions[path] ?? null, { file, version: this.versions[file] ?? null });
+      if (r.ok) {
+        this.saved[file] = json;
+        this.versions[path] = r.version;
+        return;
+      }
+      if (!('conflict' in r)) return this.publish({ ...this.state!, status: `could not save the layout of ${file}: ${r.error}` });
+      // Changed elsewhere: take their layout.
+      if (r.version) this.versions[path] = r.version;
+      else delete this.versions[path];
+      try {
+        const theirs = r.text === null ? undefined : (JSON.parse(r.text) as Sidecar);
+        this.sidecars[file] = theirs && upgradeSidecar(theirs);
+        this.saved[file] = theirs && JSON.stringify(theirs);
+      } catch {
+        this.sidecars[file] = undefined; // unreadable: laid out again
+        this.saved[file] = undefined;
+      }
+      // Their text too, when it is newer than ours: it arrives as a change; wait for it.
+      if (r.textVersion !== undefined && r.textVersion !== (this.versions[file] ?? null)) this.textAhead[file] = r.textVersion;
+      await this.rebuild(`the layout of ${file} was changed elsewhere`);
     });
   }
 }

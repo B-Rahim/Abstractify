@@ -16,7 +16,13 @@ export interface Change {
   version: string | null;
 }
 
-export type WriteResult = { ok: true; version: string } | { ok: false; conflict: true; text: string | null; version: string | null } | { ok: false; error: string };
+export type WriteResult = { ok: true; version: string } | { ok: false; conflict: true; text: string | null; version: string | null; textVersion?: string | null } | { ok: false; error: string };
+
+/** The diagram text a layout was laid out for (the server writes a layout only for the text on disk). */
+export interface LayoutFor {
+  file: string;
+  version: string | null;
+}
 
 /** This tab, so the server does not send it back its own writes. */
 const client = Math.random().toString(36).slice(2);
@@ -30,12 +36,12 @@ export async function loadSnapshot(): Promise<Snapshot> {
   return (await res.json()) as Snapshot;
 }
 
-/** Writes a file if it is still at `base`; a sidecar is written whatever its version. */
-export async function writeFile(file: string, text: string, base: string | null): Promise<WriteResult> {
+/** Writes a file if it is still at `base`; a layout sidecar also only for the diagram text it names. */
+export async function writeFile(file: string, text: string, base: string | null, layoutFor?: LayoutFor): Promise<WriteResult> {
   const res = await fetch('/api/file', {
     method: 'PUT',
     headers: { 'content-type': 'application/json', 'x-abstractify-token': token(), 'x-abstractify-client': client },
-    body: JSON.stringify({ file, text, base }),
+    body: JSON.stringify({ file, text, base, ...(layoutFor ? { for: layoutFor } : {}) }),
   });
   try {
     return (await res.json()) as WriteResult;

@@ -47,9 +47,22 @@ describe('workspace', () => {
     expect(ws.write('other.abs', 'y = rectangle\n', null).ok).toBe(false);
   });
 
-  it('writes sidecars whatever their version', () => {
-    const dir = project({ 'abstractify.yml': YML, 'main.abs': '', 'main.layout.json': '{}' });
-    expect(new Workspace(dir).write('main.layout.json', '{"version":2}', 'old').ok).toBe(true);
+  it('writes a layout only on top of the layout it was made from, and for the text on disk (item 14)', () => {
+    const dir = project({ 'abstractify.yml': YML, 'main.abs': 'a = rectangle\n', 'main.layout.json': '{}' });
+    const ws = new Workspace(dir);
+    const snap = ws.snapshot();
+    const lv = snap.versions['main.layout.json']!;
+    const tv = snap.versions['main.abs']!;
+    expect(lv).toBe(versionOf('{}'));
+    // The text it names is required.
+    expect(ws.write('main.layout.json', '{"version":2}', lv)).toMatchObject({ ok: false, error: expect.stringContaining('text it is for') });
+    // On top of an older layout: refused, with the current one.
+    expect(ws.write('main.layout.json', '{"version":2}', 'old', { file: 'main.abs', version: tv })).toEqual({ ok: false, conflict: true, text: '{}', version: lv, textVersion: tv });
+    // For older text: refused, saying which text is on disk.
+    expect(ws.write('main.layout.json', '{"version":2}', lv, { file: 'main.abs', version: 'old' })).toMatchObject({ ok: false, conflict: true, textVersion: tv });
+    const ok = ws.write('main.layout.json', '{"version":2}', lv, { file: 'main.abs', version: tv });
+    expect(ok).toEqual({ ok: true, version: versionOf('{"version":2}') });
+    expect(readFileSync(join(dir, 'main.layout.json'), 'utf8')).toBe('{"version":2}');
   });
 
   it('refuses paths outside the project and files that are not editable', () => {
