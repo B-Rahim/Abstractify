@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Abstractify milestone 1 demo</title>
+<meta name="claude:search" content="A demo of Abstractify, a diagrams-as-code tool with drill-down. Two example systems, an irrigation controller and a camera inspection pipeline, are shown in the interactive Abstractify viewer next to static D2 and Mermaid renderings of the same system, with the source text of each and a comparison of features. Comparable to a D2 or Mermaid playground or a C4 model viewer.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@112,800&family=Archivo:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#eee);--dim:light-dark(#5c5c5c,#a3a3a3);--line:light-dark(#111,#eee);--soft:light-dark(#e6e6e6,#2a2a2a);--red:#e4002b;--panel:light-dark(#f4f4f4,#171717)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
+main{max-width:1240px;margin:0 auto;padding:0 20px 64px}
+header{border-top:8px solid var(--line);margin-top:24px;padding-top:18px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px 32px;align-items:end}
+h1{font:800 clamp(32px,5vw,52px)/1.05 Archivo,system-ui,sans-serif;font-stretch:112%;margin:0}
+.lead{grid-column:1/-1;max-width:68ch;margin:0;color:var(--dim)}
+nav{display:flex;gap:0;border:2px solid var(--line)}
+nav a{padding:10px 16px;min-height:44px;display:flex;align-items:center;color:var(--ink);text-decoration:none;font-weight:600}
+nav a[aria-current]{background:var(--line);color:var(--bg)}
+nav a:focus-visible,button:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.stage{margin-top:24px;border:2px solid var(--line);height:min(78vh,760px);min-height:440px;background:#070f26}
+.stage iframe{width:100%;height:100%;border:0;display:block}
+.try{display:flex;flex-wrap:wrap;gap:6px 20px;margin:10px 0 0;padding:0;list-style:none;color:var(--dim);font-size:14px}
+.try b{color:var(--ink)}
+h2{font:800 28px/1.1 Archivo,system-ui,sans-serif;font-stretch:112%;margin:56px 0 6px;padding-top:12px;border-top:3px solid var(--line)}
+h2+p{margin:0 0 18px;color:var(--dim);max-width:70ch}
+.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:24px}
+figure{margin:0}
+figure a{display:flex;align-items:center;justify-content:center;border:1px solid var(--soft);background:#fff;padding:10px;min-height:240px;max-height:640px}
+figure img{max-width:100%;max-height:620px;object-fit:contain}
+figcaption{display:flex;justify-content:space-between;gap:12px;margin-top:8px;font-size:14px;color:var(--dim)}
+figcaption b{color:var(--ink);font-size:16px}
+.num{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:0;border-top:2px solid var(--line)}
+.num div{padding:14px 16px 14px 0;border-bottom:1px solid var(--soft)}
+.num strong{display:block;font:800 52px/1 Archivo,system-ui,sans-serif;font-stretch:112%}
+.num span{color:var(--dim);font-size:14px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:10px 12px 10px 0;border-bottom:1px solid var(--soft);vertical-align:top}
+thead th{border-bottom:2px solid var(--line);font-weight:600}
+td.y{color:var(--ink);font-weight:600}td.n{color:var(--dim)}
+td.us{color:var(--red);font-weight:600}
+details{border-top:1px solid var(--soft);padding:10px 0}
+summary{cursor:pointer;font-weight:600;min-height:32px}
+pre{background:var(--panel);padding:14px 16px;font:13px/1.5 ui-monospace,Consolas,monospace;max-height:520px}
+.err{background:#111;color:#eee}.err em{color:#ff6b81;font-style:normal}.err i{color:#9ad1ff;font-style:normal}
+ul.plain{padding-left:20px;max-width:75ch}ul.plain li{margin:6px 0}
+.note{font-size:13px;color:var(--dim);margin-top:40px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<main>
+<header>
+  <h1 id="title">Smart irrigation system</h1>
+  <nav aria-label="Example system">
+    <a href="#irrigation" data-sys="irrigation">Irrigation</a>
+    <a href="#camera" data-sys="camera">Camera pipeline</a>
+  </nav>
+  <p class="lead">Milestone 1 of Abstractify: the same system written in Abstractify, D2 and Mermaid. The Abstractify viewer below is the live, exported HTML file. Click through it, then compare it with the static renderings further down.</p>
+</header>
+
+<div class="stage"><iframe id="viewer" title="Abstractify viewer" src="irrigation.html"></iframe></div>
+<ul class="try">
+  <li><b>Double-click a framed or stacked block</b> to drill in</li>
+  <li><b>Hover</b> to trace connections, <b>click</b> to pin and see details</li>
+  <li><b>/</b> to search</li>
+  <li><b>Backspace</b> or the breadcrumbs to go up</li>
+</ul>
+
+<h2>The same system in D2 and Mermaid</h2>
+<p>Rendered from the files in the corpus with D2 0.3 (WebAssembly, ELK layout) and Mermaid 13, default themes. Both show everything at once on one static picture. Click a picture to open it full size.</p>
+<div class="pair">
+  <figure><a id="d2link" href="assets/irrigation-d2.svg" target="_blank"><img id="d2img" src="assets/irrigation-d2.svg" alt="D2 rendering"></a><figcaption><b>D2</b><span id="d2lines"></span></figcaption></figure>
+  <figure><a id="mmlink" href="assets/irrigation-mermaid.svg" target="_blank"><img id="mmimg" src="assets/irrigation-mermaid.svg" alt="Mermaid rendering"></a><figcaption><b>Mermaid</b><span id="mmlines"></span></figcaption></figure>
+</div>
+
+<h2>Source size</h2>
+<p>Lines of source for the same content. Abstractify's count includes its reusable module file.</p>
+<div class="num" id="nums"></div>
+
+<details><summary>Abstractify source</summary><pre id="src-abs"></pre></details>
+<details><summary>D2 source</summary><pre id="src-d2"></pre></details>
+<details><summary>Mermaid source</summary><pre id="src-mmd"></pre></details>
+
+<h2>What differs</h2>
+<p>Only what this milestone has actually built and tested; planned features are not counted.</p>
+<table class="stack">
+  <thead><tr><th>Capability</th><th>Abstractify (M1)</th><th>D2</th><th>Mermaid</th></tr></thead>
+  <tbody>
+    <tr><td>Drill into a container, breadcrumbs back</td><td class="us">Yes, one view per container</td><td class="n">Layers and links, written by hand</td><td class="n">No</td></tr>
+    <tr><td>Highlight a part's connections</td><td class="us">Hover and pin</td><td class="n">No</td><td class="n">No</td></tr>
+    <tr><td>Reusable part with ports, placed many times</td><td class="us">module + port, checked</td><td class="n">Imports, no ports</td><td class="n">No</td></tr>
+    <tr><td>Typo in a reference</td><td class="us">Error with a suggestion</td><td class="n">Creates a new box</td><td class="n">Creates a new box</td></tr>
+    <tr><td>Canonical formatter</td><td class="y">Yes, reorders and aligns</td><td class="y">Yes</td><td class="n">No</td></tr>
+    <tr><td>Domain vocabulary (sensor, service, bus)</td><td class="y">Libraries with kinds</td><td class="n">Shapes and classes</td><td class="n">Shapes and classes</td></tr>
+    <tr><td>Hand-tuned positions</td><td class="n">Not yet (planned)</td><td class="n">Partly, with TALA</td><td class="n">No</td></tr>
+    <tr><td>Editor, export to PNG or SVG</td><td class="n">Not yet (milestone 2)</td><td class="y">Yes</td><td class="y">Yes</td></tr>
+  </tbody>
+</table>
+
+<h2>What the checker says</h2>
+<p>Errors are written for agents to fix without help: a location, a stable code, a suggestion and a help line (ADR-0019). Real output for a file with two typos:</p>
+<pre class="err"><i>main.abs:2:7:</i> <em>error[unknown-kind]</em>: unknown kind `actuatr`. Did you mean `actuator`?
+  help: Kinds are core shapes (rectangle, rounded, circle, ...), kinds from enabled libraries, or modules.
+<i>main.abs:3:1:</i> <em>error[unknown-reference]</em>: `ledd` is not declared. Did you mean `led`?
+  help: Declare it first, e.g. `ledd = rectangle "ledd"`. Elements are local to their file; use a module to share a part.
+2 errors (1 diagram, 2 elements, 0 connections)</pre>
+
+<h2>What to judge, and known limits</h2>
+<ul class="plain">
+  <li><b>Is drilling in the right way to read these systems?</b> Each container has its own view; connections that leave it become stubs at the edge, which you can click to jump to the other end.</li>
+  <li><b>Is the DSL readable?</b> Open the Abstractify source above: elements, kinds from libraries, a module with ports, connections by path.</li>
+  <li><b>Layout is automatic (ELK).</b> Each view tries both flow directions and keeps the one closer to a screen shape. A container's children can sit differently in the parent view and in its own view; one shared layout needs the pinned-layout work planned next.</li>
+  <li><b>Not built yet:</b> the editor, hand-tuned positions, image export, a language server.</li>
+</ul>
+<p class="note">Example systems are made up for this demo. Built from branch m1-slice; 54 tests pass.</p>
+</main>
+<script>
+{
+const data = __SITE_DATA__;
+const $ = (i) => document.getElementById(i);
+const show = () => {
+  const key = location.hash.slice(1) in data ? location.hash.slice(1) : 'irrigation';
+  const s = data[key];
+  $('title').textContent = s.title;
+  if (!$('viewer').src.endsWith(s.viewer)) $('viewer').src = s.viewer;
+  for (const [k, f] of [['d2', s.d2svg], ['mm', s.mmsvg]]) { $(k + 'img').src = f; $(k + 'link').href = f; }
+  $('d2lines').textContent = s.lines.d2 + ' lines';
+  $('mmlines').textContent = s.lines.mmd + ' lines';
+  $('nums').innerHTML = [['Abstractify', s.lines.abs], ['D2', s.lines.d2], ['Mermaid', s.lines.mmd]]
+    .map(([n, v]) => `<div><strong>${v}</strong><span>${n} lines</span></div>`).join('');
+  $('src-abs').textContent = s.src.abs;
+  $('src-d2').textContent = s.src.d2;
+  $('src-mmd').textContent = s.src.mmd;
+  for (const a of document.querySelectorAll('nav a')) a.toggleAttribute('aria-current', a.dataset.sys === key);
+};
+addEventListener('hashchange', show);
+show();
+}
+</script>
+</body>
+</html>

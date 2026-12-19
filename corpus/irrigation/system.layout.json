@@ -2,13 +2,13 @@
  "version": 1,
  "views": {
   "": {
-   "hash": "fcf488b4",
+   "hash": "28e4f0e0",
    "view": {
     "id": "",
     "diagram": "system.abs",
     "title": "",
     "width": 536,
-    "height": 1894,
+    "height": 1838,
     "nodes": [
      {
       "id": "node",
@@ -18,7 +18,7 @@
       "x": 24,
       "y": 24,
       "width": 451,
-      "height": 454,
+      "height": 426,
       "ports": [],
       "element": "node"
      },
@@ -28,7 +28,7 @@
       "label": "Controller",
       "drillable": false,
       "x": 186,
-      "y": 262,
+      "y": 234,
       "width": 120,
       "height": 69,
       "ports": [],
@@ -41,7 +41,7 @@
       "label": "Soil moisture",
       "drillable": false,
       "x": 326,
-      "y": 127,
+      "y": 99,
       "width": 127,
       "height": 69,
       "ports": [],
@@ -54,7 +54,7 @@
       "label": "Rain gauge",
       "drillable": false,
       "x": 186,
-      "y": 142,
+      "y": 114,
       "width": 120,
       "height": 54,
       "ports": [],
@@ -67,7 +67,7 @@
       "label": "Water valve",
       "drillable": false,
       "x": 166,
-      "y": 387,
+      "y": 359,
       "width": 120,
       "height": 69,
       "ports": [],
@@ -82,7 +82,7 @@
       "x": 46,
       "y": 70,
       "width": 120,
-      "height": 126,
+      "height": 98,
       "ports": [
        {
         "id": "in:node.pwr.ldo",
@@ -90,7 +90,7 @@
         "explicit": false,
         "side": "bottom",
         "x": 101,
-        "y": 196,
+        "y": 168,
         "width": 10,
         "height": 10,
         "inner": "node.pwr.ldo"
@@ -105,9 +105,9 @@
       "label": "LoRa link",
       "drillable": true,
       "x": 236,
-      "y": 713,
+      "y": 685,
       "width": 120,
-      "height": 126,
+      "height": 98,
       "ports": [
        {
         "id": "uart",
@@ -115,7 +115,7 @@
         "explicit": true,
         "side": "top",
         "x": 291,
-        "y": 703,
+        "y": 675,
         "width": 10,
         "height": 10
        },
@@ -125,7 +125,7 @@
         "explicit": true,
         "side": "bottom",
         "x": 291,
-        "y": 839,
+        "y": 783,
         "width": 10,
         "height": 10
        }
@@ -138,7 +138,7 @@
       "label": "Cloud backend",
       "drillable": true,
       "x": 85.3,
-      "y": 998,
+      "y": 942,
       "width": 328.3,
       "height": 653,
       "ports": [],
@@ -150,7 +150,7 @@
       "label": "Network server",
       "drillable": false,
       "x": 244.7,
-      "y": 1294,
+      "y": 1238,
       "width": 134,
       "height": 69,
       "ports": [],
@@ -163,7 +163,7 @@
       "label": "Ingest API",
       "drillable": false,
       "x": 271.7,
-      "y": 1419,
+      "y": 1363,
       "width": 120,
       "height": 69,
       "ports": [],
@@ -176,7 +176,7 @@
       "label": "Telemetry DB",
       "drillable": false,
       "x": 127.3,
-      "y": 1544,
+      "y": 1488,
       "width": 120,
       "height": 85,
       "ports": [],
@@ -189,7 +189,7 @@
       "label": "Rules engine",
       "drillable": false,
       "x": 107.3,
-      "y": 1044,
+      "y": 988,
       "width": 120,
       "height": 69,
       "ports": [],
@@ -202,7 +202,7 @@
       "label": "Commands",
       "drillable": false,
       "x": 229.3,
-      "y": 1169,
+      "y": 1113,
       "width": 120,
       "height": 69,
       "ports": [],
@@ -215,7 +215,7 @@
       "label": "Farmer",
       "drillable": false,
       "x": 404,
-      "y": 547,
+      "y": 519,
       "width": 96,
       "height": 92,
       "ports": [],
@@ -227,7 +227,7 @@
       "label": "Mobile app",
       "drillable": false,
       "x": 392,
-      "y": 741.5,
+      "y": 699.5,
       "width": 120,
       "height": 69,
       "ports": [],
@@ -239,7 +239,7 @@
       "label": "Weather service",
       "drillable": false,
       "x": 35.8,
-      "y": 1800,
+      "y": 1744,
       "width": 161,
       "height": 70,
       "ports": [],
@@ -256,25 +256,25 @@
       "points": [
        {
         "x": 389.5,
-        "y": 196
+        "y": 168
        },
        {
         "x": 389.5,
-        "y": 252
+        "y": 224
        },
        {
         "x": 276,
-        "y": 252
+        "y": 224
        },
        {
         "x": 276,
-        "y": 262
+        "y": 234
        }
       ],
       "label": "ADC",
       "labelBox": {
        "x": 356.5,
-       "y": 226,
+       "y": 198,
        "width": 31,
        "height": 16
       }
@@ -288,17 +288,17 @@
       "points": [
        {
         "x": 246,
-        "y": 196
+        "y": 168
        },
        {
         "x": 246,
-        "y": 262
+        "y": 234
        }
       ],
       "label": "pulse counter",
       "labelBox": {
        "x": 160,
-       "y": 226,
+       "y": 198,
        "width": 84,
        "height": 16
       }
@@ -312,17 +312,17 @@
       "points": [
        {
         "x": 226,
-        "y": 331
+        "y": 303
        },
        {
         "x": 226,
-        "y": 387
+        "y": 359
        }
       ],
       "label": "GPIO",
       "labelBox": {
        "x": 186,
-       "y": 351,
+       "y": 323,
        "width": 38,
        "height": 16
       }
@@ -336,26 +336,26 @@
       "points": [
        {
         "x": 106,
-        "y": 206
+        "y": 178
        },
        {
         "x": 106,
-        "y": 252
+        "y": 224
        },
        {
         "x": 216,
-        "y": 252
+        "y": 224
        },
        {
         "x": 216,
-        "y": 262
+        "y": 234
        }
       ],
       "sourcePort": "in:node.pwr.ldo",
       "label": "3.3 V",
       "labelBox": {
        "x": 66,
-       "y": 226,
+       "y": 198,
        "width": 38,
        "height": 16
       }
@@ -369,17 +369,17 @@
       "points": [
        {
         "x": 311.7,
-        "y": 1363
+        "y": 1307
        },
        {
         "x": 311.7,
-        "y": 1419
+        "y": 1363
        }
       ],
       "label": "decoded uplinks",
       "labelBox": {
        "x": 215.7,
-       "y": 1383,
+       "y": 1327,
        "width": 94,
        "height": 16
       }
@@ -393,25 +393,25 @@
       "points": [
        {
         "x": 331.7,
-        "y": 1488
+        "y": 1432
        },
        {
         "x": 331.7,
-        "y": 1534
+        "y": 1478
        },
        {
         "x": 207.3,
-        "y": 1534
+        "y": 1478
        },
        {
         "x": 207.3,
-        "y": 1544
+        "y": 1488
        }
       ],
       "label": "writes",
       "labelBox": {
        "x": 334.7,
-       "y": 1508,
+       "y": 1452,
        "width": 44,
        "height": 16
       }
@@ -425,17 +425,17 @@
       "points": [
        {
         "x": 167.3,
-        "y": 1113
+        "y": 1057
        },
        {
         "x": 167.3,
-        "y": 1544
+        "y": 1488
        }
       ],
       "label": "reads",
       "labelBox": {
        "x": 170.3,
-       "y": 1320.5,
+       "y": 1264.5,
        "width": 41,
        "height": 16
       }
@@ -449,25 +449,25 @@
       "points": [
        {
         "x": 197.3,
-        "y": 1113
+        "y": 1057
        },
        {
         "x": 197.3,
-        "y": 1123
+        "y": 1067
        },
        {
         "x": 289.3,
-        "y": 1123
+        "y": 1067
        },
        {
         "x": 289.3,
-        "y": 1169
+        "y": 1113
        }
       ],
       "label": "watering commands",
       "labelBox": {
        "x": 178.3,
-       "y": 1133,
+       "y": 1077,
        "width": 109,
        "height": 16
       }
@@ -481,17 +481,17 @@
       "points": [
        {
         "x": 289.3,
-        "y": 1238
+        "y": 1182
        },
        {
         "x": 289.3,
-        "y": 1294
+        "y": 1238
        }
       ],
       "label": "downlinks",
       "labelBox": {
        "x": 227.3,
-       "y": 1258,
+       "y": 1202,
        "width": 60,
        "height": 16
       }
@@ -505,26 +505,26 @@
       "points": [
        {
         "x": 266,
-        "y": 331
+        "y": 303
        },
        {
         "x": 266,
-        "y": 341
+        "y": 313
        },
        {
         "x": 296,
-        "y": 341
+        "y": 313
        },
        {
         "x": 296,
-        "y": 703
+        "y": 675
        }
       ],
       "targetPort": "uart",
       "label": "UART",
       "labelBox": {
        "x": 256,
-       "y": 585,
+       "y": 557,
        "width": 38,
        "height": 16
       }
@@ -538,34 +538,34 @@
       "points": [
        {
         "x": 296,
-        "y": 849
+        "y": 793
        },
        {
         "x": 296,
-        "y": 951
+        "y": 895
        },
        {
         "x": 359.3,
-        "y": 951
+        "y": 895
        },
        {
         "x": 359.3,
-        "y": 1284
+        "y": 1228
        },
        {
         "x": 334,
-        "y": 1284
+        "y": 1228
        },
        {
         "x": 334,
-        "y": 1294
+        "y": 1238
        }
       ],
       "sourcePort": "rf",
       "label": "LoRaWAN",
       "labelBox": {
        "x": 237,
-       "y": 913,
+       "y": 857,
        "width": 57,
        "height": 16
       }
@@ -579,25 +579,25 @@
       "points": [
        {
         "x": 137.3,
-        "y": 1113
+        "y": 1057
        },
        {
         "x": 137.3,
-        "y": 1123
+        "y": 1067
        },
        {
         "x": 116.3,
-        "y": 1123
+        "y": 1067
        },
        {
         "x": 116.3,
-        "y": 1800
+        "y": 1744
        }
       ],
       "label": "forecast",
       "labelBox": {
        "x": 55.3,
-       "y": 1720,
+       "y": 1664,
        "width": 59,
        "height": 16
       }
@@ -611,11 +611,11 @@
       "points": [
        {
         "x": 452,
-        "y": 639
+        "y": 611
        },
        {
         "x": 452,
-        "y": 741.5
+        "y": 699.5
        }
       ]
      },
@@ -628,33 +628,33 @@
       "points": [
        {
         "x": 452,
-        "y": 810.5
+        "y": 768.5
        },
        {
         "x": 452,
-        "y": 951
+        "y": 895
        },
        {
         "x": 388.7,
-        "y": 951
+        "y": 895
        },
        {
         "x": 388.7,
-        "y": 1409
+        "y": 1353
        },
        {
         "x": 351.7,
-        "y": 1409
+        "y": 1353
        },
        {
         "x": 351.7,
-        "y": 1419
+        "y": 1363
        }
       ],
       "label": "HTTPS",
       "labelBox": {
        "x": 455,
-       "y": 913,
+       "y": 857,
        "width": 44,
        "height": 16
       }
@@ -663,13 +663,13 @@
    }
   },
   "node": {
-   "hash": "da97ba88",
+   "hash": "653f2afc",
    "view": {
     "id": "node",
     "diagram": "system.abs",
     "title": "Field node",
     "width": 499,
-    "height": 679,
+    "height": 651,
     "nodes": [
      {
       "id": "node",
@@ -679,7 +679,7 @@
       "x": 24,
       "y": 24,
       "width": 451,
-      "height": 454,
+      "height": 426,
       "ports": [],
       "element": "node"
      },
@@ -689,7 +689,7 @@
       "label": "Controller",
       "drillable": false,
       "x": 186,
-      "y": 262,
+      "y": 234,
       "width": 120,
       "height": 69,
       "ports": [],
@@ -702,7 +702,7 @@
       "label": "Soil moisture",
       "drillable": false,
       "x": 326,
-      "y": 127,
+      "y": 99,
       "width": 127,
       "height": 69,
       "ports": [],
@@ -715,7 +715,7 @@
       "label": "Rain gauge",
       "drillable": false,
       "x": 186,
-      "y": 142,
+      "y": 114,
       "width": 120,
       "height": 54,
       "ports": [],
@@ -728,7 +728,7 @@
       "label": "Water valve",
       "drillable": false,
       "x": 166,
-      "y": 387,
+      "y": 359,
       "width": 120,
       "height": 69,
       "ports": [],
@@ -743,7 +743,7 @@
       "x": 46,
       "y": 70,
       "width": 120,
-      "height": 126,
+      "height": 98,
       "ports": [
        {
         "id": "in:node.pwr.ldo",
@@ -751,7 +751,7 @@
         "explicit": false,
         "side": "bottom",
         "x": 101,
-        "y": 196,
+        "y": 168,
         "width": 10,
         "height": 10,
         "inner": "node.pwr.ldo"
@@ -766,7 +766,7 @@
       "label": "LoRa link · UART",
       "drillable": false,
       "x": 237.5,
-      "y": 627,
+      "y": 599,
       "width": 117,
       "height": 28,
       "ports": [],
@@ -783,25 +783,25 @@
       "points": [
        {
         "x": 389.5,
-        "y": 196
+        "y": 168
        },
        {
         "x": 389.5,
-        "y": 252
+        "y": 224
        },
        {
         "x": 276,
-        "y": 252
+        "y": 224
        },
        {
         "x": 276,
-        "y": 262
+        "y": 234
        }
       ],
       "label": "ADC",
       "labelBox": {
        "x": 356.5,
-       "y": 226,
+       "y": 198,
        "width": 31,
        "height": 16
       }
@@ -815,17 +815,17 @@
       "points": [
        {
         "x": 246,
-        "y": 196
+        "y": 168
        },
        {
         "x": 246,
-        "y": 262
+        "y": 234
        }
       ],
       "label": "pulse counter",
       "labelBox": {
        "x": 160,
-       "y": 226,
+       "y": 198,
        "width": 84,
        "height": 16
       }
@@ -839,17 +839,17 @@
       "points": [
        {
         "x": 226,
-        "y": 331
+        "y": 303
        },
        {
         "x": 226,
-        "y": 387
+        "y": 359
        }
       ],
       "label": "GPIO",
       "labelBox": {
        "x": 186,
-       "y": 351,
+       "y": 323,
        "width": 38,
        "height": 16
       }
@@ -863,26 +863,26 @@
       "points": [
        {
         "x": 106,
-        "y": 206
+        "y": 178
        },
        {
         "x": 106,
-        "y": 252
+        "y": 224
        },
        {
         "x": 216,
-        "y": 252
+        "y": 224
        },
        {
         "x": 216,
-        "y": 262
+        "y": 234
        }
       ],
       "sourcePort": "in:node.pwr.ldo",
       "label": "3.3 V",
       "labelBox": {
        "x": 66,
-       "y": 226,
+       "y": 198,
        "width": 38,
        "height": 16
       }
@@ -896,25 +896,25 @@
       "points": [
        {
         "x": 266,
-        "y": 331
+        "y": 303
        },
        {
         "x": 266,
-        "y": 341
+        "y": 313
        },
        {
         "x": 296,
-        "y": 341
+        "y": 313
        },
        {
         "x": 296,
-        "y": 627
+        "y": 599
        }
       ],
       "label": "UART",
       "labelBox": {
        "x": 256,
-       "y": 547,
+       "y": 519,
        "width": 38,
        "height": 16
       }
@@ -923,7 +923,7 @@
    }
   },
   "node.pwr": {
-   "hash": "2addff8b",
+   "hash": "7a8a8a85",
    "view": {
     "id": "node.pwr",
     "diagram": "system.abs",
@@ -1089,31 +1089,31 @@
    }
   },
   "radio": {
-   "hash": "6fda5a4b",
+   "hash": "b9c7b9a1",
    "view": {
     "id": "radio",
     "diagram": "system.abs",
     "title": "LoRa link",
-    "width": 212,
-    "height": 343,
+    "width": 368,
+    "height": 185,
     "nodes": [
      {
       "id": "radio",
       "role": "frame",
       "label": "LoRa link",
       "drillable": true,
-      "x": 24,
-      "y": 48,
-      "width": 164,
-      "height": 247,
+      "x": 63,
+      "y": 24,
+      "width": 256,
+      "height": 137,
       "ports": [
        {
         "id": "uart",
         "label": "UART",
         "explicit": true,
-        "side": "top",
-        "x": 101,
-        "y": 38,
+        "side": "left",
+        "x": 53,
+        "y": 99.5,
         "width": 10,
         "height": 10
        },
@@ -1121,9 +1121,9 @@
         "id": "rf",
         "label": "RF",
         "explicit": true,
-        "side": "bottom",
-        "x": 101,
-        "y": 295,
+        "side": "right",
+        "x": 319,
+        "y": 99.5,
         "width": 10,
         "height": 10
        }
@@ -1135,8 +1135,8 @@
       "role": "element",
       "label": "Transceiver",
       "drillable": false,
-      "x": 46,
-      "y": 107,
+      "x": 85,
+      "y": 70,
       "width": 120,
       "height": 69,
       "ports": [],
@@ -1148,8 +1148,8 @@
       "role": "element",
       "label": "Antenna",
       "drillable": false,
-      "x": 70,
-      "y": 196,
+      "x": 225,
+      "y": 72.5,
       "width": 72,
       "height": 64,
       "ports": [],
@@ -1166,12 +1166,12 @@
       "direction": "forward",
       "points": [
        {
-        "x": 106,
-        "y": 38
+        "x": 53,
+        "y": 104.5
        },
        {
-        "x": 106,
-        "y": 107
+        "x": 85,
+        "y": 104.5
        }
       ],
       "sourcePort": "uart"
@@ -1184,12 +1184,12 @@
       "direction": "forward",
       "points": [
        {
-        "x": 106,
-        "y": 176
+        "x": 205,
+        "y": 104.5
        },
        {
-        "x": 106,
-        "y": 196
+        "x": 225,
+        "y": 104.5
        }
       ]
      },
@@ -1201,12 +1201,12 @@
       "direction": "forward",
       "points": [
        {
-        "x": 106,
-        "y": 260
+        "x": 297,
+        "y": 104.5
        },
        {
-        "x": 106,
-        "y": 305
+        "x": 329,
+        "y": 104.5
        }
       ],
       "targetPort": "rf"
@@ -1215,7 +1215,7 @@
    }
   },
   "backend": {
-   "hash": "76f202c7",
+   "hash": "3866574b",
    "view": {
     "id": "backend",
     "diagram": "system.abs",

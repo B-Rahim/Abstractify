@@ -45,23 +45,26 @@ const BLOCK_OPTIONS: LayoutOptions = {
 };
 
 const PORT = 10;
+const PANE = { width: 1200, height: 900 };
 
 /** Changes whenever layout settings change, so stored layouts are not reused across them. */
-export const LAYOUT_FINGERPRINT = JSON.stringify([ROOT_OPTIONS, FRAME_OPTIONS, BLOCK_OPTIONS, PORT, 'auto-direction', 3]);
+export const LAYOUT_FINGERPRINT = JSON.stringify([ROOT_OPTIONS, FRAME_OPTIONS, BLOCK_OPTIONS, PORT, 'auto-direction', 4, PANE]);
 // elkjs is CommonJS with ESM-style typings: unwrap the default export by hand.
 type ElkLayouter = { layout(graph: ElkNode): Promise<ElkNode> };
 const ElkCtor = ((ElkModule as unknown as { default?: unknown }).default ?? ElkModule) as new () => ElkLayouter;
 const elk = new ElkCtor();
 
 /**
- * Lays out a view in both directions and keeps the one closer to a screen's
- * shape (16:10): pipelines read left to right, hubs and stacks top to bottom.
+ * Lays out a view in both directions and keeps the one that can be shown
+ * largest in a typical viewer pane (4:3). ELK cannot wrap long chains inside
+ * nested frames, so a long pipeline stays long in either direction; ties go
+ * to top-to-bottom, which scrolls more naturally.
  */
 export async function layoutGraph(g: ViewGraph, diagram: string): Promise<View> {
   const down = await layoutGraphIn(g, diagram, 'DOWN');
   const right = await layoutGraphIn(g, diagram, 'RIGHT');
-  const score = (v: View) => Math.abs(Math.log(Math.max(v.width, 1) / Math.max(v.height, 1) / 1.6));
-  return score(right) < score(down) - 0.05 ? right : down;
+  const fit = (v: View) => Math.min(PANE.width / Math.max(v.width, 1), PANE.height / Math.max(v.height, 1));
+  return fit(right) > fit(down) * 1.05 ? right : down;
 }
 
 async function layoutGraphIn(g: ViewGraph, diagram: string, direction: 'DOWN' | 'RIGHT'): Promise<View> {

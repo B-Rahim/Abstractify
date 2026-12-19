@@ -5,3 +5,4 @@ out/
 packages/core/src/generated/
 .DS_Store
 demo/out/
+demo/site/*.html

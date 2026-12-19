@@ -15,7 +15,7 @@ import {
   type Node,
   type NodeProps,
 } from '@xyflow/react';
-import { createContext, memo, useContext, useEffect, useMemo, useRef } from 'react';
+import { createContext, memo, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { key, type ConnectionInfo, type ElementInfo, type View, type ViewNode, type ViewerBundle } from './data';
 import { labelInsets, ShapeOutline } from './shapes';
 
@@ -62,6 +62,9 @@ const edgeTypes = { abs: memo(AbsEdge) };
 
 function CanvasInner({ bundle, view, selected, hovered, interactive = true, actions, centerOn }: CanvasProps) {
   const flow = useReactFlow();
+  // Embedded in another page, the wheel scrolls that page until the reader
+  // clicks into the canvas (as embedded maps do); pinch and Ctrl+wheel still zoom.
+  const [wheelZoom, setWheelZoom] = useState(() => window.self === window.top);
   const focus = selected ?? hovered;
   const { lit, litEdges } = useMemo(() => focusSets(view, focus), [view, focus]);
 
@@ -126,7 +129,12 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
 
   return (
     <Actions.Provider value={actions ?? null}>
-      <div ref={wrap} style={{ width: '100%', height: '100%' }}>
+      <div
+        ref={wrap}
+        style={{ width: '100%', height: '100%' }}
+        onPointerDown={() => setWheelZoom(true)}
+        onPointerLeave={() => window.self !== window.top && setWheelZoom(false)}
+      >
       <ReactFlow
         onMoveStart={(e) => {
           if (e) userMoved.current = true;
@@ -139,10 +147,10 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
         nodesConnectable={false}
         elementsSelectable={false}
         panOnDrag={interactive}
-        zoomOnScroll={interactive}
+        zoomOnScroll={interactive && wheelZoom}
         zoomOnPinch={interactive}
         zoomOnDoubleClick={false}
-        preventScrolling={interactive}
+        preventScrolling={interactive && wheelZoom}
         minZoom={0.1}
         maxZoom={3}
         proOptions={{ hideAttribution: true }}

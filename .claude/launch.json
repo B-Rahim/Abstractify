@@ -1,17 +1,8 @@
 {
   "version": "0.0.1",
   "configurations": [
-    {
-      "name": "serve-irrigation",
-      "runtimeExecutable": "npx",
-      "runtimeArgs": ["tsx", "--conditions=source", "packages/cli/src/index.ts", "serve", "corpus/irrigation", "--port", "4100"],
-      "port": 4100
-    },
-    {
-      "name": "serve-camera",
-      "runtimeExecutable": "npx",
-      "runtimeArgs": ["tsx", "--conditions=source", "packages/cli/src/index.ts", "serve", "corpus/camera-pipeline", "--port", "4101"],
-      "port": 4101
-    }
+    { "name": "serve-irrigation", "runtimeExecutable": "npx", "runtimeArgs": ["tsx", "--conditions=source", "packages/cli/src/index.ts", "serve", "corpus/irrigation", "--port", "4100"], "port": 4100 },
+    { "name": "serve-camera", "runtimeExecutable": "npx", "runtimeArgs": ["tsx", "--conditions=source", "packages/cli/src/index.ts", "serve", "corpus/camera-pipeline", "--port", "4101"], "port": 4101 },
+    { "name": "demo-site", "runtimeExecutable": "python", "runtimeArgs": ["-m", "http.server", "4103", "--bind", "127.0.0.1", "--directory", "demo/site"], "port": 4103 }
   ]
 }
