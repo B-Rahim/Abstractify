@@ -3,7 +3,7 @@
  * following renames so positions survive them (ADR-0021).
  */
 import type { Sidecar, SidecarView } from './index.js';
-import { withRoutes } from './reconcile.js';
+import { anchorable, portOnBorder, withRoutes } from './reconcile.js';
 import type { Anchor, View, ViewEdge, ViewNode } from './types.js';
 
 /** Frame padding; matches FRAME_OPTIONS in elk.ts. */
@@ -110,9 +110,6 @@ export function resizeNode(sidecar: Sidecar, viewId: string, id: string, rect: {
     right = Math.max(right, Math.max(...kids.map((k) => k.x + k.width)) + PAD.right);
     bottom = Math.max(bottom, Math.max(...kids.map((k) => k.y + k.height)) + PAD.bottom);
   }
-  const parent = n.parent ? nodes.get(n.parent) : undefined;
-  left = Math.max(left, parent ? parent.x + PAD.left : 0);
-  top = Math.max(top, parent ? parent.y + PAD.top : 0);
   // Below the minimum, the dragged edge stops and the opposite edge stays put.
   const draggedLeft = Math.round(rect.x) !== n.x;
   const draggedTop = Math.round(rect.y) !== n.y;
@@ -124,20 +121,19 @@ export function resizeNode(sidecar: Sidecar, viewId: string, id: string, rect: {
     if (draggedTop) top = bottom - MIN.height;
     else bottom = top + MIN.height;
   }
-  const old = { x: n.x, y: n.y, w: n.width, h: n.height };
+  // Then the frame's padding: the whole rectangle stays inside it (the frame grows right and down).
+  const parent = n.parent ? nodes.get(n.parent) : undefined;
+  const minLeft = parent ? parent.x + PAD.left : 0;
+  const minTop = parent ? parent.y + PAD.top : 0;
+  if (left < minLeft) [left, right] = [minLeft, Math.max(right, minLeft + MIN.width)];
+  if (top < minTop) [top, bottom] = [minTop, Math.max(bottom, minTop + MIN.height)];
+  const old = { x: n.x, y: n.y, width: n.width, height: n.height };
   n.x = left;
   n.y = top;
   n.width = right - left;
   n.height = bottom - top;
-  // Ports keep their side and their place along it, proportionally.
-  for (const p of n.ports) {
-    const fx = (p.x + p.width / 2 - old.x) / Math.max(old.w, 1);
-    const fy = (p.y + p.height / 2 - old.y) / Math.max(old.h, 1);
-    const cx = p.side === 'left' ? n.x : p.side === 'right' ? n.x + n.width : n.x + fx * n.width;
-    const cy = p.side === 'top' ? n.y : p.side === 'bottom' ? n.y + n.height : n.y + fy * n.height;
-    p.x = Math.round(cx - p.width / 2);
-    p.y = Math.round(cy - p.height / 2);
-  }
+  // Ports keep their side and their place along it.
+  n.ports = n.ports.map((p) => portOnBorder(p, old, n));
   const force = new Set(entry.view.edges.filter((e) => e.source === id || e.target === id).map((e) => e.id));
   return finish(sidecar, viewId, entry, nodes, entry.view.edges, force, { pinned: [id], sized: [id] });
 }
@@ -145,11 +141,13 @@ export function resizeNode(sidecar: Sidecar, viewId: string, id: string, rect: {
 /**
  * Fixes one end of an edge to a point on its node's border (draw.io's fixed
  * connection point), or lets it float again (`undefined`). The edge is routed again.
+ * An end that a port decides (see `anchorable`) is left as it is.
  */
 export function setAnchor(sidecar: Sidecar, viewId: string, edgeId: string, end: 'source' | 'target', anchor: Anchor | undefined): Sidecar {
   const entry = sidecar.views[viewId];
   const edge = entry?.view.edges.find((e) => e.id === edgeId);
-  if (!entry || !edge) return sidecar;
+  // A port, or an inward start, decides where this end attaches: there is no point to fix.
+  if (!entry || !edge || (anchor && !anchorable(entry.view, edge, end))) return sidecar;
   const key = end === 'source' ? 'sourceAnchor' : 'targetAnchor';
   const changed: ViewEdge = { ...edge };
   if (anchor) changed[key] = { side: anchor.side, at: Math.round(Math.min(1, Math.max(0, anchor.at)) * 1000) / 1000 };

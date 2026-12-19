@@ -70,7 +70,8 @@ export function reconcile(prev: View, pinned: ReadonlySet<string>, g: ViewGraph,
     // A size a human set is kept (frames still grow to fit their children, below).
     // Other kept frames keep their size and only grow when their children need it.
     // Other nodes take their measured size: a pin is a position, not a size.
-    const own = kept && sized.has(n.id);
+    // A size is the human's wherever the node goes: it survives a move to another frame too.
+    const own = !!old && sized.has(n.id) && n.role === old.role;
     const w = own ? old!.width : kept && n.role === 'frame' ? Math.max(old!.width, n.width) : n.width;
     const h = own ? old!.height : kept && n.role === 'frame' ? Math.max(old!.height, n.height) : n.height;
     const box: Box = { id: n.id, parent: n.parent, x: Math.round(at.x), y: Math.round(at.y), w: Math.round(w), h: Math.round(h), kept, pinned: kept && pinned.has(n.id) };
@@ -308,10 +309,7 @@ function assemble(fresh: View, prev: View, boxes: Map<string, Box>): View {
     const old = b.kept ? prevNodes.get(n.id) : undefined;
     const ports: ViewPort[] = n.ports.map((p) => {
       const was = old?.ports.find((q) => q.id === p.id);
-      const [src, of] = was ? [was, old!] : [p, n];
-      const fx = (src.x - of.x) / Math.max(of.width, 1);
-      const fy = (src.y - of.y) / Math.max(of.height, 1);
-      return { ...p, side: src.side, x: Math.round(a.x + fx * b.w), y: Math.round(a.y + fy * b.h) };
+      return portOnBorder(was ?? p, was ? old! : n, { x: a.x, y: a.y, width: b.w, height: b.h });
     });
     return { ...n, x: a.x, y: a.y, width: b.w, height: b.h, ports };
   });
@@ -329,7 +327,8 @@ function assemble(fresh: View, prev: View, boxes: Map<string, Box>): View {
  * Keeps the routes of edges whose ends did not move and that no node now
  * covers; routes the others around the nodes. Also sets the view's size.
  */
-export function withRoutes(view: View, prev: View | undefined, force: ReadonlySet<string> = new Set()): View {
+export function withRoutes(input: View, prev: View | undefined, force: ReadonlySet<string> = new Set()): View {
+  let view = input;
   const byId = new Map(view.nodes.map((n) => [n.id, n]));
   const prevNodes = new Map(prev?.nodes.map((n) => [n.id, n]) ?? []);
   const prevEdges = new Map(prev?.edges.map((e) => [e.id, e]) ?? []);
@@ -353,6 +352,15 @@ export function withRoutes(view: View, prev: View | undefined, force: ReadonlySe
 
   const kept = new Map<string, ViewEdge>();
   const todo: ViewEdge[] = [];
+  // An end that a port or an inward start decides can't have a fixed point: drop any (it would be ignored).
+  const cleaned = view.edges.map((e) => {
+    if ((!e.sourceAnchor || anchorable(view, e, 'source')) && (!e.targetAnchor || anchorable(view, e, 'target'))) return e;
+    const out = { ...e };
+    if (!anchorable(view, e, 'source')) delete out.sourceAnchor;
+    if (!anchorable(view, e, 'target')) delete out.targetAnchor;
+    return out;
+  });
+  view = { ...view, edges: cleaned };
   for (const e of view.edges) {
     const old = prevEdges.get(e.id);
     const sameAnchors = JSON.stringify([old?.sourceAnchor, old?.targetAnchor]) === JSON.stringify([e.sourceAnchor, e.targetAnchor]);
@@ -397,6 +405,39 @@ export function withRoutes(view: View, prev: View | undefined, force: ReadonlySe
 }
 
 const rectOf = (n: { x: number; y: number; width: number; height: number }): Rect => ({ x: n.x, y: n.y, width: n.width, height: n.height });
+
+/**
+ * A port moved to a node's new rectangle: it stays on its side, at the same
+ * fraction along it, and as far from that side as it was (ELK puts ports
+ * just outside the border).
+ */
+export function portOnBorder<P extends ViewPort>(p: P, from: { x: number; y: number; width: number; height: number }, to: { x: number; y: number; width: number; height: number }): P {
+  const cx0 = p.x + p.width / 2;
+  const cy0 = p.y + p.height / 2;
+  const fx = (cx0 - from.x) / Math.max(from.width, 1);
+  const fy = (cy0 - from.y) / Math.max(from.height, 1);
+  let cx = to.x + fx * to.width;
+  let cy = to.y + fy * to.height;
+  if (p.side === 'left') cx = to.x + (cx0 - from.x);
+  if (p.side === 'right') cx = to.x + to.width + (cx0 - from.x - from.width);
+  if (p.side === 'top') cy = to.y + (cy0 - from.y);
+  if (p.side === 'bottom') cy = to.y + to.height + (cy0 - from.y - from.height);
+  return { ...p, x: Math.round(cx - p.width / 2), y: Math.round(cy - p.height / 2) };
+}
+
+/**
+ * Whether an end of an edge can be fixed to a point (an anchor). Not when a
+ * port decides where it attaches (collapsed containers and modules attach
+ * through ports, ADR-0006), nor on a frame an edge leaves inwards (towards
+ * something inside it).
+ */
+export function anchorable(view: View, e: ViewEdge, end: 'source' | 'target'): boolean {
+  if (end === 'source' ? e.sourcePort : e.targetPort) return false;
+  const [me, other] = end === 'source' ? [e.source, e.target] : [e.target, e.source];
+  const byId = new Map(view.nodes.map((n) => [n.id, n]));
+  for (let p = byId.get(other)?.parent; p; p = byId.get(p)?.parent) if (p === me) return false;
+  return true;
+}
 
 /** Point on a node's border for an anchor; also used by the canvas to draw connection points. */
 export function anchorPoint(n: { x: number; y: number; width: number; height: number }, a: Anchor): Point {

@@ -64,11 +64,17 @@ export function applyEdits(project: ProjectInput, file: string, ops: EditOp[]): 
   let connectionDeltas: Record<string, string | null> = {};
   const dropped: string[] = [];
   let changed = false;
+  // The project as it was before the first edit and after the last: each edit builds both anyway.
+  let first: Project | undefined;
+  let last: Project | undefined;
   for (const raw of ops) {
     const op = withUnixNewlines(raw);
     let r: EditResult;
     try {
-      r = editOnce(project, file, text, op);
+      const once = editOnce(project, file, text, op);
+      r = once.result;
+      first ??= once.before;
+      last = once.after;
     } catch (e) {
       if (e instanceof EditError) r = fail(e.message);
       else throw e;
@@ -81,13 +87,13 @@ export function applyEdits(project: ProjectInput, file: string, ops: EditOp[]): 
     changed ||= r.changed;
   }
   // Report only what changed for things that existed before the batch.
-  const before = build(project, file, src.text).diagrams.find((d) => d.file === file);
+  const before = (first ?? build(project, file, src.text)).diagrams.find((d) => d.file === file);
   const paths = new Set(before ? [...walkElements(before.elements)].map((e) => e.path) : []);
   const ids = new Set(before?.connections.map((c) => c.id) ?? []);
   const keep = <T>(d: Record<string, T>, known: Set<string>) => Object.fromEntries(Object.entries(d).filter(([k, v]) => known.has(k) && v !== k));
   const outIds = keep(idDeltas, paths);
   const outConns = keep(connectionDeltas, ids);
-  const after = changed ? build(project, file, text).diagrams.find((d) => d.file === file) : before;
+  const after = last ? last.diagrams.find((d) => d.file === file) : before;
   const movedTo = new Set(Object.values(outIds));
   const renamedTo = new Set(Object.values(outConns));
   const created = {
@@ -127,19 +133,23 @@ interface Plan {
   expect: Expectation;
 }
 
-function editOnce(project: ProjectInput, file: string, source: string, op: EditOp): EditResult {
+function editOnce(project: ProjectInput, file: string, source: string, op: EditOp): { result: EditResult; before?: Project; after?: Project } {
   const norm = formatText(file, source);
-  if (norm.error) return fail(norm.error);
+  if (norm.error) return { result: fail(norm.error) };
   const before = build(project, file, norm.text!);
   const idx = new Index(file, norm.text!, before);
   const plan = planEdit(idx, op);
 
   const printed = formatText(file, plan.text);
-  if (printed.error) return fail(`internal: the edit produced text the formatter refuses (${printed.error}); nothing was changed`);
+  if (printed.error) return { result: fail(`internal: the edit produced text the formatter refuses (${printed.error}); nothing was changed`) };
   const text = printed.text!;
   const after = build(project, file, text);
   const connectionDeltas = verify(idx, plan, file, text, after);
-  return { ok: true, text, changed: text !== norm.text, idDeltas: plan.idDeltas, connectionDeltas, droppedComments: plan.dropped, created: { elements: [], connections: [] } };
+  return {
+    result: { ok: true, text, changed: text !== norm.text, idDeltas: plan.idDeltas, connectionDeltas, droppedComments: plan.dropped, created: { elements: [], connections: [] } },
+    before,
+    after,
+  };
 }
 
 function build(project: ProjectInput, file: string, text: string): Project {

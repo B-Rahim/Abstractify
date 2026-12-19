@@ -231,7 +231,10 @@ export class EditorModel {
   anchor(file: string, view: string, edgeId: string, end: 'source' | 'target', anchor: Anchor | undefined): void {
     const sc = this.sidecars[file];
     if (!sc?.views[view]?.view.edges.some((e) => e.id === edgeId)) return;
-    this.sidecars[file] = setAnchor(sc, view, edgeId, end, anchor);
+    const next = setAnchor(sc, view, edgeId, end, anchor);
+    // Refused: a port (or the frame it leaves inwards) decides where this end attaches.
+    if (next === sc) return void this.rebuild('this end attaches through its port, not a point');
+    this.sidecars[file] = next;
     void this.rebuild(anchor ? 'attached' : 'detached');
   }
 

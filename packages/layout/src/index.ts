@@ -103,7 +103,7 @@ export async function relayoutView(diagram: Diagram, sidecar: Sidecar, viewId: s
 }
 
 export { moveNodes, resizeNode, setAnchor, applyIdDeltas, type NodeMove } from './edit.js';
-export { anchorPoint } from './reconcile.js';
+export { anchorPoint, anchorable } from './reconcile.js';
 
 /**
  * Everything the stored view holds besides coordinates: nodes, roles, labels,
