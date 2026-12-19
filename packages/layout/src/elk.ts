@@ -7,7 +7,7 @@ import type { GraphNode, ViewGraph } from './views.js';
 // Options borrowed from D2's and Mermaid's ELK adapters (docs/research/reference-tools.md).
 const ROOT_OPTIONS: LayoutOptions = {
   'elk.algorithm': 'layered',
-  'elk.direction': 'RIGHT',
+  'elk.direction': 'DOWN',
   'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
   'elk.edgeRouting': 'ORTHOGONAL',
   'elk.json.shapeCoords': 'ROOT',
@@ -45,12 +45,26 @@ const BLOCK_OPTIONS: LayoutOptions = {
 };
 
 const PORT = 10;
+
+/** Changes whenever layout settings change, so stored layouts are not reused across them. */
+export const LAYOUT_FINGERPRINT = JSON.stringify([ROOT_OPTIONS, FRAME_OPTIONS, BLOCK_OPTIONS, PORT, 'auto-direction', 3]);
 // elkjs is CommonJS with ESM-style typings: unwrap the default export by hand.
 type ElkLayouter = { layout(graph: ElkNode): Promise<ElkNode> };
 const ElkCtor = ((ElkModule as unknown as { default?: unknown }).default ?? ElkModule) as new () => ElkLayouter;
 const elk = new ElkCtor();
 
+/**
+ * Lays out a view in both directions and keeps the one closer to a screen's
+ * shape (16:10): pipelines read left to right, hubs and stacks top to bottom.
+ */
 export async function layoutGraph(g: ViewGraph, diagram: string): Promise<View> {
+  const down = await layoutGraphIn(g, diagram, 'DOWN');
+  const right = await layoutGraphIn(g, diagram, 'RIGHT');
+  const score = (v: View) => Math.abs(Math.log(Math.max(v.width, 1) / Math.max(v.height, 1) / 1.6));
+  return score(right) < score(down) - 0.05 ? right : down;
+}
+
+async function layoutGraphIn(g: ViewGraph, diagram: string, direction: 'DOWN' | 'RIGHT'): Promise<View> {
   const portIds = new Map<string, { node: GraphNode; port: string }>();
   const elkIdOf = (n: GraphNode, port?: string) => (port ? `${n.id}::${port}` : n.id);
 
@@ -73,16 +87,16 @@ export async function layoutGraph(g: ViewGraph, diagram: string): Promise<View> 
       return {
         id: n.id,
         width: Math.max(size.width, labelW),
-        height: size.height + 8,
+        height: size.height,
         ports,
-        labels: [{ text: n.label, width: labelW, height: 44 }],
-        layoutOptions: { ...BLOCK_OPTIONS, 'elk.nodeSize.minimum': `(${Math.max(size.width, labelW)}, ${size.height + 8})` },
+        labels: [{ text: n.label, width: labelW, height: 30 }],
+        layoutOptions: { ...BLOCK_OPTIONS, 'elk.nodeSize.minimum': `(${Math.max(size.width, labelW)}, ${size.height})` },
       };
     }
     return { id: n.id, width: size.width, height: size.height, ports };
   };
 
-  const root: ElkNode = { id: '__root', layoutOptions: ROOT_OPTIONS, children: g.roots.map(toElk), edges: [] };
+  const root: ElkNode = { id: '__root', layoutOptions: { ...ROOT_OPTIONS, 'elk.direction': direction }, children: g.roots.map(toElk), edges: [] };
 
   // Each edge goes into its ends' lowest common frame (Mermaid does the same).
   const elkNodes = new Map<string, ElkNode>();

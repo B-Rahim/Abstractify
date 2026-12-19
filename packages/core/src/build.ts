@@ -230,7 +230,6 @@ class Builder {
     if (kind) {
       el.kindLabel = kind.label;
       el.shape = kind.shape;
-      el.style = { ...kind.style };
     }
 
     const scope: Scope = { element: el, children: el.children };

@@ -1,0 +1,1593 @@
+{
+ "version": 1,
+ "views": {
+  "": {
+   "hash": "fcf488b4",
+   "view": {
+    "id": "",
+    "diagram": "system.abs",
+    "title": "",
+    "width": 536,
+    "height": 1894,
+    "nodes": [
+     {
+      "id": "node",
+      "role": "frame",
+      "label": "Field node",
+      "drillable": true,
+      "x": 24,
+      "y": 24,
+      "width": 451,
+      "height": 454,
+      "ports": [],
+      "element": "node"
+     },
+     {
+      "id": "node.mcu",
+      "role": "element",
+      "label": "Controller",
+      "drillable": false,
+      "x": 186,
+      "y": 262,
+      "width": 120,
+      "height": 69,
+      "ports": [],
+      "element": "node.mcu",
+      "parent": "node"
+     },
+     {
+      "id": "node.soil",
+      "role": "element",
+      "label": "Soil moisture",
+      "drillable": false,
+      "x": 326,
+      "y": 127,
+      "width": 127,
+      "height": 69,
+      "ports": [],
+      "element": "node.soil",
+      "parent": "node"
+     },
+     {
+      "id": "node.rain",
+      "role": "element",
+      "label": "Rain gauge",
+      "drillable": false,
+      "x": 186,
+      "y": 142,
+      "width": 120,
+      "height": 54,
+      "ports": [],
+      "element": "node.rain",
+      "parent": "node"
+     },
+     {
+      "id": "node.valve",
+      "role": "element",
+      "label": "Water valve",
+      "drillable": false,
+      "x": 166,
+      "y": 387,
+      "width": 120,
+      "height": 69,
+      "ports": [],
+      "element": "node.valve",
+      "parent": "node"
+     },
+     {
+      "id": "node.pwr",
+      "role": "block",
+      "label": "Power",
+      "drillable": true,
+      "x": 46,
+      "y": 70,
+      "width": 120,
+      "height": 126,
+      "ports": [
+       {
+        "id": "in:node.pwr.ldo",
+        "label": "3.3 V regulator",
+        "explicit": false,
+        "side": "bottom",
+        "x": 101,
+        "y": 196,
+        "width": 10,
+        "height": 10,
+        "inner": "node.pwr.ldo"
+       }
+      ],
+      "element": "node.pwr",
+      "parent": "node"
+     },
+     {
+      "id": "radio",
+      "role": "block",
+      "label": "LoRa link",
+      "drillable": true,
+      "x": 236,
+      "y": 713,
+      "width": 120,
+      "height": 126,
+      "ports": [
+       {
+        "id": "uart",
+        "label": "UART",
+        "explicit": true,
+        "side": "top",
+        "x": 291,
+        "y": 703,
+        "width": 10,
+        "height": 10
+       },
+       {
+        "id": "rf",
+        "label": "RF",
+        "explicit": true,
+        "side": "bottom",
+        "x": 291,
+        "y": 839,
+        "width": 10,
+        "height": 10
+       }
+      ],
+      "element": "radio"
+     },
+     {
+      "id": "backend",
+      "role": "frame",
+      "label": "Cloud backend",
+      "drillable": true,
+      "x": 85.3,
+      "y": 998,
+      "width": 328.3,
+      "height": 653,
+      "ports": [],
+      "element": "backend"
+     },
+     {
+      "id": "backend.gateway",
+      "role": "element",
+      "label": "Network server",
+      "drillable": false,
+      "x": 244.7,
+      "y": 1294,
+      "width": 134,
+      "height": 69,
+      "ports": [],
+      "element": "backend.gateway",
+      "parent": "backend"
+     },
+     {
+      "id": "backend.api",
+      "role": "element",
+      "label": "Ingest API",
+      "drillable": false,
+      "x": 271.7,
+      "y": 1419,
+      "width": 120,
+      "height": 69,
+      "ports": [],
+      "element": "backend.api",
+      "parent": "backend"
+     },
+     {
+      "id": "backend.db",
+      "role": "element",
+      "label": "Telemetry DB",
+      "drillable": false,
+      "x": 127.3,
+      "y": 1544,
+      "width": 120,
+      "height": 85,
+      "ports": [],
+      "element": "backend.db",
+      "parent": "backend"
+     },
+     {
+      "id": "backend.rules",
+      "role": "element",
+      "label": "Rules engine",
+      "drillable": false,
+      "x": 107.3,
+      "y": 1044,
+      "width": 120,
+      "height": 69,
+      "ports": [],
+      "element": "backend.rules",
+      "parent": "backend"
+     },
+     {
+      "id": "backend.queue",
+      "role": "element",
+      "label": "Commands",
+      "drillable": false,
+      "x": 229.3,
+      "y": 1169,
+      "width": 120,
+      "height": 69,
+      "ports": [],
+      "element": "backend.queue",
+      "parent": "backend"
+     },
+     {
+      "id": "farmer",
+      "role": "element",
+      "label": "Farmer",
+      "drillable": false,
+      "x": 404,
+      "y": 547,
+      "width": 96,
+      "height": 92,
+      "ports": [],
+      "element": "farmer"
+     },
+     {
+      "id": "app",
+      "role": "element",
+      "label": "Mobile app",
+      "drillable": false,
+      "x": 392,
+      "y": 741.5,
+      "width": 120,
+      "height": 69,
+      "ports": [],
+      "element": "app"
+     },
+     {
+      "id": "weather",
+      "role": "element",
+      "label": "Weather service",
+      "drillable": false,
+      "x": 35.8,
+      "y": 1800,
+      "width": 161,
+      "height": 70,
+      "ports": [],
+      "element": "weather"
+     }
+    ],
+    "edges": [
+     {
+      "id": "node.soil->node.mcu",
+      "connection": "node.soil->node.mcu",
+      "source": "node.soil",
+      "target": "node.mcu",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 389.5,
+        "y": 196
+       },
+       {
+        "x": 389.5,
+        "y": 252
+       },
+       {
+        "x": 276,
+        "y": 252
+       },
+       {
+        "x": 276,
+        "y": 262
+       }
+      ],
+      "label": "ADC",
+      "labelBox": {
+       "x": 356.5,
+       "y": 226,
+       "width": 31,
+       "height": 16
+      }
+     },
+     {
+      "id": "node.rain->node.mcu",
+      "connection": "node.rain->node.mcu",
+      "source": "node.rain",
+      "target": "node.mcu",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 246,
+        "y": 196
+       },
+       {
+        "x": 246,
+        "y": 262
+       }
+      ],
+      "label": "pulse counter",
+      "labelBox": {
+       "x": 160,
+       "y": 226,
+       "width": 84,
+       "height": 16
+      }
+     },
+     {
+      "id": "node.mcu->node.valve",
+      "connection": "node.mcu->node.valve",
+      "source": "node.mcu",
+      "target": "node.valve",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 226,
+        "y": 331
+       },
+       {
+        "x": 226,
+        "y": 387
+       }
+      ],
+      "label": "GPIO",
+      "labelBox": {
+       "x": 186,
+       "y": 351,
+       "width": 38,
+       "height": 16
+      }
+     },
+     {
+      "id": "node.pwr.ldo->node.mcu",
+      "connection": "node.pwr.ldo->node.mcu",
+      "source": "node.pwr",
+      "target": "node.mcu",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 106,
+        "y": 206
+       },
+       {
+        "x": 106,
+        "y": 252
+       },
+       {
+        "x": 216,
+        "y": 252
+       },
+       {
+        "x": 216,
+        "y": 262
+       }
+      ],
+      "sourcePort": "in:node.pwr.ldo",
+      "label": "3.3 V",
+      "labelBox": {
+       "x": 66,
+       "y": 226,
+       "width": 38,
+       "height": 16
+      }
+     },
+     {
+      "id": "backend.gateway->backend.api",
+      "connection": "backend.gateway->backend.api",
+      "source": "backend.gateway",
+      "target": "backend.api",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 311.7,
+        "y": 1363
+       },
+       {
+        "x": 311.7,
+        "y": 1419
+       }
+      ],
+      "label": "decoded uplinks",
+      "labelBox": {
+       "x": 215.7,
+       "y": 1383,
+       "width": 94,
+       "height": 16
+      }
+     },
+     {
+      "id": "backend.api->backend.db",
+      "connection": "backend.api->backend.db",
+      "source": "backend.api",
+      "target": "backend.db",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 331.7,
+        "y": 1488
+       },
+       {
+        "x": 331.7,
+        "y": 1534
+       },
+       {
+        "x": 207.3,
+        "y": 1534
+       },
+       {
+        "x": 207.3,
+        "y": 1544
+       }
+      ],
+      "label": "writes",
+      "labelBox": {
+       "x": 334.7,
+       "y": 1508,
+       "width": 44,
+       "height": 16
+      }
+     },
+     {
+      "id": "backend.rules->backend.db",
+      "connection": "backend.rules->backend.db",
+      "source": "backend.rules",
+      "target": "backend.db",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 167.3,
+        "y": 1113
+       },
+       {
+        "x": 167.3,
+        "y": 1544
+       }
+      ],
+      "label": "reads",
+      "labelBox": {
+       "x": 170.3,
+       "y": 1320.5,
+       "width": 41,
+       "height": 16
+      }
+     },
+     {
+      "id": "backend.rules->backend.queue",
+      "connection": "backend.rules->backend.queue",
+      "source": "backend.rules",
+      "target": "backend.queue",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 197.3,
+        "y": 1113
+       },
+       {
+        "x": 197.3,
+        "y": 1123
+       },
+       {
+        "x": 289.3,
+        "y": 1123
+       },
+       {
+        "x": 289.3,
+        "y": 1169
+       }
+      ],
+      "label": "watering commands",
+      "labelBox": {
+       "x": 178.3,
+       "y": 1133,
+       "width": 109,
+       "height": 16
+      }
+     },
+     {
+      "id": "backend.queue->backend.gateway",
+      "connection": "backend.queue->backend.gateway",
+      "source": "backend.queue",
+      "target": "backend.gateway",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 289.3,
+        "y": 1238
+       },
+       {
+        "x": 289.3,
+        "y": 1294
+       }
+      ],
+      "label": "downlinks",
+      "labelBox": {
+       "x": 227.3,
+       "y": 1258,
+       "width": 60,
+       "height": 16
+      }
+     },
+     {
+      "id": "node.mcu<->radio.uart",
+      "connection": "node.mcu<->radio.uart",
+      "source": "node.mcu",
+      "target": "radio",
+      "direction": "both",
+      "points": [
+       {
+        "x": 266,
+        "y": 331
+       },
+       {
+        "x": 266,
+        "y": 341
+       },
+       {
+        "x": 296,
+        "y": 341
+       },
+       {
+        "x": 296,
+        "y": 703
+       }
+      ],
+      "targetPort": "uart",
+      "label": "UART",
+      "labelBox": {
+       "x": 256,
+       "y": 585,
+       "width": 38,
+       "height": 16
+      }
+     },
+     {
+      "id": "radio.rf<->backend.gateway",
+      "connection": "radio.rf<->backend.gateway",
+      "source": "radio",
+      "target": "backend.gateway",
+      "direction": "both",
+      "points": [
+       {
+        "x": 296,
+        "y": 849
+       },
+       {
+        "x": 296,
+        "y": 951
+       },
+       {
+        "x": 359.3,
+        "y": 951
+       },
+       {
+        "x": 359.3,
+        "y": 1284
+       },
+       {
+        "x": 334,
+        "y": 1284
+       },
+       {
+        "x": 334,
+        "y": 1294
+       }
+      ],
+      "sourcePort": "rf",
+      "label": "LoRaWAN",
+      "labelBox": {
+       "x": 237,
+       "y": 913,
+       "width": 57,
+       "height": 16
+      }
+     },
+     {
+      "id": "backend.rules->weather",
+      "connection": "backend.rules->weather",
+      "source": "backend.rules",
+      "target": "weather",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 137.3,
+        "y": 1113
+       },
+       {
+        "x": 137.3,
+        "y": 1123
+       },
+       {
+        "x": 116.3,
+        "y": 1123
+       },
+       {
+        "x": 116.3,
+        "y": 1800
+       }
+      ],
+      "label": "forecast",
+      "labelBox": {
+       "x": 55.3,
+       "y": 1720,
+       "width": 59,
+       "height": 16
+      }
+     },
+     {
+      "id": "farmer->app",
+      "connection": "farmer->app",
+      "source": "farmer",
+      "target": "app",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 452,
+        "y": 639
+       },
+       {
+        "x": 452,
+        "y": 741.5
+       }
+      ]
+     },
+     {
+      "id": "app->backend.api",
+      "connection": "app->backend.api",
+      "source": "app",
+      "target": "backend.api",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 452,
+        "y": 810.5
+       },
+       {
+        "x": 452,
+        "y": 951
+       },
+       {
+        "x": 388.7,
+        "y": 951
+       },
+       {
+        "x": 388.7,
+        "y": 1409
+       },
+       {
+        "x": 351.7,
+        "y": 1409
+       },
+       {
+        "x": 351.7,
+        "y": 1419
+       }
+      ],
+      "label": "HTTPS",
+      "labelBox": {
+       "x": 455,
+       "y": 913,
+       "width": 44,
+       "height": 16
+      }
+     }
+    ]
+   }
+  },
+  "node": {
+   "hash": "da97ba88",
+   "view": {
+    "id": "node",
+    "diagram": "system.abs",
+    "title": "Field node",
+    "width": 499,
+    "height": 679,
+    "nodes": [
+     {
+      "id": "node",
+      "role": "frame",
+      "label": "Field node",
+      "drillable": true,
+      "x": 24,
+      "y": 24,
+      "width": 451,
+      "height": 454,
+      "ports": [],
+      "element": "node"
+     },
+     {
+      "id": "node.mcu",
+      "role": "element",
+      "label": "Controller",
+      "drillable": false,
+      "x": 186,
+      "y": 262,
+      "width": 120,
+      "height": 69,
+      "ports": [],
+      "element": "node.mcu",
+      "parent": "node"
+     },
+     {
+      "id": "node.soil",
+      "role": "element",
+      "label": "Soil moisture",
+      "drillable": false,
+      "x": 326,
+      "y": 127,
+      "width": 127,
+      "height": 69,
+      "ports": [],
+      "element": "node.soil",
+      "parent": "node"
+     },
+     {
+      "id": "node.rain",
+      "role": "element",
+      "label": "Rain gauge",
+      "drillable": false,
+      "x": 186,
+      "y": 142,
+      "width": 120,
+      "height": 54,
+      "ports": [],
+      "element": "node.rain",
+      "parent": "node"
+     },
+     {
+      "id": "node.valve",
+      "role": "element",
+      "label": "Water valve",
+      "drillable": false,
+      "x": 166,
+      "y": 387,
+      "width": 120,
+      "height": 69,
+      "ports": [],
+      "element": "node.valve",
+      "parent": "node"
+     },
+     {
+      "id": "node.pwr",
+      "role": "block",
+      "label": "Power",
+      "drillable": true,
+      "x": 46,
+      "y": 70,
+      "width": 120,
+      "height": 126,
+      "ports": [
+       {
+        "id": "in:node.pwr.ldo",
+        "label": "3.3 V regulator",
+        "explicit": false,
+        "side": "bottom",
+        "x": 101,
+        "y": 196,
+        "width": 10,
+        "height": 10,
+        "inner": "node.pwr.ldo"
+       }
+      ],
+      "element": "node.pwr",
+      "parent": "node"
+     },
+     {
+      "id": "stub:radio.uart",
+      "role": "stub",
+      "label": "LoRa link · UART",
+      "drillable": false,
+      "x": 237.5,
+      "y": 627,
+      "width": 117,
+      "height": 28,
+      "ports": [],
+      "element": "radio"
+     }
+    ],
+    "edges": [
+     {
+      "id": "node.soil->node.mcu",
+      "connection": "node.soil->node.mcu",
+      "source": "node.soil",
+      "target": "node.mcu",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 389.5,
+        "y": 196
+       },
+       {
+        "x": 389.5,
+        "y": 252
+       },
+       {
+        "x": 276,
+        "y": 252
+       },
+       {
+        "x": 276,
+        "y": 262
+       }
+      ],
+      "label": "ADC",
+      "labelBox": {
+       "x": 356.5,
+       "y": 226,
+       "width": 31,
+       "height": 16
+      }
+     },
+     {
+      "id": "node.rain->node.mcu",
+      "connection": "node.rain->node.mcu",
+      "source": "node.rain",
+      "target": "node.mcu",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 246,
+        "y": 196
+       },
+       {
+        "x": 246,
+        "y": 262
+       }
+      ],
+      "label": "pulse counter",
+      "labelBox": {
+       "x": 160,
+       "y": 226,
+       "width": 84,
+       "height": 16
+      }
+     },
+     {
+      "id": "node.mcu->node.valve",
+      "connection": "node.mcu->node.valve",
+      "source": "node.mcu",
+      "target": "node.valve",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 226,
+        "y": 331
+       },
+       {
+        "x": 226,
+        "y": 387
+       }
+      ],
+      "label": "GPIO",
+      "labelBox": {
+       "x": 186,
+       "y": 351,
+       "width": 38,
+       "height": 16
+      }
+     },
+     {
+      "id": "node.pwr.ldo->node.mcu",
+      "connection": "node.pwr.ldo->node.mcu",
+      "source": "node.pwr",
+      "target": "node.mcu",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 106,
+        "y": 206
+       },
+       {
+        "x": 106,
+        "y": 252
+       },
+       {
+        "x": 216,
+        "y": 252
+       },
+       {
+        "x": 216,
+        "y": 262
+       }
+      ],
+      "sourcePort": "in:node.pwr.ldo",
+      "label": "3.3 V",
+      "labelBox": {
+       "x": 66,
+       "y": 226,
+       "width": 38,
+       "height": 16
+      }
+     },
+     {
+      "id": "node.mcu<->radio.uart",
+      "connection": "node.mcu<->radio.uart",
+      "source": "node.mcu",
+      "target": "stub:radio.uart",
+      "direction": "both",
+      "points": [
+       {
+        "x": 266,
+        "y": 331
+       },
+       {
+        "x": 266,
+        "y": 341
+       },
+       {
+        "x": 296,
+        "y": 341
+       },
+       {
+        "x": 296,
+        "y": 627
+       }
+      ],
+      "label": "UART",
+      "labelBox": {
+       "x": 256,
+       "y": 547,
+       "width": 38,
+       "height": 16
+      }
+     }
+    ]
+   }
+  },
+  "node.pwr": {
+   "hash": "2addff8b",
+   "view": {
+    "id": "node.pwr",
+    "diagram": "system.abs",
+    "title": "Power",
+    "width": 240,
+    "height": 611,
+    "nodes": [
+     {
+      "id": "node.pwr",
+      "role": "frame",
+      "label": "Power",
+      "drillable": true,
+      "x": 24,
+      "y": 24,
+      "width": 192,
+      "height": 374,
+      "ports": [],
+      "element": "node.pwr"
+     },
+     {
+      "id": "node.pwr.panel",
+      "role": "element",
+      "label": "Solar panel",
+      "drillable": false,
+      "x": 60,
+      "y": 70,
+      "width": 120,
+      "height": 69,
+      "ports": [],
+      "element": "node.pwr.panel",
+      "parent": "node.pwr"
+     },
+     {
+      "id": "node.pwr.mppt",
+      "role": "element",
+      "label": "Charge controller",
+      "drillable": false,
+      "x": 46,
+      "y": 159,
+      "width": 148,
+      "height": 54,
+      "ports": [],
+      "element": "node.pwr.mppt",
+      "parent": "node.pwr"
+     },
+     {
+      "id": "node.pwr.batt",
+      "role": "element",
+      "label": "Battery",
+      "drillable": false,
+      "x": 60,
+      "y": 233,
+      "width": 120,
+      "height": 69,
+      "ports": [],
+      "element": "node.pwr.batt",
+      "parent": "node.pwr"
+     },
+     {
+      "id": "node.pwr.ldo",
+      "role": "element",
+      "label": "3.3 V regulator",
+      "drillable": false,
+      "x": 53.5,
+      "y": 322,
+      "width": 133,
+      "height": 54,
+      "ports": [],
+      "element": "node.pwr.ldo",
+      "parent": "node.pwr"
+     },
+     {
+      "id": "stub:node.mcu",
+      "role": "stub",
+      "label": "Controller",
+      "drillable": false,
+      "x": 77.5,
+      "y": 547,
+      "width": 85,
+      "height": 40,
+      "ports": [],
+      "element": "node.mcu",
+      "context": "Field node"
+     }
+    ],
+    "edges": [
+     {
+      "id": "node.pwr.panel->node.pwr.mppt",
+      "connection": "node.pwr.panel->node.pwr.mppt",
+      "source": "node.pwr.panel",
+      "target": "node.pwr.mppt",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 120,
+        "y": 139
+       },
+       {
+        "x": 120,
+        "y": 159
+       }
+      ]
+     },
+     {
+      "id": "node.pwr.mppt->node.pwr.batt",
+      "connection": "node.pwr.mppt->node.pwr.batt",
+      "source": "node.pwr.mppt",
+      "target": "node.pwr.batt",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 120,
+        "y": 213
+       },
+       {
+        "x": 120,
+        "y": 233
+       }
+      ]
+     },
+     {
+      "id": "node.pwr.batt->node.pwr.ldo",
+      "connection": "node.pwr.batt->node.pwr.ldo",
+      "source": "node.pwr.batt",
+      "target": "node.pwr.ldo",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 120,
+        "y": 302
+       },
+       {
+        "x": 120,
+        "y": 322
+       }
+      ]
+     },
+     {
+      "id": "node.pwr.ldo->node.mcu",
+      "connection": "node.pwr.ldo->node.mcu",
+      "source": "node.pwr.ldo",
+      "target": "stub:node.mcu",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 120,
+        "y": 376
+       },
+       {
+        "x": 120,
+        "y": 547
+       }
+      ],
+      "label": "3.3 V",
+      "labelBox": {
+       "x": 80,
+       "y": 467,
+       "width": 38,
+       "height": 16
+      }
+     }
+    ]
+   }
+  },
+  "radio": {
+   "hash": "6fda5a4b",
+   "view": {
+    "id": "radio",
+    "diagram": "system.abs",
+    "title": "LoRa link",
+    "width": 212,
+    "height": 343,
+    "nodes": [
+     {
+      "id": "radio",
+      "role": "frame",
+      "label": "LoRa link",
+      "drillable": true,
+      "x": 24,
+      "y": 48,
+      "width": 164,
+      "height": 247,
+      "ports": [
+       {
+        "id": "uart",
+        "label": "UART",
+        "explicit": true,
+        "side": "top",
+        "x": 101,
+        "y": 38,
+        "width": 10,
+        "height": 10
+       },
+       {
+        "id": "rf",
+        "label": "RF",
+        "explicit": true,
+        "side": "bottom",
+        "x": 101,
+        "y": 295,
+        "width": 10,
+        "height": 10
+       }
+      ],
+      "element": "radio"
+     },
+     {
+      "id": "radio.tx",
+      "role": "element",
+      "label": "Transceiver",
+      "drillable": false,
+      "x": 46,
+      "y": 107,
+      "width": 120,
+      "height": 69,
+      "ports": [],
+      "element": "radio.tx",
+      "parent": "radio"
+     },
+     {
+      "id": "radio.ant",
+      "role": "element",
+      "label": "Antenna",
+      "drillable": false,
+      "x": 70,
+      "y": 196,
+      "width": 72,
+      "height": 64,
+      "ports": [],
+      "element": "radio.ant",
+      "parent": "radio"
+     }
+    ],
+    "edges": [
+     {
+      "id": "radio.uart->radio.tx",
+      "connection": "radio.uart->radio.tx",
+      "source": "radio",
+      "target": "radio.tx",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 106,
+        "y": 38
+       },
+       {
+        "x": 106,
+        "y": 107
+       }
+      ],
+      "sourcePort": "uart"
+     },
+     {
+      "id": "radio.tx->radio.ant",
+      "connection": "radio.tx->radio.ant",
+      "source": "radio.tx",
+      "target": "radio.ant",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 106,
+        "y": 176
+       },
+       {
+        "x": 106,
+        "y": 196
+       }
+      ]
+     },
+     {
+      "id": "radio.ant->radio.rf",
+      "connection": "radio.ant->radio.rf",
+      "source": "radio.ant",
+      "target": "radio",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 106,
+        "y": 260
+       },
+       {
+        "x": 106,
+        "y": 305
+       }
+      ],
+      "targetPort": "rf"
+     }
+    ]
+   }
+  },
+  "backend": {
+   "hash": "76f202c7",
+   "view": {
+    "id": "backend",
+    "diagram": "system.abs",
+    "title": "Cloud backend",
+    "width": 477.9166666666667,
+    "height": 1055,
+    "nodes": [
+     {
+      "id": "backend",
+      "role": "frame",
+      "label": "Cloud backend",
+      "drillable": true,
+      "x": 54,
+      "y": 201,
+      "width": 328.3,
+      "height": 653,
+      "ports": [],
+      "element": "backend"
+     },
+     {
+      "id": "backend.gateway",
+      "role": "element",
+      "label": "Network server",
+      "drillable": false,
+      "x": 213.3,
+      "y": 497,
+      "width": 134,
+      "height": 69,
+      "ports": [],
+      "element": "backend.gateway",
+      "parent": "backend"
+     },
+     {
+      "id": "backend.api",
+      "role": "element",
+      "label": "Ingest API",
+      "drillable": false,
+      "x": 240.3,
+      "y": 622,
+      "width": 120,
+      "height": 69,
+      "ports": [],
+      "element": "backend.api",
+      "parent": "backend"
+     },
+     {
+      "id": "backend.db",
+      "role": "element",
+      "label": "Telemetry DB",
+      "drillable": false,
+      "x": 96,
+      "y": 747,
+      "width": 120,
+      "height": 85,
+      "ports": [],
+      "element": "backend.db",
+      "parent": "backend"
+     },
+     {
+      "id": "backend.rules",
+      "role": "element",
+      "label": "Rules engine",
+      "drillable": false,
+      "x": 76,
+      "y": 247,
+      "width": 120,
+      "height": 69,
+      "ports": [],
+      "element": "backend.rules",
+      "parent": "backend"
+     },
+     {
+      "id": "backend.queue",
+      "role": "element",
+      "label": "Commands",
+      "drillable": false,
+      "x": 198,
+      "y": 372,
+      "width": 120,
+      "height": 69,
+      "ports": [],
+      "element": "backend.queue",
+      "parent": "backend"
+     },
+     {
+      "id": "stub:radio.rf",
+      "role": "stub",
+      "label": "LoRa link · RF",
+      "drillable": false,
+      "x": 226.9,
+      "y": 24,
+      "width": 103,
+      "height": 28,
+      "ports": [],
+      "element": "radio"
+     },
+     {
+      "id": "stub:weather",
+      "role": "stub",
+      "label": "Weather service",
+      "drillable": false,
+      "x": 27.5,
+      "y": 1003,
+      "width": 115,
+      "height": 28,
+      "ports": [],
+      "element": "weather"
+     },
+     {
+      "id": "stub:app",
+      "role": "stub",
+      "label": "Mobile app",
+      "drillable": false,
+      "x": 365.9,
+      "y": 24,
+      "width": 82,
+      "height": 28,
+      "ports": [],
+      "element": "app"
+     }
+    ],
+    "edges": [
+     {
+      "id": "backend.gateway->backend.api",
+      "connection": "backend.gateway->backend.api",
+      "source": "backend.gateway",
+      "target": "backend.api",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 280.3,
+        "y": 566
+       },
+       {
+        "x": 280.3,
+        "y": 622
+       }
+      ],
+      "label": "decoded uplinks",
+      "labelBox": {
+       "x": 184.3,
+       "y": 586,
+       "width": 94,
+       "height": 16
+      }
+     },
+     {
+      "id": "backend.api->backend.db",
+      "connection": "backend.api->backend.db",
+      "source": "backend.api",
+      "target": "backend.db",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 300.3,
+        "y": 691
+       },
+       {
+        "x": 300.3,
+        "y": 737
+       },
+       {
+        "x": 176,
+        "y": 737
+       },
+       {
+        "x": 176,
+        "y": 747
+       }
+      ],
+      "label": "writes",
+      "labelBox": {
+       "x": 303.3,
+       "y": 711,
+       "width": 44,
+       "height": 16
+      }
+     },
+     {
+      "id": "backend.rules->backend.db",
+      "connection": "backend.rules->backend.db",
+      "source": "backend.rules",
+      "target": "backend.db",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 136,
+        "y": 316
+       },
+       {
+        "x": 136,
+        "y": 747
+       }
+      ],
+      "label": "reads",
+      "labelBox": {
+       "x": 139,
+       "y": 523.5,
+       "width": 41,
+       "height": 16
+      }
+     },
+     {
+      "id": "backend.rules->backend.queue",
+      "connection": "backend.rules->backend.queue",
+      "source": "backend.rules",
+      "target": "backend.queue",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 166,
+        "y": 316
+       },
+       {
+        "x": 166,
+        "y": 326
+       },
+       {
+        "x": 258,
+        "y": 326
+       },
+       {
+        "x": 258,
+        "y": 372
+       }
+      ],
+      "label": "watering commands",
+      "labelBox": {
+       "x": 147,
+       "y": 336,
+       "width": 109,
+       "height": 16
+      }
+     },
+     {
+      "id": "backend.queue->backend.gateway",
+      "connection": "backend.queue->backend.gateway",
+      "source": "backend.queue",
+      "target": "backend.gateway",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 258,
+        "y": 441
+       },
+       {
+        "x": 258,
+        "y": 497
+       }
+      ],
+      "label": "downlinks",
+      "labelBox": {
+       "x": 196,
+       "y": 461,
+       "width": 60,
+       "height": 16
+      }
+     },
+     {
+      "id": "radio.rf<->backend.gateway",
+      "connection": "radio.rf<->backend.gateway",
+      "source": "stub:radio.rf",
+      "target": "backend.gateway",
+      "direction": "both",
+      "points": [
+       {
+        "x": 278.4,
+        "y": 52
+       },
+       {
+        "x": 278.4,
+        "y": 154
+       },
+       {
+        "x": 328,
+        "y": 154
+       },
+       {
+        "x": 328,
+        "y": 487
+       },
+       {
+        "x": 302.7,
+        "y": 487
+       },
+       {
+        "x": 302.7,
+        "y": 497
+       }
+      ],
+      "label": "LoRaWAN",
+      "labelBox": {
+       "x": 219.4,
+       "y": 116,
+       "width": 57,
+       "height": 16
+      }
+     },
+     {
+      "id": "backend.rules->weather",
+      "connection": "backend.rules->weather",
+      "source": "backend.rules",
+      "target": "stub:weather",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 106,
+        "y": 316
+       },
+       {
+        "x": 106,
+        "y": 326
+       },
+       {
+        "x": 85,
+        "y": 326
+       },
+       {
+        "x": 85,
+        "y": 1003
+       }
+      ],
+      "label": "forecast",
+      "labelBox": {
+       "x": 24,
+       "y": 923,
+       "width": 59,
+       "height": 16
+      }
+     },
+     {
+      "id": "app->backend.api",
+      "connection": "app->backend.api",
+      "source": "stub:app",
+      "target": "backend.api",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 406.9,
+        "y": 52
+       },
+       {
+        "x": 406.9,
+        "y": 154
+       },
+       {
+        "x": 357.3,
+        "y": 154
+       },
+       {
+        "x": 357.3,
+        "y": 612
+       },
+       {
+        "x": 320.3,
+        "y": 612
+       },
+       {
+        "x": 320.3,
+        "y": 622
+       }
+      ],
+      "label": "HTTPS",
+      "labelBox": {
+       "x": 409.9,
+       "y": 116,
+       "width": 44,
+       "height": 16
+      }
+     }
+    ]
+   }
+  }
+ }
+}

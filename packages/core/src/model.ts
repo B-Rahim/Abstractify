@@ -20,7 +20,7 @@ export interface Element {
   link?: string;
   tooltip?: string;
   tags: string[];
-  /** Inline style plus the kind's default style. Tag styles are applied by the renderer. */
+  /** Inline style only. The effective style is kind style < tag styles < inline style. */
   style: StyleMap;
   metadata: Record<string, AttrValue>;
   /** Whether the element is shown as a single block (drill in to see its children). */

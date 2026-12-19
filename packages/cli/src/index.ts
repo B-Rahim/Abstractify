@@ -1,0 +1,54 @@
+#!/usr/bin/env node
+import { Command } from 'commander';
+import { check, exportHtml, fmt, guideText } from './commands.js';
+import { serve } from './serve.js';
+
+const program = new Command()
+  .name('abstractify')
+  .description('Diagrams as code with drill-down: check, format, view and export Abstractify projects.')
+  .version('0.0.1');
+
+program
+  .command('check')
+  .description('validate a project and print problems (exit code 1 on errors)')
+  .argument('[dir]', 'project folder (holds abstractify.yml)', '.')
+  .action((dir: string) => {
+    process.exitCode = check(dir);
+  });
+
+program
+  .command('fmt')
+  .description('rewrite .abs files in canonical form')
+  .argument('[dir]', 'project folder', '.')
+  .option('--check', 'only list files that are not formatted (exit code 1 if any)')
+  .action((dir: string, opts: { check?: boolean }) => {
+    process.exitCode = fmt(dir, opts);
+  });
+
+program
+  .command('export')
+  .description('write a self-contained HTML viewer')
+  .argument('[dir]', 'project folder', '.')
+  .option('-o, --output <file>', 'output file (default: <dir>/out/index.html)')
+  .action(async (dir: string, opts: { output?: string }) => {
+    process.exitCode = await exportHtml(dir, opts);
+  });
+
+program
+  .command('serve')
+  .description('serve the viewer locally and reload it when files change')
+  .argument('[dir]', 'project folder', '.')
+  .option('-p, --port <port>', 'port', '4100')
+  .option('--host <host>', 'host', '127.0.0.1')
+  .action(async (dir: string, opts: { port: string; host: string }) => {
+    await serve(dir, { port: Number(opts.port), host: opts.host });
+  });
+
+program
+  .command('guide')
+  .description('print the DSL guide for AI agents')
+  .action(() => {
+    process.stdout.write(guideText());
+  });
+
+await program.parseAsync();

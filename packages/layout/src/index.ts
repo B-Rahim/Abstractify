@@ -1,5 +1,5 @@
 import type { Diagram } from '@abstractify/core';
-import { layoutGraph } from './elk.js';
+import { LAYOUT_FINGERPRINT, layoutGraph } from './elk.js';
 import type { View } from './types.js';
 import { buildViewGraph, viewIds, type ViewGraph } from './views.js';
 
@@ -52,7 +52,7 @@ export async function layoutDiagram(diagram: Diagram, previous?: Sidecar): Promi
 
 /** Everything that affects geometry: nodes, roles, labels, ports and edges. */
 function structureHash(g: ViewGraph): string {
-  const parts: string[] = [`v1|${g.id}`];
+  const parts: string[] = [`v1|${g.id}|${LAYOUT_FINGERPRINT}`];
   const walk = (n: ViewGraph['roots'][number], depth: number) => {
     const el = n.element;
     parts.push(`${depth}|${n.id}|${n.role}|${n.label}|${el?.shape ?? ''}|${el?.tech ?? ''}|${el?.kindLabel ?? ''}|${[...n.ports.keys()].join(',')}|${[...n.ports.values()].map((p) => p.label).join(',')}`);
@@ -71,3 +71,5 @@ function fnv1a(s: string): string {
   }
   return (h >>> 0).toString(16).padStart(8, '0');
 }
+
+export { buildBundle, viewKey, type ViewerBundle, type ElementInfo, type ConnectionInfo } from './bundle.js';
