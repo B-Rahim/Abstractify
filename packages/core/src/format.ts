@@ -30,7 +30,7 @@ const MAX_LINE = 100;
 const SECTION = { attr: 0, port: 1, elem: 2, conn: 3, styles: 4 } as const;
 
 type Item = ast.TopItem | ast.BodyItem;
-type Container = ast.Document | ast.Body | ast.Block | ast.Library | ast.Styles;
+type Container = ast.Document | ast.Body | ast.Block | ast.Library | ast.Styles | ast.ListValue;
 
 interface Comment {
   offset: number;
@@ -117,9 +117,10 @@ class Printer {
       const a: Attached = { leading, blankBefore: (gap.match(/\n/g)?.length ?? 0) >= 2 };
       const lineEnd = this.text.indexOf('\n', cst.end);
       const t = this.comments.find((c) => !c.attached && c.offset >= cst.end && c.end <= (lineEnd < 0 ? this.text.length : lineEnd));
-      // Only a one-line statement keeps a trailing comment: after a closing
-      // brace it would move to the opening line, so it leads the next one instead.
-      if (t && !cst.text.includes('\n') && this.text.slice(cst.end, t.offset).trim() === '') {
+      // A comment on the line where a statement ends belongs to that statement,
+      // also after a closing brace. It stays trailing only if the statement prints
+      // on one line; otherwise it is printed above the statement.
+      if (t && /^\s*,?\s*$/.test(this.text.slice(cst.end, t.offset))) {
         t.attached = true;
         a.trailing = t.text;
       }
@@ -150,6 +151,12 @@ class Printer {
     if (block) inner(block, block.entries);
     if (ast.isAttribute(node) && ast.isBlock(node.value)) {
       for (const e of node.value.entries) this.attachInside(e);
+    }
+    // A list with comments is printed one item per line, comments kept.
+    if (ast.isAttribute(node) && ast.isListValue(node.value) && this.hasComments(node.value)) {
+      const list = node.value;
+      const cst = list.$cstNode!;
+      this.attach(list, list.items, this.text.indexOf('[', cst.offset) + 1, cst.end - 1);
     }
   }
 
@@ -251,7 +258,8 @@ class Printer {
       if (out.length && (s.section !== prevSection || s.blankBefore || s.lines.length > 1 || prevMulti)) out.push('');
       out.push(...s.leading);
       if (s.cols) out.push(...alignGroup(stmts.slice(i, j)));
-      else s.lines.forEach((l, k) => out.push(l + (k === 0 && s.trailing ? ` ${s.trailing}` : '')));
+      else if (s.lines.length > 1) out.push(...(s.trailing ? [s.trailing] : []), ...s.lines);
+      else out.push(s.lines[0]! + (s.trailing ? ` ${s.trailing}` : ''));
       prevSection = s.section;
       i = j;
     }
@@ -274,6 +282,12 @@ class Printer {
     if (ast.isElement(item)) return [this.renderElement(item, depth)];
     if (ast.isModule(item)) return [{ section: SECTION.elem, lines: this.bodyLines(`module ${item.name}${label(item.label)}`, item.body, depth) }];
     if (ast.isConnection(item)) {
+      // A named chain is an error the checker reports; print it as written rather than duplicate the name.
+      if (item.name && item.steps.length > 1) {
+        const head = `${item.name} = ${item.from}${item.steps.map((st) => ` ${st.op} ${st.to}`).join('')}${label(item.label)}`;
+        const block = item.body ? this.withBlock('', item.body, depth) : [''];
+        return [{ section: SECTION.conn, lines: [`${head} ${block[0]}`.trimEnd(), ...block.slice(1)] }];
+      }
       const plan = this.placement.get(item);
       // Module bodies are not part of the file's element tree: print them as written.
       if (!plan || !here) {
@@ -300,8 +314,10 @@ class Printer {
     for (const c of kids) {
       const a = this.attached.get(c) ?? { leading: [], blankBefore: false };
       if (a.blankBefore && out.length) out.push('');
-      for (const l of a.leading) out.push(INDENT + l);
-      render(c).forEach((l, k) => out.push(INDENT + l + (k === 0 && a.trailing ? ` ${a.trailing}` : '')));
+      const lines = render(c);
+      const above = lines.length > 1 && a.trailing ? [a.trailing] : [];
+      for (const l of [...a.leading, ...above]) out.push(INDENT + l);
+      lines.forEach((l, k) => out.push(INDENT + l + (k === 0 && a.trailing && !above.length ? ` ${a.trailing}` : '')));
     }
     for (const l of this.dangling.get(owner) ?? []) out.push(INDENT + l);
     return out;
@@ -351,6 +367,9 @@ class Printer {
 
   private attributeLines(a: ast.Attribute, depth: number): string[] {
     if (ast.isBlock(a.value)) return this.withBlock(a.key, a.value, depth);
+    if (ast.isListValue(a.value) && this.hasComments(a.value)) {
+      return [`${a.key}: [`, ...this.children(a.value, a.value.items, (i) => [`${this.valueText(i)},`]), ']'];
+    }
     const v = this.valueText(a.value, true);
     if (!v.includes('\n')) return [`${a.key}: ${v}`];
     return [`${a.key}: """`, ...v.split('\n').map((l) => (l ? INDENT + l : '')), '"""'];

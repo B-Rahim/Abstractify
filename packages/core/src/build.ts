@@ -51,7 +51,7 @@ interface PendingConnection {
  * on bad input. Pure: no file system access.
  */
 export function buildProject(input: ProjectInput): Project {
-  return new Builder(input).build();
+  return new Builder({ ...input, root: normalizePath(input.root) }).build();
 }
 
 class Builder {
@@ -336,6 +336,40 @@ class Builder {
 
   // --------------------------------------------------------------- attributes
 
+  /** Connection attributes, type-checked like element attributes. */
+  private readConnectionAttributes(block: ast.Block | undefined, pf: ParsedFile) {
+    const out: { type?: string; description?: string; tags: string[]; style: StyleMap; metadata: Record<string, AttrValue> } = { tags: [], style: {}, metadata: {} };
+    const seen = new Set<string>();
+    for (const a of block?.entries ?? []) {
+      if (seen.has(a.key)) this.error(this.span(pf, a), 'duplicate-attribute', `\`${a.key}\` is set twice`);
+      seen.add(a.key);
+      switch (a.key) {
+        case 'type':
+        case 'description': {
+          const v = this.expectString(a, pf);
+          if (v !== undefined) out[a.key] = v;
+          break;
+        }
+        case 'link':
+        case 'tooltip':
+          this.expectString(a, pf);
+          break;
+        case 'tags':
+          out.tags = this.expectTags(a, pf);
+          break;
+        case 'style':
+          out.style = this.readStyleBlock(a, pf);
+          break;
+        case 'metadata':
+          out.metadata = this.expectMetadata(a, pf);
+          break;
+        default:
+          this.unknownKey(a, CONNECTION_KEYS, pf, 'connection');
+      }
+    }
+    return out;
+  }
+
   private applyAttributes(el: Element, attrs: ast.Attribute[], pf: ParsedFile): void {
     const seen = new Set<string>();
     for (const a of attrs) {
@@ -475,7 +509,7 @@ class Builder {
       const span = this.span(pf, node);
       const ends: (Endpoint | undefined)[] = [this.resolveEndpoint(node.from, p, span)];
       for (const step of node.steps) ends.push(this.resolveEndpoint(step.to, p, span));
-      const attrs = this.readBlock(node.body, CONNECTION_KEYS, pf, 'connection');
+      const attrs = this.readConnectionAttributes(node.body, pf);
 
       node.steps.forEach((step, i) => {
         let from = ends[i];
@@ -497,11 +531,11 @@ class Builder {
         const c: Connection = { id, from, to, direction, tags: [], style: {}, metadata: {}, owner: p.owner, span };
         if (name) c.name = name;
         if (node.label !== undefined) c.label = node.label;
-        if (typeof attrs.type === 'string') c.type = attrs.type;
-        if (typeof attrs.description === 'string') c.description = attrs.description;
-        if (Array.isArray(attrs.tags)) c.tags = attrs.tags.filter((t): t is string => typeof t === 'string');
-        if (attrs.style) c.style = this.asStyle(attrs.style);
-        if (attrs.metadata && typeof attrs.metadata === 'object' && !Array.isArray(attrs.metadata)) c.metadata = attrs.metadata as Record<string, AttrValue>;
+        if (attrs.type !== undefined) c.type = attrs.type;
+        if (attrs.description !== undefined) c.description = attrs.description;
+        c.tags = [...attrs.tags];
+        c.style = { ...attrs.style };
+        c.metadata = { ...attrs.metadata };
         out.push(c);
       });
     }
@@ -609,4 +643,9 @@ function sortDiagnostics(ds: Diagnostic[]): Diagnostic[] {
     return seen.has(key) ? false : (seen.add(key), true);
   });
   return ds.sort((a, b) => a.span.file.localeCompare(b.span.file) || a.span.offset - b.span.offset);
+}
+
+/** `./a/b.abs` and `a\\b.abs` name the same file as `a/b.abs`. */
+export function normalizePath(p: string): string {
+  return p.replace(/\\/g, '/').replace(/^(\.\/)+/, '');
 }
