@@ -30,7 +30,7 @@ const MAX_LINE = 100;
 const SECTION = { attr: 0, port: 1, elem: 2, conn: 3, styles: 4 } as const;
 
 type Item = ast.TopItem | ast.BodyItem;
-type Container = ast.Document | ast.Body | ast.Block | ast.Library | ast.Styles;
+type Container = ast.Document | ast.Body | ast.Block | ast.Library | ast.Styles | ast.ListValue;
 
 interface Comment {
   offset: number;
@@ -120,7 +120,7 @@ class Printer {
       // A comment on the line where a statement ends belongs to that statement,
       // also after a closing brace. It stays trailing only if the statement prints
       // on one line; otherwise it is printed above the statement.
-      if (t && this.text.slice(cst.end, t.offset).trim() === '') {
+      if (t && /^\s*,?\s*$/.test(this.text.slice(cst.end, t.offset))) {
         t.attached = true;
         a.trailing = t.text;
       }
@@ -151,6 +151,12 @@ class Printer {
     if (block) inner(block, block.entries);
     if (ast.isAttribute(node) && ast.isBlock(node.value)) {
       for (const e of node.value.entries) this.attachInside(e);
+    }
+    // A list with comments is printed one item per line, comments kept.
+    if (ast.isAttribute(node) && ast.isListValue(node.value) && this.hasComments(node.value)) {
+      const list = node.value;
+      const cst = list.$cstNode!;
+      this.attach(list, list.items, this.text.indexOf('[', cst.offset) + 1, cst.end - 1);
     }
   }
 
@@ -276,6 +282,12 @@ class Printer {
     if (ast.isElement(item)) return [this.renderElement(item, depth)];
     if (ast.isModule(item)) return [{ section: SECTION.elem, lines: this.bodyLines(`module ${item.name}${label(item.label)}`, item.body, depth) }];
     if (ast.isConnection(item)) {
+      // A named chain is an error the checker reports; print it as written rather than duplicate the name.
+      if (item.name && item.steps.length > 1) {
+        const head = `${item.name} = ${item.from}${item.steps.map((st) => ` ${st.op} ${st.to}`).join('')}${label(item.label)}`;
+        const block = item.body ? this.withBlock('', item.body, depth) : [''];
+        return [{ section: SECTION.conn, lines: [`${head} ${block[0]}`.trimEnd(), ...block.slice(1)] }];
+      }
       const plan = this.placement.get(item);
       // Module bodies are not part of the file's element tree: print them as written.
       if (!plan || !here) {
@@ -355,6 +367,9 @@ class Printer {
 
   private attributeLines(a: ast.Attribute, depth: number): string[] {
     if (ast.isBlock(a.value)) return this.withBlock(a.key, a.value, depth);
+    if (ast.isListValue(a.value) && this.hasComments(a.value)) {
+      return [`${a.key}: [`, ...this.children(a.value, a.value.items, (i) => [`${this.valueText(i)},`]), ']'];
+    }
     const v = this.valueText(a.value, true);
     if (!v.includes('\n')) return [`${a.key}: ${v}`];
     return [`${a.key}: """`, ...v.split('\n').map((l) => (l ? INDENT + l : '')), '"""'];

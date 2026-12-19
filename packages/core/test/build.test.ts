@@ -145,6 +145,26 @@ describe('check errors', () => {
   });
 });
 
+describe('deferred M1 findings', () => {
+  it('type-checks connection attributes like element attributes', () => {
+    const e = errors(build('a = rectangle\nb = rectangle\na -> b { type: 3, description: true, link: 4, colour: "r" }\n'));
+    expect(e).toEqual([
+      expect.stringContaining('`type` needs a quoted string'),
+      expect.stringContaining('`description` needs a quoted string'),
+      expect.stringContaining('`link` needs a quoted string'),
+      expect.stringContaining('unknown connection attribute `colour`'),
+    ]);
+  });
+
+  it('accepts `root: ./x.abs` and backslashes', () => {
+    for (const root of ['./main.abs', '.\\main.abs']) {
+      const p = buildProject({ name: 'p', root, files: [{ file: 'main.abs', text: 'a = rectangle\n' }], libraries: [], builtinLibraries: builtinLibraries() });
+      expect(p.diagnostics).toEqual([]);
+      expect(p.root).toBe('main.abs');
+    }
+  });
+});
+
 describe('review regressions', () => {
   it('rejects Object.prototype names as kinds', () => {
     expect(errors(build('a = constructor "A"\n')).join('\n')).toContain('error[unknown-kind]');

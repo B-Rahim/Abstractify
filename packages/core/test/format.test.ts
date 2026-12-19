@@ -33,6 +33,18 @@ describe('formatText', () => {
     expect(fmt(out)).toBe(out);
   });
 
+  it('prints a named chain as written instead of duplicating its name', () => {
+    const out = fmt('a = rectangle\nb = rectangle\nc = rectangle\nbus = a -> b -> c "x"\n');
+    expect(out).toContain('bus = a -> b -> c "x"\n');
+    expect(fmt(out)).toBe(out);
+  });
+
+  it('keeps comments inside a list, one item per line', () => {
+    const out = fmt('a = rectangle {\n  tags: [\n    x, # first\n    # before y\n    y\n    # at the end\n  ]\n}\n');
+    expect(out).toBe('a = rectangle {\n  tags: [\n    x, # first\n    # before y\n    y,\n    # at the end\n  ]\n}\n');
+    expect(fmt(out)).toBe(out);
+  });
+
   it('is idempotent', () => {
     const messy = 'b=circle\n# about a\na   =   rectangle "A"{tech:"x"}\na->b->c\nc = rectangle';
     expect(fmt(fmt(messy))).toBe(fmt(messy));
