@@ -19,9 +19,14 @@ export function App({ ws }: { ws: Workspace }) {
   const [showProblems, setShowProblems] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
 
-  // After a change on disk the current view or selection may be gone.
-  const current = bundle.views[key(place.file, place.view)] ? place : { file: bundle.diagrams.some((d) => d.file === place.file) ? place.file : (bundle.diagrams[0]?.file ?? ''), view: '' };
-  const view = bundle.views[key(current.file, current.view)];
+  // After a change on disk the current view or selection may be gone: fall back, and remember the fallback.
+  const fallback: Place = bundle.views[key(place.file, place.view)] ? place : { file: bundle.diagrams.some((d) => d.file === place.file) ? place.file : (bundle.diagrams[0]?.file ?? ''), view: '' };
+  const view = bundle.views[key(fallback.file, fallback.view)];
+  const gone = !!fallback.selected && !view?.nodes.some((n) => n.id === fallback.selected) && !bundle.elements[key(fallback.file, fallback.selected)];
+  const current: Place = gone ? { file: fallback.file, view: fallback.view } : fallback;
+  useEffect(() => {
+    if (current.file !== place.file || current.view !== place.view || current.selected !== place.selected) setPlace(current);
+  }, [current, place]);
   const elementOf = useCallback((path: string | undefined) => (path ? bundle.elements[key(current.file, path)] : undefined), [bundle, current.file]);
   const nodeOf = useCallback((id: string | undefined) => view?.nodes.find((n) => n.id === id), [view]);
 
@@ -119,7 +124,7 @@ export function App({ ws }: { ws: Workspace }) {
         <Search bundle={bundle} file={current.file} inputRef={searchRef} onPick={(path) => reveal(path)} />
         <span className={`status ${ws.live ? 'live' : 'offline'}`} title={ws.live ? 'Following changes on disk' : 'Not connected to `abstractify serve`'}>
           <span className="dot" />
-          {ws.live ? ws.status : 'offline'}
+          {ws.live || /reload/.test(ws.status) ? ws.status : 'offline'}
         </span>
         <button className={`problems-btn ${errors.length ? '' : 'ok'}`} onClick={() => setShowProblems((v) => !v)}>
           {errors.length ? `${errors.length} problem${errors.length > 1 ? 's' : ''}` : 'No problems'}
@@ -148,6 +153,11 @@ export function App({ ws }: { ws: Workspace }) {
         </aside>
 
         <main className="stage">
+          {ws.configError && (
+            <div className="banner" role="status">
+              {ws.configError}. Using the last good project settings.
+            </div>
+          )}
           {ws.stale.length > 0 && (
             <div className="banner" role="status">
               {ws.stale.join(', ')} has a syntax error: the canvas may be out of date until it is fixed.

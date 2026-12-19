@@ -11,18 +11,19 @@ Requires Node 24 and pnpm.
 ```powershell
 pnpm install
 pnpm --filter @abstractify/viewer build
+pnpm --filter @abstractify/editor build
 pnpm abs:dev check corpus/irrigation
 pnpm abs:dev serve corpus/irrigation
 ```
 
-Then open http://127.0.0.1:4100/. Edit `corpus/irrigation/system.abs` and the page reloads.
+Then open http://127.0.0.1:4100/ for the editor. Edit `corpus/irrigation/system.abs` in any editor and the canvas follows. The editor saves layouts next to the diagram (`system.layout.json`).
 
 | Command | What it does |
 |---|---|
 | `abstractify check [dir]` | validate, with errors written for agents (exit code 1 on errors) |
 | `abstractify fmt [dir] [--check]` | rewrite files in canonical form |
 | `abstractify export [dir] [-o file]` | write one self-contained HTML viewer |
-| `abstractify serve [dir]` | serve the viewer and reload it on changes |
+| `abstractify serve [dir]` | open the browser editor on this computer; follows changes made on disk |
 | `abstractify guide` | print the [DSL guide for agents](packages/cli/guide.md) |
 
 ## Layout of the repo
@@ -32,6 +33,7 @@ Then open http://127.0.0.1:4100/. Edit `corpus/irrigation/system.abs` and the pa
 | `packages/core` | Langium grammar, model builder, checker, formatter. Headless. |
 | `packages/layout` | views per container, ELK layout, layout sidecar, viewer bundle |
 | `packages/viewer` | React + React Flow viewer, built into one HTML file |
+| `packages/editor` | browser editor served by `abstractify serve`; shares the viewer's canvas |
 | `packages/cli` | the `abstractify` command |
 | `corpus/` | benchmark systems in Abstractify, D2 and Mermaid; also the regression suite |
 | `docs/` | design, ADRs, research notes; vocabulary in [GLOSSARY.md](GLOSSARY.md) |

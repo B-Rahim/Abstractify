@@ -1,8 +1,8 @@
 {
- "version": 1,
+ "version": 2,
  "views": {
   "": {
-   "hash": "fcf488b4",
+   "hash": "0b4373be",
    "view": {
     "id": "",
     "diagram": "system.abs",
@@ -137,9 +137,9 @@
       "role": "frame",
       "label": "Cloud backend",
       "drillable": true,
-      "x": 85.3,
+      "x": 85,
       "y": 942,
-      "width": 328.3,
+      "width": 328,
       "height": 653,
       "ports": [],
       "element": "backend"
@@ -149,7 +149,7 @@
       "role": "element",
       "label": "Network server",
       "drillable": false,
-      "x": 244.7,
+      "x": 244,
       "y": 1238,
       "width": 134,
       "height": 69,
@@ -162,7 +162,7 @@
       "role": "element",
       "label": "Ingest API",
       "drillable": false,
-      "x": 271.7,
+      "x": 271,
       "y": 1363,
       "width": 120,
       "height": 69,
@@ -175,7 +175,7 @@
       "role": "element",
       "label": "Telemetry DB",
       "drillable": false,
-      "x": 127.3,
+      "x": 127,
       "y": 1488,
       "width": 120,
       "height": 85,
@@ -188,7 +188,7 @@
       "role": "element",
       "label": "Rules engine",
       "drillable": false,
-      "x": 107.3,
+      "x": 107,
       "y": 988,
       "width": 120,
       "height": 69,
@@ -201,7 +201,7 @@
       "role": "element",
       "label": "Commands",
       "drillable": false,
-      "x": 229.3,
+      "x": 229,
       "y": 1113,
       "width": 120,
       "height": 69,
@@ -227,7 +227,7 @@
       "label": "Mobile app",
       "drillable": false,
       "x": 392,
-      "y": 699.5,
+      "y": 700,
       "width": 120,
       "height": 69,
       "ports": [],
@@ -238,7 +238,7 @@
       "role": "element",
       "label": "Weather service",
       "drillable": false,
-      "x": 35.8,
+      "x": 36,
       "y": 1744,
       "width": 161,
       "height": 70,
@@ -368,17 +368,17 @@
       "direction": "forward",
       "points": [
        {
-        "x": 311.7,
+        "x": 324.5,
         "y": 1307
        },
        {
-        "x": 311.7,
+        "x": 324.5,
         "y": 1363
        }
       ],
       "label": "decoded uplinks",
       "labelBox": {
-       "x": 215.7,
+       "x": 278,
        "y": 1327,
        "width": 94,
        "height": 16
@@ -392,26 +392,22 @@
       "direction": "forward",
       "points": [
        {
-        "x": 331.7,
+        "x": 281,
         "y": 1432
        },
        {
-        "x": 331.7,
-        "y": 1478
+        "x": 281,
+        "y": 1498
        },
        {
-        "x": 207.3,
-        "y": 1478
-       },
-       {
-        "x": 207.3,
-        "y": 1488
+        "x": 247,
+        "y": 1498
        }
       ],
       "label": "writes",
       "labelBox": {
-       "x": 334.7,
-       "y": 1452,
+       "x": 259,
+       "y": 1457,
        "width": 44,
        "height": 16
       }
@@ -424,18 +420,18 @@
       "direction": "forward",
       "points": [
        {
-        "x": 167.3,
+        "x": 177,
         "y": 1057
        },
        {
-        "x": 167.3,
+        "x": 177,
         "y": 1488
        }
       ],
       "label": "reads",
       "labelBox": {
-       "x": 170.3,
-       "y": 1264.5,
+       "x": 157,
+       "y": 1265,
        "width": 41,
        "height": 16
       }
@@ -448,26 +444,22 @@
       "direction": "forward",
       "points": [
        {
-        "x": 197.3,
+        "x": 217,
         "y": 1057
        },
        {
-        "x": 197.3,
-        "y": 1067
+        "x": 217,
+        "y": 1123
        },
        {
-        "x": 289.3,
-        "y": 1067
-       },
-       {
-        "x": 289.3,
-        "y": 1113
+        "x": 229,
+        "y": 1123
        }
       ],
       "label": "watering commands",
       "labelBox": {
-       "x": 178.3,
-       "y": 1077,
+       "x": 163,
+       "y": 1082,
        "width": 109,
        "height": 16
       }
@@ -480,17 +472,17 @@
       "direction": "forward",
       "points": [
        {
-        "x": 289.3,
+        "x": 296.5,
         "y": 1182
        },
        {
-        "x": 289.3,
+        "x": 296.5,
         "y": 1238
        }
       ],
       "label": "downlinks",
       "labelBox": {
-       "x": 227.3,
+       "x": 267,
        "y": 1202,
        "width": 60,
        "height": 16
@@ -538,34 +530,30 @@
       "points": [
        {
         "x": 296,
-        "y": 793
+        "y": 783
        },
        {
         "x": 296,
-        "y": 895
+        "y": 795
        },
        {
-        "x": 359.3,
-        "y": 895
+        "x": 390,
+        "y": 795
        },
        {
-        "x": 359.3,
-        "y": 1228
+        "x": 390,
+        "y": 1248
        },
        {
-        "x": 334,
-        "y": 1228
-       },
-       {
-        "x": 334,
-        "y": 1238
+        "x": 378,
+        "y": 1248
        }
       ],
       "sourcePort": "rf",
       "label": "LoRaWAN",
       "labelBox": {
-       "x": 237,
-       "y": 857,
+       "x": 362,
+       "y": 1014,
        "width": 57,
        "height": 16
       }
@@ -578,26 +566,30 @@
       "direction": "forward",
       "points": [
        {
-        "x": 137.3,
-        "y": 1057
+        "x": 107,
+        "y": 1047
        },
        {
-        "x": 137.3,
-        "y": 1067
+        "x": 95,
+        "y": 1047
        },
        {
-        "x": 116.3,
-        "y": 1067
+        "x": 95,
+        "y": 1732
        },
        {
-        "x": 116.3,
+        "x": 116.5,
+        "y": 1732
+       },
+       {
+        "x": 116.5,
         "y": 1744
        }
       ],
       "label": "forecast",
       "labelBox": {
-       "x": 55.3,
-       "y": 1664,
+       "x": 66,
+       "y": 1382,
        "width": 59,
        "height": 16
       }
@@ -615,7 +607,7 @@
        },
        {
         "x": 452,
-        "y": 699.5
+        "y": 700
        }
       ]
      },
@@ -627,34 +619,26 @@
       "direction": "forward",
       "points": [
        {
-        "x": 452,
-        "y": 768.5
+        "x": 402,
+        "y": 769
        },
        {
-        "x": 452,
-        "y": 895
+        "x": 402,
+        "y": 1351
        },
        {
-        "x": 388.7,
-        "y": 895
+        "x": 381,
+        "y": 1351
        },
        {
-        "x": 388.7,
-        "y": 1353
-       },
-       {
-        "x": 351.7,
-        "y": 1353
-       },
-       {
-        "x": 351.7,
+        "x": 381,
         "y": 1363
        }
       ],
       "label": "HTTPS",
       "labelBox": {
-       "x": 455,
-       "y": 857,
+       "x": 380,
+       "y": 1052,
        "width": 44,
        "height": 16
       }
@@ -663,7 +647,7 @@
    }
   },
   "node": {
-   "hash": "da97ba88",
+   "hash": "c13191bf",
    "view": {
     "id": "node",
     "diagram": "system.abs",
@@ -765,7 +749,7 @@
       "role": "stub",
       "label": "LoRa link · UART",
       "drillable": false,
-      "x": 237.5,
+      "x": 238,
       "y": 599,
       "width": 117,
       "height": 28,
@@ -895,26 +879,30 @@
       "direction": "both",
       "points": [
        {
-        "x": 266,
-        "y": 303
+        "x": 306,
+        "y": 293
        },
        {
-        "x": 266,
-        "y": 313
+        "x": 318,
+        "y": 293
        },
        {
-        "x": 296,
-        "y": 313
+        "x": 318,
+        "y": 587
        },
        {
-        "x": 296,
+        "x": 296.5,
+        "y": 587
+       },
+       {
+        "x": 296.5,
         "y": 599
        }
       ],
       "label": "UART",
       "labelBox": {
-       "x": 256,
-       "y": 519,
+       "x": 299,
+       "y": 432,
        "width": 38,
        "height": 16
       }
@@ -923,7 +911,7 @@
    }
   },
   "node.pwr": {
-   "hash": "2addff8b",
+   "hash": "69d387b9",
    "view": {
     "id": "node.pwr",
     "diagram": "system.abs",
@@ -987,7 +975,7 @@
       "role": "element",
       "label": "3.3 V regulator",
       "drillable": false,
-      "x": 53.5,
+      "x": 54,
       "y": 322,
       "width": 133,
       "height": 54,
@@ -1000,7 +988,7 @@
       "role": "stub",
       "label": "Controller",
       "drillable": false,
-      "x": 77.5,
+      "x": 78,
       "y": 547,
       "width": 85,
       "height": 40,
@@ -1069,18 +1057,18 @@
       "direction": "forward",
       "points": [
        {
-        "x": 120,
+        "x": 120.5,
         "y": 376
        },
        {
-        "x": 120,
+        "x": 120.5,
         "y": 547
        }
       ],
       "label": "3.3 V",
       "labelBox": {
-       "x": 80,
-       "y": 467,
+       "x": 102,
+       "y": 454,
        "width": 38,
        "height": 16
       }
@@ -1089,13 +1077,13 @@
    }
   },
   "radio": {
-   "hash": "6fda5a4b",
+   "hash": "3d22c4b4",
    "view": {
     "id": "radio",
     "diagram": "system.abs",
     "title": "LoRa link",
     "width": 212,
-    "height": 343,
+    "height": 329,
     "nodes": [
      {
       "id": "radio",
@@ -1215,12 +1203,12 @@
    }
   },
   "backend": {
-   "hash": "76f202c7",
+   "hash": "9a64613c",
    "view": {
     "id": "backend",
     "diagram": "system.abs",
     "title": "Cloud backend",
-    "width": 477.9166666666667,
+    "width": 472,
     "height": 1055,
     "nodes": [
      {
@@ -1230,7 +1218,7 @@
       "drillable": true,
       "x": 54,
       "y": 201,
-      "width": 328.3,
+      "width": 328,
       "height": 653,
       "ports": [],
       "element": "backend"
@@ -1240,7 +1228,7 @@
       "role": "element",
       "label": "Network server",
       "drillable": false,
-      "x": 213.3,
+      "x": 213,
       "y": 497,
       "width": 134,
       "height": 69,
@@ -1253,7 +1241,7 @@
       "role": "element",
       "label": "Ingest API",
       "drillable": false,
-      "x": 240.3,
+      "x": 240,
       "y": 622,
       "width": 120,
       "height": 69,
@@ -1305,7 +1293,7 @@
       "role": "stub",
       "label": "LoRa link · RF",
       "drillable": false,
-      "x": 226.9,
+      "x": 227,
       "y": 24,
       "width": 103,
       "height": 28,
@@ -1317,7 +1305,7 @@
       "role": "stub",
       "label": "Weather service",
       "drillable": false,
-      "x": 27.5,
+      "x": 28,
       "y": 1003,
       "width": 115,
       "height": 28,
@@ -1329,7 +1317,7 @@
       "role": "stub",
       "label": "Mobile app",
       "drillable": false,
-      "x": 365.9,
+      "x": 366,
       "y": 24,
       "width": 82,
       "height": 28,
@@ -1346,17 +1334,17 @@
       "direction": "forward",
       "points": [
        {
-        "x": 280.3,
+        "x": 293.5,
         "y": 566
        },
        {
-        "x": 280.3,
+        "x": 293.5,
         "y": 622
        }
       ],
       "label": "decoded uplinks",
       "labelBox": {
-       "x": 184.3,
+       "x": 247,
        "y": 586,
        "width": 94,
        "height": 16
@@ -1370,26 +1358,22 @@
       "direction": "forward",
       "points": [
        {
-        "x": 300.3,
+        "x": 250,
         "y": 691
        },
        {
-        "x": 300.3,
-        "y": 737
+        "x": 250,
+        "y": 757
        },
        {
-        "x": 176,
-        "y": 737
-       },
-       {
-        "x": 176,
-        "y": 747
+        "x": 216,
+        "y": 757
        }
       ],
       "label": "writes",
       "labelBox": {
-       "x": 303.3,
-       "y": 711,
+       "x": 228,
+       "y": 716,
        "width": 44,
        "height": 16
       }
@@ -1458,17 +1442,17 @@
       "direction": "forward",
       "points": [
        {
-        "x": 258,
+        "x": 265.5,
         "y": 441
        },
        {
-        "x": 258,
+        "x": 265.5,
         "y": 497
        }
       ],
       "label": "downlinks",
       "labelBox": {
-       "x": 196,
+       "x": 236,
        "y": 461,
        "width": 60,
        "height": 16
@@ -1482,34 +1466,30 @@
       "direction": "both",
       "points": [
        {
-        "x": 278.4,
-        "y": 52
+        "x": 330,
+        "y": 45
        },
        {
-        "x": 278.4,
-        "y": 154
+        "x": 342,
+        "y": 45
        },
        {
-        "x": 328,
-        "y": 154
+        "x": 342,
+        "y": 485
        },
        {
-        "x": 328,
-        "y": 487
+        "x": 280,
+        "y": 485
        },
        {
-        "x": 302.7,
-        "y": 487
-       },
-       {
-        "x": 302.7,
+        "x": 280,
         "y": 497
        }
       ],
       "label": "LoRaWAN",
       "labelBox": {
-       "x": 219.4,
-       "y": 116,
+       "x": 314,
+       "y": 257,
        "width": 57,
        "height": 16
       }
@@ -1522,26 +1502,30 @@
       "direction": "forward",
       "points": [
        {
-        "x": 106,
-        "y": 316
+        "x": 76,
+        "y": 306
        },
        {
-        "x": 106,
-        "y": 326
+        "x": 64,
+        "y": 306
        },
        {
-        "x": 85,
-        "y": 326
+        "x": 64,
+        "y": 991
        },
        {
-        "x": 85,
+        "x": 85.5,
+        "y": 991
+       },
+       {
+        "x": 85.5,
         "y": 1003
        }
       ],
       "label": "forecast",
       "labelBox": {
-       "x": 24,
-       "y": 923,
+       "x": 35,
+       "y": 641,
        "width": 59,
        "height": 16
       }
@@ -1554,34 +1538,22 @@
       "direction": "forward",
       "points": [
        {
-        "x": 406.9,
+        "x": 373,
         "y": 52
        },
        {
-        "x": 406.9,
-        "y": 154
+        "x": 373,
+        "y": 632
        },
        {
-        "x": 357.3,
-        "y": 154
-       },
-       {
-        "x": 357.3,
-        "y": 612
-       },
-       {
-        "x": 320.3,
-        "y": 612
-       },
-       {
-        "x": 320.3,
-        "y": 622
+        "x": 360,
+        "y": 632
        }
       ],
       "label": "HTTPS",
       "labelBox": {
-       "x": 409.9,
-       "y": 116,
+       "x": 351,
+       "y": 334,
        "width": 44,
        "height": 16
       }

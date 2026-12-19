@@ -16,24 +16,32 @@ import { Workspace, type Change } from './workspace.js';
  *                      409 with the current text otherwise
  *   GET  /api/events   server-sent events: files changed by someone else
  *
- * It listens on 127.0.0.1 by default. A web page from another site must not be
+ * It listens on loopback only: anyone who can reach the port could fetch the
+ * page and with it the token, so binding to a network address is refused. A web page from another site must not be
  * able to read or write the project: requests whose Host is not this server
  * (DNS rebinding) or whose Origin is another site are refused, and writes must
  * be JSON (which a cross-site form cannot send without a preflight). Every API
  * call also carries a token that only the page this server served knows.
  */
 export async function serve(dir: string, opts: { port: number; host: string; editorDir?: string }, io: Output = console_): Promise<Server> {
+  if (!LOOPBACK.has(opts.host)) {
+    throw new Error(`refusing to serve on ${opts.host}: the editor can write the project's files, so it only listens on this computer (127.0.0.1, localhost or ::1)`);
+  }
   const ws = new Workspace(dir);
   const token = randomBytes(18).toString('base64url');
   const assets = opts.editorDir ?? editorDist();
-  const clients = new Set<ServerResponse>();
+  /** Open event streams, with the id of the editor tab each belongs to. */
+  const clients = new Map<ServerResponse, string>();
   const send = (c: Change) => {
-    for (const res of clients) res.write(`data: ${JSON.stringify(c)}\n\n`);
+    for (const [res, id] of clients) if (!c.by || c.by !== id) res.write(`data: ${JSON.stringify(c)}\n\n`);
   };
-  ws.watch((c) => {
-    io.out(`${c.file} changed on disk`);
-    send(c);
-  });
+  ws.watch(
+    (c) => {
+      io.out(`${c.file} changed on disk`);
+      send(c);
+    },
+    (e) => io.err(`watching the project failed: ${e.message}`),
+  );
 
   const server = createServer((req, res) => {
     void handle(req, res).catch((e: unknown) => {
@@ -48,6 +56,7 @@ export async function serve(dir: string, opts: { port: number; host: string; edi
     if (!trustedHost(req.headers.host, port, opts.host)) return void res.writeHead(403).end('forbidden host');
     const origin = req.headers.origin;
     if (origin && origin !== `http://${req.headers.host}`) return void res.writeHead(403).end('forbidden origin');
+    for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.setHeader(k, v);
     const url = new URL(req.url ?? '/', 'http://x');
     // EventSource cannot set headers: the event stream takes the token in the query.
     if (url.pathname.startsWith('/api/') && (req.headers['x-abstractify-token'] ?? url.searchParams.get('token')) !== token) return json(res, 403, { error: 'missing or wrong token' });
@@ -56,7 +65,7 @@ export async function serve(dir: string, opts: { port: number; host: string; edi
     if (url.pathname === '/api/events' && req.method === 'GET') {
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
       res.write(': connected\n\n');
-      clients.add(res);
+      clients.set(res, url.searchParams.get('client') ?? '');
       req.on('close', () => clients.delete(res));
       return;
     }
@@ -72,7 +81,14 @@ export async function serve(dir: string, opts: { port: number; host: string; edi
       if (typeof msg.file !== 'string' || typeof msg.text !== 'string' || !(typeof msg.base === 'string' || msg.base === null)) {
         return json(res, 400, { error: 'expected { file, text, base }' });
       }
-      const r = ws.write(msg.file, msg.text, msg.base);
+      let r: ReturnType<Workspace['write']>;
+      try {
+        r = ws.write(msg.file, msg.text, msg.base);
+      } catch (e) {
+        return json(res, 500, { ok: false, error: `could not write ${msg.file}: ${e instanceof Error ? e.message : String(e)}` });
+      }
+      // Other tabs hear about it; the tab that wrote it already knows.
+      if (r.ok) send({ file: msg.file, text: msg.text, version: r.version, by: String(req.headers['x-abstractify-client'] ?? '') || 'unknown' });
       return json(res, r.ok ? 200 : 'conflict' in r ? 409 : 400, r);
     }
     if (url.pathname.startsWith('/api/')) return json(res, 404, { error: 'not found' });
@@ -88,6 +104,16 @@ export async function serve(dir: string, opts: { port: number; host: string; edi
 }
 
 /** Host names a browser uses to reach this server; anything else is a rebinding attack. */
+const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1']);
+
+/** The editor page must not be framed by another site (clickjacking), nor leak its URL. */
+const SECURITY_HEADERS = {
+  'x-frame-options': 'DENY',
+  'content-security-policy': "frame-ancestors 'none'",
+  'referrer-policy': 'no-referrer',
+  'x-content-type-options': 'nosniff',
+};
+
 function trustedHost(host: string | undefined, port: number, bound: string): boolean {
   if (!host) return false;
   const names = new Set(['localhost', '127.0.0.1', '[::1]', bound.includes(':') ? `[${bound}]` : bound]);

@@ -44,6 +44,16 @@ afterAll(() => {
 });
 
 describe('serve', () => {
+  it('refuses to listen on a network address', async () => {
+    await expect(serve(dir, { port: 0, host: '0.0.0.0', editorDir: dir }, quiet)).rejects.toThrow(/only listens on this computer/);
+  });
+
+  it('forbids framing and referrers', async () => {
+    const res = await new Promise<Record<string, unknown>>((ok) => request({ host: '127.0.0.1', port, path: '/', headers: { host: `127.0.0.1:${port}` } }, (r) => (r.resume(), ok(r.headers))).end());
+    expect(res['x-frame-options']).toBe('DENY');
+    expect(res['referrer-policy']).toBe('no-referrer');
+  });
+
   it('serves the editor page with a session token', async () => {
     expect(token.length).toBeGreaterThan(16);
     expect((await call('/some/route')).body).toContain('editor');

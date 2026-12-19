@@ -41,7 +41,12 @@ program
   .option('-p, --port <port>', 'port', '4100')
   .option('--host <host>', 'host', '127.0.0.1')
   .action(async (dir: string, opts: { port: string; host: string }) => {
-    await serve(dir, { port: Number(opts.port), host: opts.host });
+    try {
+      await serve(dir, { port: Number(opts.port), host: opts.host });
+    } catch (e) {
+      console.error(e instanceof Error ? e.message : String(e));
+      process.exitCode = 1;
+    }
   });
 
 program

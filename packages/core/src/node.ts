@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
@@ -37,8 +37,11 @@ export function readSources(dir: string): SourceFile[] {
     for (const name of readdirSync(d).sort()) {
       if (name.startsWith('.') || name === 'node_modules') continue;
       const full = join(d, name);
-      if (statSync(full).isDirectory()) walk(full);
-      else if (name.endsWith('.abs')) out.push({ file: relative(dir, full).split(sep).join('/'), text: readFileSync(full, 'utf8') });
+      const st = lstatSync(full);
+      // Links (and Windows junctions) are not followed: they may lead out of the project, or loop.
+      if (st.isSymbolicLink()) continue;
+      if (st.isDirectory()) walk(full);
+      else if (st.isFile() && name.endsWith('.abs')) out.push({ file: relative(dir, full).split(sep).join('/'), text: readFileSync(full, 'utf8') });
     }
   };
   walk(dir);
