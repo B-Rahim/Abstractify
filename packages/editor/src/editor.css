@@ -1,7 +1,13 @@
 /* Editor shell on top of the viewer's styles (shared renderer, ADR-0016). */
+/* One line whatever the status says: the status shortens first, then the breadcrumbs (each with an ellipsis); brand and buttons keep their size. */
 .editor .bar { flex-wrap: nowrap; gap: 14px; }
-.editor .crumbs { flex: 1 1 auto; }
-.status { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--bar-dim); white-space: nowrap; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+.editor .bar > .brand, .editor .problems-btn { flex: none; white-space: nowrap; }
+.editor .crumbs { flex: 1 0 auto; max-width: 45%; flex-wrap: nowrap; overflow: hidden; }
+.editor .crumb-wrap { min-width: 0; }
+.editor .crumb { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.editor .search { min-width: 150px; flex-shrink: 4; }
+.status { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--bar-dim); white-space: nowrap; flex: 0 100 auto; max-width: 260px; min-width: 0; }
+.status-text { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .status .dot { width: 8px; height: 8px; border-radius: 50%; background: #3fb27f; flex: none; }
 .status.offline .dot { background: #e5484d; }
 .problems-btn.ok { background: transparent; border: 1px solid #3a4f86; color: var(--bar-dim); font-weight: 400; }
