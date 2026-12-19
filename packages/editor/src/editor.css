@@ -74,5 +74,6 @@
 .abs-resize-handle { width: 8px !important; height: 8px !important; border-radius: 2px; background: var(--bg) !important; border: 1.5px solid var(--accent) !important; }
 .abs-resize-line { border-color: var(--accent) !important; border-style: dashed !important; }
 /* Ends of the selected edge: drag to another point or shape. */
-.edge-end { position: absolute; width: 11px; height: 11px; border-radius: 50%; background: var(--bg); border: 2px solid var(--accent); cursor: move; pointer-events: all; z-index: 70; }
+.edge-end { position: absolute; left: 0; top: 0; transform-origin: 0 0; width: 13px; height: 13px; box-sizing: border-box; border-radius: 50%; background: var(--bg); border: 2px solid var(--accent); cursor: move; pointer-events: all; z-index: 1000; /* above every node (nodes go up to 100, Canvas.tsx) */ }
+.edge-end.dragging { opacity: 0; }
 .rewire-line line { stroke: var(--accent); stroke-width: 1.8; stroke-dasharray: 5 4; }

@@ -12,6 +12,7 @@ import {
   NodeResizer,
   ReactFlowProvider,
   ViewportPortal,
+  useViewport,
   getSmoothStepPath,
   useReactFlow,
   type FinalConnectionState,
@@ -427,6 +428,8 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
       >
         {interactive && <Background variant={BackgroundVariant.Dots} gap={22} size={1.2} color="var(--grid)" bgColor="var(--bg)" />}
         {interactive && <Controls showInteractive={false} position="bottom-left" />}
+        {/* Stays mounted while an end is dragged: the handle holds the pointer capture. */}
+        {editing?.selectedEdge && <EdgeEnds edge={view.edges.find((e) => e.id === editing.selectedEdge)} start={startRewire} dragging={rewire?.edge === editing.selectedEdge ? rewire.end : undefined} />}
         {rewire && (
           <ViewportPortal>
             <svg className="rewire-line" style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible', pointerEvents: 'none' }}>
@@ -682,8 +685,33 @@ function flip(side: string): string {
 
 // ---------------------------------------------------------------- edges
 
+/**
+ * The ends of the selected edge, to drag elsewhere (draw.io). Drawn in the
+ * layer above the nodes, so a connection point under an end can't take the
+ * press, and at the same size on screen at any zoom.
+ */
+function EdgeEnds({ edge, start, dragging }: { edge: View['edges'][number] | undefined; start: (edge: string, end: 'source' | 'target', e: React.PointerEvent) => void; dragging: 'source' | 'target' | undefined }) {
+  const { zoom } = useViewport();
+  if (!edge || edge.points.length < 2) return null;
+  return (
+    <ViewportPortal>
+      {(['source', 'target'] as const).map((end) => {
+        const p = end === 'source' ? edge.points[0]! : edge.points[edge.points.length - 1]!;
+        return (
+          <div
+            key={end}
+            className={`edge-end nodrag nopan${dragging === end ? ' dragging' : ''}`}
+            title="Drag onto a connection point, or a shape's body to float"
+            style={{ transform: `translate(${p.x}px, ${p.y}px) scale(${1 / zoom}) translate(-50%, -50%)` }}
+            onPointerDown={(e) => start(edge.id, end, e)}
+          />
+        );
+      })}
+    </ViewportPortal>
+  );
+}
+
 function AbsEdge({ id, data, markerEnd, markerStart, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition }: EdgeProps<Edge<EdgeData>>) {
-  const { startRewire } = useContext(Editing);
   if (!data) return null;
   const { points, info, state, moving } = data;
   const label = moving ? undefined : data.label;
@@ -702,22 +730,6 @@ function AbsEdge({ id, data, markerEnd, markerStart, sourceX, sourceY, targetX, 
         {...(markerStart ? { markerStart } : {})}
         style={{ stroke, strokeWidth: width, strokeDasharray: style['stroke-dash'] !== undefined ? String(style['stroke-dash']) : undefined }}
       />
-      {state === 'selected' && startRewire && points.length > 1 && (
-        <EdgeLabelRenderer>
-          {(['source', 'target'] as const).map((end) => {
-            const p = end === 'source' ? points[0]! : points[points.length - 1]!;
-            return (
-              <div
-                key={end}
-                className="edge-end nodrag nopan"
-                title="Drag onto a connection point, or a shape's body to float"
-                style={{ transform: `translate(-50%, -50%) translate(${p.x}px, ${p.y}px)` }}
-                onPointerDown={(e) => startRewire(id, end, e)}
-              />
-            );
-          })}
-        </EdgeLabelRenderer>
-      )}
       {label && labelBox && (
         <EdgeLabelRenderer>
           <div

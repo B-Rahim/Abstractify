@@ -104,4 +104,14 @@ describe('router', () => {
   it('simplify drops collinear points', () => {
     expect(simplify([{ x: 0, y: 0 }, { x: 5, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 5 }])).toEqual([{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 5 }]);
   });
+
+  it('floating ends of boxes that share no span attach at side middles, not near corners', () => {
+    // Diagonal neighbours (the user's report: after a move, lines hugged the corners).
+    const a = { x: 0, y: 0, width: 120, height: 70 };
+    const b = { x: 300, y: 250, width: 120, height: 70 };
+    const pts = routeEdges([{ id: 'e', source: { rect: a }, target: { rect: b }, obstacles: [] }]).get('e')!;
+    const mid = (r: Rect, p: Point) => p.x === r.x + r.width / 2 || p.y === r.y + r.height / 2;
+    expect(mid(a, pts[0]!)).toBe(true);
+    expect(mid(b, pts.at(-1)!)).toBe(true);
+  });
 });
