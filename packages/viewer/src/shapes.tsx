@@ -1,5 +1,5 @@
 /** SVG outlines for the neutral core shapes (ADR-0008), drawn to fill a w×h box. */
-export function ShapeOutline({ shape, w, h, fill, stroke, strokeWidth, dash, radius }: {
+export function ShapeOutline({ shape, w, h, fill, stroke, strokeWidth, dash, radius, parts }: {
   shape: string;
   w: number;
   h: number;
@@ -8,6 +8,8 @@ export function ShapeOutline({ shape, w, h, fill, stroke, strokeWidth, dash, rad
   strokeWidth: number;
   dash?: string | undefined;
   radius?: number | undefined;
+  /** A class box's dividers: under the name, and between fields and methods (ADR-0026). */
+  parts?: { head: number; divider: number } | undefined;
 }) {
   const s = strokeWidth;
   const i = s / 2;
@@ -174,14 +176,14 @@ export function ShapeOutline({ shape, w, h, fill, stroke, strokeWidth, dash, rad
     // ------------------------------------------------ UML
     case 'class':
     case 'interface': {
-      const head = Math.min(36, h / 3);
-      const mid = head + (h - head) / 2;
+      const head = parts ? parts.head : Math.min(36, h / 3);
+      const mid = parts ? parts.divider : head + (h - head) / 2;
       return (
         <g {...common}>
           <rect x={i} y={i} width={W} height={H} />
           <path d={`M${i},${head} H${w - i} M${i},${mid} H${w - i}`} fill="none" />
-          {/* An interface: the lollipop of a provided interface in its corner. */}
-          {shape === 'interface' && <circle cx={w - 9} cy={Math.min(9, head / 2)} r={Math.min(4.5, head / 4)} fill="none" />}
+          {/* An interface: the lollipop of a provided interface in its corner (its «interface» line says it once rows are shown). */}
+          {shape === 'interface' && !parts && <circle cx={w - 9} cy={Math.min(9, head / 2)} r={Math.min(4.5, head / 4)} fill="none" />}
         </g>
       );
     }

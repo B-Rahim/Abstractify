@@ -25,6 +25,11 @@ export interface Element {
   metadata: Record<string, AttrValue>;
   /** Whether the element is shown as a single block (drill in to see its children). */
   collapsed: boolean;
+  /** A class box's rows, as written (ADR-0026). Drawn on class-like shapes only. */
+  fields?: string[];
+  methods?: string[];
+  /** Shown as «stereotype» over the name; `abstract` also sets it in italics. */
+  stereotype?: string;
   /** Set when the element is an instance of a module. */
   instanceOf?: string;
   /**
@@ -60,6 +65,11 @@ export interface Connection {
   direction: 'forward' | 'both' | 'none';
   label?: string;
   type?: string;
+  /** What the line means: `inheritance`, `composition`... (ADR-0026). */
+  relation?: string;
+  /** Text by each end: a multiplicity such as `0..*`. */
+  fromLabel?: string;
+  toLabel?: string;
   description?: string;
   tags: string[];
   style: StyleMap;

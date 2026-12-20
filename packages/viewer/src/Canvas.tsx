@@ -533,14 +533,19 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
         const state = !focus ? 'normal' : litEdges.has(e.id) ? 'lit' : 'dim';
         const color = state === 'lit' ? 'var(--accent)' : String(info?.style?.stroke ?? 'var(--edge)');
         const marker = { type: MarkerType.ArrowClosed, color, width: 16, height: 16 };
+        // Heads come from the line's relation, direction and style (ADR-0026); `arrow` is the classic closed head.
+        const look = info?.look ?? { source: e.direction === 'both' ? 'arrow' : 'none', target: e.direction === 'none' ? 'none' : 'arrow', dashed: false };
+        const head = (h: string) => (h === 'none' ? undefined : h === 'arrow' ? marker : `abs-head-${h}`);
         const sel = editing?.selectedEdge === e.id;
         const data: EdgeData = { points: e.points, state: sel ? 'selected' : state };
         if (e.label) data.label = e.label;
         if (e.labelBox) data.labelBox = e.labelBox;
         if (info) data.info = info;
         const edge: Edge<EdgeData> = { id: e.id, source: e.source, target: e.target, type: 'abs', data, zIndex: sel ? 60 : 50, selectable: false, focusable: false };
-        if (e.direction !== 'none') edge.markerEnd = marker;
-        if (e.direction === 'both') edge.markerStart = marker;
+        const end = head(look.target);
+        const start = head(look.source);
+        if (end) edge.markerEnd = end;
+        if (start) edge.markerStart = start;
         return edge;
       }),
     [view, shown, bundle, focus, litEdges, editing?.selectedEdge],
@@ -612,7 +617,8 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
           if (window.self !== window.top) setWheelZoom(false);
         }}
       >
-      <ReactFlow
+      <HeadMarkers />
+        <ReactFlow
         onMoveStart={(e) => {
           if (e) userMoved.current = true;
         }}
@@ -925,6 +931,9 @@ function AbsNode({ id, data, width: liveW, height: liveH }: NodeProps<Node<NodeD
   const dash = style['stroke-dash'] !== undefined ? String(style['stroke-dash']) : undefined;
   const radius = style['border-radius'] !== undefined ? Number(style['border-radius']) : undefined;
   const ins = labelInsets(shape, node.height);
+  // A class box with rows: its parts come from the layout (ADR-0026). Without rows it stays the classic empty box.
+  const cb = node.role === 'element' ? info?.classBox : undefined;
+  const box = cb && (cb.fields.length || cb.methods.length || cb.stereotype) ? cb : undefined;
   const silent = SILENT_SHAPES.has(shape) && editing?.renaming !== node.id;
   const sub = [kindText(info), info?.tech].filter(Boolean).join(' · ');
   const textStyle: React.CSSProperties = {
@@ -947,10 +956,12 @@ function AbsNode({ id, data, width: liveW, height: liveH }: NodeProps<Node<NodeD
             <ShapeOutline shape="rectangle" w={node.width} h={node.height} fill="var(--tint)" stroke={stroke} strokeWidth={1} dash={dash} radius={radius} />
           </g>
         )}
-        <ShapeOutline shape={shape} w={node.width} h={node.height} fill="var(--tint)" stroke={stroke} strokeWidth={strokeWidth} dash={dash} radius={radius} />
+        <ShapeOutline shape={shape} w={node.width} h={node.height} fill="var(--tint)" stroke={stroke} strokeWidth={strokeWidth} dash={dash} radius={radius} parts={box} />
       </svg>
-      <div className={`node-text ${node.role === 'block' ? 'block-text' : ''}`} style={textStyle} hidden={silent}>
-        {editing?.renaming === node.id ? <RenameBox initial={node.label} typed={editing.renameText} onDone={(v) => editing.rename(node.id, v)} /> : <div className="node-label" style={look}>{node.label}</div>}
+      {box && <ClassRows box={box} />}
+      <div className={`node-text ${node.role === 'block' ? 'block-text' : ''}${box ? ' class-head' : ''}`} style={box ? { height: box.head, bottom: 'auto' } : textStyle} hidden={silent}>
+        {box?.stereotype && <div className="class-stereo">«{box.stereotype}»</div>}
+        {editing?.renaming === node.id ? <RenameBox initial={node.label} typed={editing.renameText} onDone={(v) => editing.rename(node.id, v)} /> : <div className="node-label" style={box?.stereotype === 'abstract' ? { fontStyle: 'italic', ...look } : look}>{node.label}</div>}
         {sub && <div className="node-sub">{sub}</div>}
       </div>
       {interactive && node.role === 'block' && node.drillable && (
@@ -965,6 +976,29 @@ function AbsNode({ id, data, width: liveW, height: liveH }: NodeProps<Node<NodeD
         </div>
       )}
       <Ports node={node} />
+    </div>
+  );
+}
+
+/** A class box's field and method rows, left-aligned under its name (ADR-0026). */
+function ClassRows({ box }: { box: NonNullable<ElementInfo['classBox']> }) {
+  const rows = (list: NonNullable<ElementInfo['classBox']>['fields'], top: number, part: string) =>
+    list.map((m, i) => (
+      <div
+        key={`${part}${i}`}
+        className={`class-row${m.abstract ? ' abstract' : ''}${m.static ? ' static' : ''}`}
+        style={{ top: top + i * 18 }}
+        title={m.text}
+      >
+        <span className="class-vis">{m.visibility ?? ''}</span>
+        <span className="class-name">{m.name}</span>
+        {m.type && <span className="class-type">: {m.type}</span>}
+      </div>
+    ));
+  return (
+    <div className="class-rows">
+      {rows(box.fields, box.fieldsTop, 'f')}
+      {rows(box.methods, box.methodsTop, 'm')}
     </div>
   );
 }
@@ -1364,6 +1398,8 @@ function AbsEdge({ id, data, markerEnd, markerStart }: EdgeProps<Edge<EdgeData>>
   const style = info?.style ?? {};
   const stroke = state === 'lit' || state === 'selected' ? 'var(--accent)' : String(style.stroke ?? 'var(--edge)');
   const width = Number(style['stroke-width'] ?? 1.4) + (state === 'lit' ? 0.8 : state === 'selected' ? 1.6 : 0);
+  const dash = style['stroke-dash'] !== undefined ? String(style['stroke-dash']) : info?.look.dashed ? '6 4' : undefined;
+  const ends = endLabels(points, info?.fromLabel, info?.toLabel);
   return (
     <>
       <BaseEdge
@@ -1372,8 +1408,17 @@ function AbsEdge({ id, data, markerEnd, markerStart }: EdgeProps<Edge<EdgeData>>
         className={`abs-edge state-${state}`}
         {...(markerEnd ? { markerEnd } : {})}
         {...(markerStart ? { markerStart } : {})}
-        style={{ stroke, strokeWidth: width, strokeDasharray: style['stroke-dash'] !== undefined ? String(style['stroke-dash']) : undefined }}
+        style={{ stroke, strokeWidth: width, strokeDasharray: dash }}
       />
+      {ends.length > 0 && (
+        <EdgeLabelRenderer>
+          {ends.map((l) => (
+            <div key={l.end} className={`edge-end-label state-${state}`} style={{ transform: `translate(-50%, -50%) translate(${l.x}px, ${l.y}px)` }}>
+              {l.text}
+            </div>
+          ))}
+        </EdgeLabelRenderer>
+      )}
       {label && labelBox && (
         <EdgeLabelRenderer>
           <div
@@ -1386,6 +1431,48 @@ function AbsEdge({ id, data, markerEnd, markerStart }: EdgeProps<Edge<EdgeData>>
         </EdgeLabelRenderer>
       )}
     </>
+  );
+}
+
+/**
+ * Where the text by each end of a line goes (a multiplicity, ADR-0026): a
+ * little way along the line from its end, off to one side, clear of the head.
+ */
+function endLabels(pts: { x: number; y: number }[], from: string | undefined, to: string | undefined) {
+  const out: { end: 'from' | 'to'; text: string; x: number; y: number }[] = [];
+  if (pts.length < 2) return out;
+  const place = (end: 'from' | 'to', text: string | undefined, a: { x: number; y: number }, b: { x: number; y: number }) => {
+    if (!text) return;
+    const d = dist(a, b) || 1;
+    const ux = (b.x - a.x) / d;
+    const uy = (b.y - a.y) / d;
+    // Clear of the head, but before the line's first turn, so the text stays beside it.
+    const along = Math.max(10, Math.min(22 + text.length * 2, d - 8));
+    // To the right of the line as it leaves the end; on a horizontal line, above it.
+    const side = Math.abs(uy) > Math.abs(ux) ? { x: 12, y: 0 } : { x: 0, y: -10 };
+    out.push({ end, text, x: a.x + ux * along + side.x, y: a.y + uy * along + side.y });
+  };
+  place('from', from, pts[0]!, pts[1]!);
+  place('to', to, pts[pts.length - 1]!, pts[pts.length - 2]!);
+  return out;
+}
+
+/** The heads a line can have besides the classic closed arrow (ADR-0026). Each takes the line's colour. */
+function HeadMarkers() {
+  const m = (id: string, body: React.ReactNode, size = 16) => (
+    <marker id={`abs-head-${id}`} viewBox="0 0 20 20" refX="19" refY="10" markerWidth={size} markerHeight={size} markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+      {body}
+    </marker>
+  );
+  return (
+    <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden="true">
+      <defs>
+        {m('open', <path d="M3,3 L19,10 L3,17" fill="none" stroke="context-stroke" strokeWidth="2" />, 14)}
+        {m('triangle', <path d="M2,2 L19,10 L2,18 z" style={{ fill: 'var(--bg)' }} stroke="context-stroke" strokeWidth="1.5" />, 18)}
+        {m('diamond', <path d="M1,10 L10,4.5 L19,10 L10,15.5 z" style={{ fill: 'var(--bg)' }} stroke="context-stroke" strokeWidth="1.5" />, 22)}
+        {m('filled-diamond', <path d="M1,10 L10,4.5 L19,10 L10,15.5 z" fill="context-stroke" stroke="context-stroke" strokeWidth="1.5" />, 22)}
+      </defs>
+    </svg>
   );
 }
 

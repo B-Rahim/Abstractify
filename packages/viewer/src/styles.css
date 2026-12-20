@@ -101,6 +101,15 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
 .node-label { font-weight: 600; font-size: 13px; line-height: 1.2; overflow-wrap: anywhere; }
 .node-sub { font-size: 11px; color: var(--muted); line-height: 1.2; overflow-wrap: anywhere; }
 .block-text { justify-content: flex-start; padding-top: 12px !important; }
+/* A class box (ADR-0026): the name part on top, then rows of fields and methods. */
+.class-head { padding: 0 10px; }
+.class-stereo { font-size: 11px; line-height: 1.2; color: var(--muted); }
+.class-rows { position: absolute; inset: 0; pointer-events: none; font-size: 12px; line-height: 18px; }
+.class-row { position: absolute; left: 8px; right: 6px; height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.class-row.abstract { font-style: italic; }
+.class-row.static { text-decoration: underline; }
+.class-vis { display: inline-block; width: 12px; color: var(--muted); font-family: ui-monospace, Consolas, monospace; }
+.class-type { color: var(--muted); }
 .block-actions { position: absolute; right: 4px; bottom: 4px; display: flex; gap: 2px; opacity: 0; transition: opacity 0.15s; }
 .abs-node:hover .block-actions, .state-focus .block-actions, .state-selected .block-actions { opacity: 1; }
 .icon-btn {
@@ -142,6 +151,10 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
   background: var(--bg); color: var(--muted); white-space: nowrap; transition: opacity 0.15s;
 }
 .edge-label.state-dim { opacity: 0.15; }
+/* Text by a line's end: a multiplicity such as 0..* (ADR-0026). */
+.edge-end-label { position: absolute; pointer-events: none; font-size: 11px; line-height: 1; color: var(--muted); white-space: nowrap; }
+.edge-end-label.state-dim { opacity: 0.15; }
+.edge-end-label.state-lit, .edge-end-label.state-selected { color: var(--accent); }
 .edge-label.state-lit { color: var(--accent); font-weight: 600; }
 
 /* ---------------------------------------------------------------- details */

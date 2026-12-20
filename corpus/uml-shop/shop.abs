@@ -1,0 +1,34 @@
+# A UML class diagram (ADR-0026): rows of fields and methods, and lines that say what links two classes.
+title: "Shop classes"
+
+customer = class "Customer" {
+  fields: ["-id: int", "+name: string"]
+  methods: ["+placeOrder(): Order"]
+}
+
+order = class "Order" {
+  fields: ["-id: int", "-date: Date"]
+  methods: ["+total(): Money", "+addLine(p: Product, qty: int)"]
+}
+
+line    = class "OrderLine" { fields: ["-qty: int"], methods: ["+subtotal(): Money"] }
+product = class "Product"   { fields: ["-sku: string", "#price: Money"] }
+
+payment = class "Payment" {
+  stereotype: "abstract"
+  fields: ["#amount: Money"]
+  methods: ["{abstract} +pay(): bool"]
+}
+
+card    = class     "CardPayment" { fields: ["-cardNo: string"], methods: ["+pay(): bool"] }
+cash    = class     "CashPayment" { fields: ["-tendered: Money"], methods: ["+pay(): bool"] }
+payable = interface "Payable"     { methods: ["+pay(): bool"] }
+
+customer -> order "places" { relation: association, from-label: "1", to-label: "0..*" }
+order -> line { relation: composition, from-label: "1", to-label: "1..*" }
+line -> product { relation: association, from-label: "0..*", to-label: "1" }
+order -> payment { relation: aggregation, from-label: "1", to-label: "0..*" }
+card -> payment { relation: inheritance }
+cash -> payment { relation: inheritance }
+payment -> payable { relation: realization }
+order -> product "uses" { relation: dependency }

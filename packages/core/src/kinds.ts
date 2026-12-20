@@ -120,8 +120,8 @@ export function coreKinds(): Record<string, KindInfo> {
 }
 
 /** Built-in attribute keys. Anything else belongs in `metadata { }` (ADR-0009). */
-export const ELEMENT_KEYS = ['description', 'tech', 'link', 'tooltip', 'collapsed', 'tags', 'style', 'metadata'];
-export const CONNECTION_KEYS = ['type', 'description', 'link', 'tooltip', 'tags', 'style', 'metadata'];
+export const ELEMENT_KEYS = ['description', 'tech', 'link', 'tooltip', 'collapsed', 'tags', 'style', 'metadata', 'fields', 'methods', 'stereotype'];
+export const CONNECTION_KEYS = ['type', 'relation', 'from-label', 'to-label', 'description', 'link', 'tooltip', 'tags', 'style', 'metadata'];
 export const PORT_KEYS = ['description'];
 export const KIND_KEYS = ['shape', 'icon', 'style', 'description'];
 
@@ -140,4 +140,7 @@ export const STYLE_KEYS = [
   'bold',
   'italic',
   'underline',
+  // Line ends (D2's names; ADR-0026).
+  'source-arrowhead',
+  'target-arrowhead',
 ];

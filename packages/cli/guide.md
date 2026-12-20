@@ -60,10 +60,12 @@ library lab "Lab" {
 | `tags` | list | `tags: [critical, external]` |
 | `style` | block | `style { fill: "#eef", stroke-dash: 4 }` |
 | `metadata` | block, any keys | `metadata { owner: "team-a" }` |
+| `fields`, `methods` | list of strings (class boxes only) | `fields: ["-id: int"]`, `methods: ["+total(): Money"]` |
+| `stereotype` | string | `stereotype: "abstract"` shows «abstract» and sets the name in italics |
 
 Any other key is an error. Put your own keys in `metadata { }`.
 
-**Style keys:** fill, stroke, stroke-width, stroke-dash, border-radius, opacity, shadow, font, font-size, font-color, bold, italic, underline. Quote colours: `"#ff0000"` (an unquoted `#` starts a comment).
+**Style keys:** fill, stroke, stroke-width, stroke-dash, border-radius, opacity, shadow, font, font-size, font-color, bold, italic, underline, and for connections source-arrowhead and target-arrowhead (`none`, `arrow`, `open`, `triangle`, `diamond`, `filled-diamond`). Quote colours: `"#ff0000"` (an unquoted `#` starts a comment).
 
 ## Connections
 
@@ -80,6 +82,21 @@ a -> b -> c         # a chain; fmt expands it to one line per connection
 - **References are paths.** A name is looked up in the current container first, then in the containers around it. Use dots to go inside: `node.pwr.batt`.
 - **Every referenced element must be declared.** A typo is an error, never a new box.
 - Write a connection inside the smallest container that holds both ends. `fmt` moves it there if you don't.
+
+### Class diagrams
+
+A `class` or `interface` box lists its rows: `fields` and `methods`, each a string such as `"-id: int"` or `"{abstract} +pay(): bool"` (visibility `+ - # ~`, then name, `(params)` for a method, `: Type`). A connection's `relation` (no quotes) says what it means, and sets its heads and line:
+
+```
+card -> payment { relation: inheritance }     # hollow triangle at the parent
+payment -> payable { relation: realization }  # dashed, hollow triangle
+order -> line { relation: composition, from-label: "1", to-label: "1..*" }  # filled diamond at the owner
+order -> payment { relation: aggregation }    # hollow diamond at the owner
+order -> product { relation: dependency }     # dashed, open arrow
+customer -> order "places" { relation: association }
+```
+
+Write the line from the child, part or user to the parent, whole or thing used. `from-label` and `to-label` put short text (a multiplicity) by each end. `type` stays a free protocol name. Parents are laid out above their children.
 
 ## Modules and ports
 

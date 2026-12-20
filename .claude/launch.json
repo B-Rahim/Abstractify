@@ -44,6 +44,20 @@
       "port": 4101
     },
     {
+      "name": "serve-uml-shop",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "tsx",
+        "--conditions=source",
+        "packages/cli/src/index.ts",
+        "serve",
+        "corpus/uml-shop",
+        "--port",
+        "4120"
+      ],
+      "port": 4120
+    },
+    {
       "name": "demo-site",
       "runtimeExecutable": "python",
       "runtimeArgs": [

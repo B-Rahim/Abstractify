@@ -6,6 +6,7 @@ Reference systems from different engineering domains. Each is written in Abstrac
 |---|---|---|
 | [irrigation](./irrigation/) | embedded, power, radio, cloud backend, mobile | collapsed container, module instance with ports, cross-level connections, tags, inline style, `link` |
 | [camera-pipeline](./camera-pipeline/) | FPGA/VHDL, SoC, industrial control, web | three nesting levels, a module with three ports, undirected bus connections (`--`), connection `type` |
+| [uml-shop](./uml-shop/) | software design (UML class diagram) | class rows (`fields`, `methods`), `stereotype`, every `relation`, multiplicities with `from-label`/`to-label` |
 
 ## Rules for writing a system
 
