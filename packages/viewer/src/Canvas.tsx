@@ -44,6 +44,9 @@ const Actions = createContext<CanvasActions | null>(null);
 export interface CanvasEditing {
   /** A class box's rows were edited in place (ADR-0026): the whole new list of that part. */
   editRows?(nodeId: string, part: 'fields' | 'methods', rows: string[]): void;
+  /** Asks a class box to open a new row at the end of a part (the menu, Ctrl+Enter); `seq` tells requests apart. */
+  addRow?: { node: string; part: 'fields' | 'methods'; seq: number } | undefined;
+  requestRow?(nodeId: string, part: 'fields' | 'methods'): void;
   /** Nodes were dragged to these top-left corners. `into`: one node was dropped into another container (its element path, or the view's). */
   move(moves: { id: string; x: number; y: number }[], into?: { node: string; parent: string }): void;
   /**
@@ -959,7 +962,15 @@ function AbsNode({ id, data, width: liveW, height: liveH }: NodeProps<Node<NodeD
         )}
         <ShapeOutline shape={shape} w={node.width} h={node.height} fill="var(--tint)" stroke={stroke} strokeWidth={strokeWidth} dash={dash} radius={radius} parts={box} />
       </svg>
-      {box && <ClassRows box={box} nodeId={node.id} edit={canEdit ? editing?.editRows : undefined} />}
+      {box && (
+        <ClassRows
+          box={box}
+          nodeId={node.id}
+          edit={canEdit ? editing?.editRows : undefined}
+          request={canEdit && editing?.addRow?.node === node.id ? editing.addRow : undefined}
+          bar={canEdit && state === 'selected' ? editing?.requestRow : undefined}
+        />
+      )}
       <div className={`node-text ${node.role === 'block' ? 'block-text' : ''}${box ? ' class-head' : ''}`} style={box ? { height: box.head, bottom: 'auto' } : textStyle} hidden={silent}>
         {box?.stereotype && <div className="class-stereo">«{box.stereotype}»</div>}
         {editing?.renaming === node.id ? <RenameBox initial={node.label} typed={editing.renameText} onDone={(v) => editing.rename(node.id, v)} /> : <div className="node-label" style={box?.stereotype === 'abstract' ? { fontStyle: 'italic', ...look } : look}>{node.label}</div>}
@@ -987,9 +998,22 @@ function AbsNode({ id, data, width: liveW, height: liveH }: NodeProps<Node<NodeD
  * next one (StarUML's Quick Edit, Visual Paradigm), an empty row is removed,
  * Alt+Up/Down moves it, Escape cancels. The + on a part adds a row at its end.
  */
-function ClassRows({ box, nodeId, edit }: { box: NonNullable<ElementInfo['classBox']>; nodeId: string; edit?: ((nodeId: string, part: 'fields' | 'methods', rows: string[]) => void) | undefined }) {
+function ClassRows({ box, nodeId, edit, request, bar }: {
+  box: NonNullable<ElementInfo['classBox']>;
+  nodeId: string;
+  edit?: ((nodeId: string, part: 'fields' | 'methods', rows: string[]) => void) | undefined;
+  /** A new row asked for from outside (the menu, Ctrl+Enter). */
+  request?: { part: 'fields' | 'methods'; seq: number } | undefined;
+  /** Set while the class is selected: the "+ Field / + Method" bar under it. */
+  bar?: ((nodeId: string, part: 'fields' | 'methods') => void) | undefined;
+}) {
   // The row being edited: an existing one, or a new one at `index` (`fresh`).
   const [at, setAt] = useState<{ part: 'fields' | 'methods'; index: number; fresh: boolean }>();
+  useEffect(() => {
+    if (request) setAt({ part: request.part, index: box[request.part].length, fresh: true });
+    // Only a new request opens a row, not a new layout of the box.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [request?.seq]);
   const texts = (part: 'fields' | 'methods') => box[part].map((m) => m.text);
   const top = (part: 'fields' | 'methods') => (part === 'fields' ? box.fieldsTop : box.methodsTop);
   const save = (text: string, then: 'next' | 'stop' | 'up' | 'down') => {
@@ -1048,6 +1072,17 @@ function ClassRows({ box, nodeId, edit }: { box: NonNullable<ElementInfo['classB
       {at?.fresh && <RowBox key={`new-${at.part}-${at.index}`} top={top(at.part) + at.index * 18} initial="" placeholder={at.part === 'fields' ? '-name: Type' : '+name(): Type'} onDone={save} />}
       {add('fields', box.head + 0.5)}
       {add('methods', box.divider + 0.5)}
+      {bar && !at && (
+        // Under a selected class: adding a row, where it is easy to find (draw.io's and StarUML's Add attribute).
+        <div className="class-bar nodrag nopan" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+          <button title="Add a field (Ctrl+Enter)" onClick={(e) => (e.stopPropagation(), bar(nodeId, 'fields'))}>
+            + Field
+          </button>
+          <button title="Add a method (Ctrl+Shift+Enter)" onClick={(e) => (e.stopPropagation(), bar(nodeId, 'methods'))}>
+            + Method
+          </button>
+        </div>
+      )}
     </div>
   );
 }

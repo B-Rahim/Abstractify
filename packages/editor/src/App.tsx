@@ -1,6 +1,6 @@
 import type { Diagnostic, EditOp, Element } from '@abstractify/core';
 import { CLASS_SHAPES, CORE_SHAPES, RELATIONS, withDefinitions } from '@abstractify/core';
-import { relationLabel } from './relations';
+import { RelationGlyph, relationLabel } from './relations';
 import type { ElementInfo } from '@abstractify/viewer/data';
 import type { Arrange, OrderChange } from '@abstractify/layout';
 import { Details, Search } from '@abstractify/viewer/app';
@@ -53,6 +53,9 @@ export function App({ ws }: { ws: Workspace }) {
   /** What was typed on a selected shape to start renaming it (draw.io), if it started that way. */
   const [renameText, setRenameText] = useState<string>();
   const [menu, setMenu] = useState<{ target: ContextTarget; screen: { x: number; y: number } }>();
+  /** A request to open a new row in a class box (menu, Ctrl+Enter, the bar under a selected class). */
+  const [addRow, setAddRow] = useState<{ node: string; part: 'fields' | 'methods'; seq: number }>();
+  const requestRow = useCallback((node: string, part: 'fields' | 'methods') => setAddRow((r) => ({ node, part, seq: (r?.seq ?? 0) + 1 })), []);
   /** The relation picker (ADR-0026): after a line is drawn between two classes, or from a line's menu. */
   const [relPick, setRelPick] = useState<{ connection: string; screen: { x: number; y: number } }>();
   // Where the pointer last let go: the picker opens there after a line is drawn.
@@ -347,6 +350,8 @@ export function App({ ws }: { ws: Workspace }) {
         const made = drawn.ok ? drawn.created.connections[0] : undefined;
         if (made && classy(from) && classy(to)) setRelPick({ connection: made, screen: lastUp.current });
       },
+      addRow,
+      requestRow,
       editRows(nodeId, part, rows) {
         const path = elementAt(nodeId);
         if (!path) return;
@@ -515,7 +520,7 @@ export function App({ ws }: { ws: Workspace }) {
         ws.edit(file, [{ op: 'setAttribute', path, key: 'collapsed', ...(value !== undefined ? { value } : {}) }], { status: `${collapse ? 'collapsed' : 'expanded'} ${info.label}` });
       },
     };
-  }, [editable, view, ws, file, current.view, current.selected, elementOf, follow, create, renaming, renameText, selectedEdge, selectedArrow, select, diagramModel, selection, quickAdd]);
+  }, [editable, view, ws, file, current.view, current.selected, elementOf, follow, create, renaming, renameText, selectedEdge, selectedArrow, select, diagramModel, selection, quickAdd, addRow, requestRow]);
 
   /** Parts of the selection that can be ordered, nudged or renamed: not stubs, not the frame of the open level. */
   const editableSelection = useMemo(() => selection.filter((id) => {
@@ -761,6 +766,10 @@ export function App({ ws }: { ws: Workspace }) {
         else up();
       } else if (typing) {
         return;
+      } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && editing && current.selected && CLASS_SHAPES.has(elementOf(nodeOf(current.selected)?.element)?.shape ?? '')) {
+        // StarUML's Quick Edit keys: Ctrl+Enter adds a field, Ctrl+Shift+Enter a method (ADR-0026).
+        e.preventDefault();
+        requestRow(current.selected, e.shiftKey ? 'methods' : 'fields');
       } else if (e.key === 'Enter' && current.selected && nodeOf(current.selected)?.drillable) open(current.selected);
       else if (e.key === 'F2' && current.selected && editing) {
         e.preventDefault();
@@ -773,7 +782,7 @@ export function App({ ws }: { ws: Workspace }) {
     };
     addEventListener('keydown', onKey);
     return () => removeEventListener('keydown', onKey);
-  }, [current, select, up, open, nodeOf, picker, selectedEdge, selectedArrow, editing, remove, travel, menu, reorder, selectAll, editableSelection, selection, renaming, ws, file, duplicate]);
+  }, [current, select, up, open, nodeOf, elementOf, requestRow, picker, selectedEdge, selectedArrow, editing, remove, travel, menu, reorder, selectAll, editableSelection, selection, renaming, ws, file, duplicate]);
 
   /** The right-click menu's items, for what was clicked (draw.io's menu, trimmed to what the editor can do). */
   const menuItems = useMemo((): MenuItem[] => {
@@ -812,6 +821,10 @@ export function App({ ws }: { ws: Workspace }) {
       const info = elementOf(one.element);
       if (info?.instanceOf) items.push({ label: 'Open module', shortcut: 'Enter', run: () => open(one.id) });
       else if (one.drillable) items.push({ label: 'Open this level', shortcut: 'Enter', run: () => open(one.id) });
+      if (info && CLASS_SHAPES.has(info.shape)) {
+        items.push({ label: 'Add field', shortcut: 'Ctrl+Enter', run: () => requestRow(one.id, 'fields') });
+        items.push({ label: 'Add method', shortcut: 'Ctrl+Shift+Enter', run: () => requestRow(one.id, 'methods') });
+      }
       if (info && !info.instanceOf && !info.definition) items.push({ label: 'Make module', run: () => makeModule(info.path, info.label) });
       if (container) items.push({ label: one.role === 'frame' ? 'Collapse' : 'Expand here', run: () => editing?.toggleCollapse(one.id) });
       items.push('separator');
@@ -842,7 +855,7 @@ export function App({ ws }: { ws: Workspace }) {
     }
     items.push(del);
     return items;
-  }, [menu, remove, ws, travel, selectAll, editableSelection, nodeOf, current.view, editing, open, reorder, arrange, view, file, elementOf, makeModule, cutSelection, copySelection, duplicate, pasteFromMenu]);
+  }, [menu, remove, ws, travel, selectAll, editableSelection, nodeOf, current.view, editing, open, reorder, arrange, view, file, elementOf, makeModule, cutSelection, copySelection, duplicate, pasteFromMenu, requestRow]);
 
   /** The module the canvas shows, when it shows one's definition: edits there change every instance. */
   const shownModule = useMemo(() => {
@@ -1282,26 +1295,6 @@ const QUICK_RELATIONS: { relation: string; reverse?: boolean; text: string; labe
   { relation: 'aggregation', text: 'Has', label: 'Item', title: 'A new class this one has (aggregation)' },
   { relation: 'association', text: 'Linked class', label: 'Class', title: 'A new class linked to this one (association)' },
 ];
-
-/** A short line with a relation's head, as a picture (ADR-0026). */
-function RelationGlyph({ relation }: { relation: string }) {
-  const dashed = relation === 'realization' || relation === 'dependency';
-  const head: Record<string, React.ReactNode> = {
-    inheritance: <path d="M30,4 L40,10 L30,16 z" fill="var(--panel, #fff)" />,
-    realization: <path d="M30,4 L40,10 L30,16 z" fill="var(--panel, #fff)" />,
-    composition: <path d="M2,10 L9,5 L16,10 L9,15 z" fill="currentColor" />,
-    aggregation: <path d="M2,10 L9,5 L16,10 L9,15 z" fill="var(--panel, #fff)" />,
-    dependency: <path d="M32,5 L40,10 L32,15" fill="none" />,
-    association: <path d="M32,5 L40,10 L32,15" fill="none" />,
-  };
-  const [x1, x2] = relation === 'composition' || relation === 'aggregation' ? [16, 40] : [2, relation === 'inheritance' || relation === 'realization' ? 30 : 40];
-  return (
-    <svg width="42" height="20" viewBox="0 0 42 20" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
-      <line x1={x1} y1="10" x2={x2} y2="10" strokeDasharray={dashed ? '4 3' : undefined} />
-      {head[relation]}
-    </svg>
-  );
-}
 
 /**
  * What a line means (UML), as pictures: opened after a line is drawn between

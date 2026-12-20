@@ -232,3 +232,8 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
 .shape-text .text-box { stroke: transparent; }
 .shape-text:hover .text-box, .shape-text.state-selected .text-box { stroke: var(--accent); stroke-dasharray: 3 3; }
 .node-text[hidden] { display: none; }
+
+/* Under a selected class box: add a field or a method (ADR-0026). */
+.class-bar { position: absolute; left: 0; top: calc(100% + 28px); display: flex; gap: 4px; pointer-events: auto; z-index: 6; }
+.class-bar button { height: 22px; padding: 0 8px; border: 1px solid var(--accent); border-radius: 11px; background: var(--node-bg); color: var(--accent); font: 600 11.5px/20px system-ui, sans-serif; cursor: pointer; white-space: nowrap; }
+.class-bar button:hover { background: var(--accent); color: #fff; }

@@ -279,3 +279,8 @@ select.p-input { padding: 0 4px; }
 .relation-picker button { display: flex; align-items: center; gap: 10px; height: 31px; padding: 0 6px; border: 0; border-radius: 5px; background: none; color: inherit; font-size: 13px; text-align: start; cursor: pointer; }
 .relation-picker button:hover, .relation-picker button:focus-visible { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); outline: none; }
 .relation-picker button.on { font-weight: 600; }
+/* The side panel's relation choice: a picture and a name per relation (ADR-0026). */
+.p-relations { display: grid; gap: 2px; margin-top: 4px; }
+.p-relations button { display: flex; align-items: center; gap: 10px; height: 28px; padding: 0 6px; border: 1px solid transparent; border-radius: 6px; background: none; color: inherit; font-size: 12.5px; text-align: start; cursor: pointer; }
+.p-relations button:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.p-relations button.on { border-color: var(--accent); color: var(--accent); font-weight: 600; background: color-mix(in srgb, var(--accent) 8%, transparent); }

@@ -1,5 +1,5 @@
 import { CLASS_SHAPES, RELATIONS, type AttrValue, type Connection, type EditOp, type EditResult, type Element, type Scalar, type StyleMap } from '@abstractify/core';
-import { relationLabel } from './relations';
+import { RelationGlyph, relationLabel } from './relations';
 import type { ElementInfo } from '@abstractify/viewer/data';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { kindGroups, type KindChoice } from './edits';
@@ -456,16 +456,26 @@ export function ConnectionProperties({ conn, style, tagStyles, fromLabel, toLabe
           <Row label="Label">
             <Field label="Label" value={conn.label ?? ''} placeholder="none" onCommit={(t) => edit([{ op: 'setConnectionLabel', id, ...(t.trim() ? { label: t.trim() } : {}) }], t.trim() ? `labelled the connection ${t.trim()}` : 'cleared the label of the connection')} />
           </Row>
-          <Row label="Relation">
-            <select className="p-input" aria-label="Relation" title="What the line means (UML): it sets the heads and the line" value={conn.relation ?? ''} onChange={(e) => edit([{ op: 'setConnectionAttribute', id, key: 'relation', ...(e.target.value ? { value: e.target.value } : {}) }], e.target.value ? `made the connection ${relationLabel(e.target.value)}` : 'cleared the relation of the connection')}>
-              <option value="">None (a plain line)</option>
-              {RELATIONS.map((r) => (
-                <option key={r} value={r}>
-                  {relationLabel(r)}
-                </option>
+          {/* What the line means, as pictures (ADR-0026): the line and its head, with the name beside. */}
+          <div className="p-row p-wide">
+            <span className="p-label">Relation</span>
+            <div className="p-relations" role="radiogroup" aria-label="Relation">
+              {[undefined, ...RELATIONS].map((r) => (
+                <button
+                  key={r ?? 'none'}
+                  type="button"
+                  role="radio"
+                  aria-checked={(conn.relation ?? undefined) === r}
+                  className={(conn.relation ?? undefined) === r ? 'on' : ''}
+                  title={r ? relationLabel(r) : 'A plain line'}
+                  onClick={() => (conn.relation ?? undefined) !== r && edit([{ op: 'setConnectionAttribute', id, key: 'relation', ...(r ? { value: r } : {}) }], r ? `made the connection ${relationLabel(r)}` : 'cleared the relation of the connection')}
+                >
+                  <RelationGlyph relation={r ?? 'plain'} />
+                  <span>{r ? relationLabel(r) : 'Plain line'}</span>
+                </button>
               ))}
-            </select>
-          </Row>
+            </div>
+          </div>
           <Row label="From end">
             <Field label="From end" value={conn.fromLabel ?? ''} placeholder="none" title={`Text by the ${fromLabel} end, such as 1 or 0..*`} list="abs-multiplicities" onCommit={attr('from-label', 'start label')} />
           </Row>
