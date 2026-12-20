@@ -73,7 +73,9 @@ class Builder {
     const diagrams: Diagram[] = [];
     for (const pf of this.parsed) {
       // A file of modules only is a diagram too: its modules are its pages (shown and edited there).
-      const isDiagram = pf.ast.items.some((i) => ast.isElement(i) || ast.isConnection(i) || ast.isModule(i)) || pf.file === this.input.root;
+      // So is a page with nothing on it yet (a new blank page): it has a title or a page type (ADR-0028).
+      const isDiagram =
+        pf.ast.items.some((i) => ast.isElement(i) || ast.isConnection(i) || ast.isModule(i) || (ast.isAttribute(i) && (i.key === 'title' || i.key === 'page'))) || pf.file === this.input.root;
       if (isDiagram) diagrams.push(this.buildDiagram(pf));
       else this.checkNonDiagramFile(pf);
     }

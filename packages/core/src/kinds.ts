@@ -132,8 +132,9 @@ export const SHAPE_CATEGORIES: readonly { name: string; items: readonly PaletteI
     // A short list (the user's request, 2026-12-20): participants, one frame and a note. The
     // other fragments are the frame's kinds, picked after dropping it; the pieces drawn by
     // hand (lifeline, activation…) are laid out by a sequence anyway. They stay in the Kind list.
+    // A sequence is made with New page > Sequence diagram (ADR-0028); its tile looked like the frame's.
     items: [
-      { kind: 'sequence' },
+      { kind: 'sequence', tile: false },
       { kind: 'rectangle', label: 'Participant' },
       { kind: 'actor' },
       { kind: 'cylinder', label: 'Database' },

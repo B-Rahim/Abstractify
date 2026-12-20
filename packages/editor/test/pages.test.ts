@@ -8,9 +8,11 @@ describe('pages', () => {
     for (const kind of ['general', 'class', 'sequence'] as PageKind[]) {
       for (const template of [false, true]) {
         const text = pageText(kind, 'My "flow"', template);
-        const p = buildProject({ name: 't', root: 'a.abs', files: [{ file: 'a.abs', text }] });
+        // Not the main page: a blank page must still be a page (it once was not, and nothing showed).
+        const p = buildProject({ name: 't', root: 'main.abs', files: [{ file: 'main.abs', text: 'x = rectangle\n' }, { file: 'a.abs', text }] });
         expect(p.diagnostics, `${kind} ${template}`).toEqual([]);
-        const d = p.diagrams[0]!;
+        const d = p.diagrams.find((x) => x.file === 'a.abs')!;
+        expect(d, `${kind} ${template} is a page`).toBeDefined();
         expect(d.title).toBe('My "flow"');
         expect(d.page).toBe(kind === 'general' ? undefined : kind);
         // A sequence page holds one sequence, which it opens on.

@@ -29,11 +29,12 @@ checkout = sequence "Checkout" {
 - **Class page:** the UML shapes come first, open.
 - **General page:** as before.
 
-**The Sequence palette is short everywhere:** Sequence diagram, Participant, Actor, Database, Frame and Note. A frame is dropped as a `loop`, and its Kind (in the properties panel) turns it into alt, opt, par, break or critical. The hand-drawn pieces (lifeline, activation, destroy, the plain fragment) and the other fragment kinds stay in the language and in the Kind list (`tile: false` in `SHAPE_CATEGORIES`), but not as tiles.
+**The Sequence palette is short everywhere:** Participant, Actor, Database, Frame, Note and Message. A sequence itself is made with New page (its tile looked like the frame's). A frame is dropped as a `loop`, and its Kind (in the properties panel) turns it into alt, opt, par, break or critical. The hand-drawn pieces (lifeline, activation, destroy, the plain fragment) and the other fragment kinds stay in the language and in the Kind list (`tile: false` in `SHAPE_CATEGORIES`), but not as tiles.
 
 ## Considered
 
 - **A separate "sequence mode" switch for the whole editor.** A page type does the same with less to explain: you leave it by clicking another tab.
 - **Pages inside one file.** draw.io keeps pages in one file; here files already are the unit an agent edits and git diffs, and the project already had several.
+- **A blank page that is not the main page** has only its `title:` (and `page:`); such a file counts as a diagram, or the new page would not show (found in the user's first test).
 - **Changing a page's type afterwards.** Kept fixed for now: the text can change it, and Duplicate makes a new page.
 - **A saved tab order.** Tabs follow the file names for now; dragging tabs to reorder them would need the order saved in `abstractify.yml`.

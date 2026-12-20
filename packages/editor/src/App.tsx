@@ -1130,6 +1130,11 @@ export function App({ ws }: { ws: Workspace }) {
                 Module <b>{shownModule.label}</b> ({shownModule.name}): {shownModule.uses === 0 ? 'not placed anywhere yet.' : `changes here apply to ${shownModule.uses === 1 ? 'its instance' : `all ${shownModule.uses} instances`}.`}
               </div>
             )}
+            {editing && view && !view.sequence && view.nodes.length === 0 && !current.view && (
+              <div className="canvas-empty" role="status">
+                <b>An empty page.</b> Drag a shape from the left onto it to start.
+              </div>
+            )}
             {editing && view?.sequence && !view.nodes.some((n) => n.lifeline) && (
               <div className="canvas-empty" role="status">
                 <b>An empty sequence.</b> Drag a <b>Participant</b> or an <b>Actor</b> from the left onto it to start.
@@ -1426,7 +1431,7 @@ function Library({ choices, page }: { choices: KindChoice[]; page: PageKind }) {
       <section className="library">
         <h3>Sequence</h3>
         <ul className="shape-grid" aria-label="Sequence shapes">
-          {seq?.items.filter((c) => c.name !== 'sequence').map((c) => <ShapeTile key={`${c.name}:${c.label}`} c={c} />)}
+          {seq?.items.map((c) => <ShapeTile key={`${c.name}:${c.label}`} c={c} />)}
           <ArrowTile label="Message" />
         </ul>
         <p className="library-hint">Drop a participant where its column goes. To send a message, drag from one dashed line to another; it lands at the time you let go.</p>
