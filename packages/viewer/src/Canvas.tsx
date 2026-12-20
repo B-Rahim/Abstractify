@@ -27,6 +27,7 @@ import { segmentHandles, slideSegment, type Pt } from './bends';
 import { GRID, snapBox, snapResize, type Box, type Gap, type Guide } from './snap';
 import { dropParent, key, type Anchor, type Arrow, type ConnectionInfo, type ElementInfo, type View, type ViewNode, type ViewerBundle } from './data';
 import { labelInsets, ShapeOutline, SILENT_SHAPES } from './shapes';
+import { IconGlyph } from './icons';
 
 interface CanvasActions {
   open(nodeId: string): void;
@@ -1028,6 +1029,12 @@ function AbsNode({ id, data, width: liveW, height: liveH }: NodeProps<Node<NodeD
           </g>
         )}
         <ShapeOutline shape={shape} w={node.width} h={node.height} fill="var(--tint)" stroke={stroke} strokeWidth={strokeWidth} dash={dash} radius={radius} parts={box} />
+        {/* An icon (D2's `icon`): the whole picture of an Icon, else a small one in the top-left corner. */}
+        {shape === 'icon' ? (
+          <IconGlyph name={info?.icon ?? ''} x={(node.width - Math.min(56, node.height - 22)) / 2} y={2} size={Math.min(56, node.height - 22)} color={String(style.stroke ?? 'var(--ink)')} />
+        ) : (
+          info?.icon && <IconGlyph name={info.icon} x={6} y={6} size={18} color={stroke} />
+        )}
       </svg>
       {box && (
         <ClassRows

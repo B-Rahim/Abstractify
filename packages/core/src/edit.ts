@@ -1243,6 +1243,7 @@ function elementSig(e: Element): Sig {
     fields: e.fields,
     methods: e.methods,
     stereotype: e.stereotype,
+    icon: e.icon,
   };
 }
 

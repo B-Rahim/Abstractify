@@ -28,6 +28,8 @@ export interface ElementInfo {
   tech?: string;
   link?: string;
   tooltip?: string;
+  /** A built-in icon's name, drawn on the shape (or as the whole shape for `icon`). */
+  icon?: string;
   tags: string[];
   /** Effective style: kind < tags < inline. */
   style: StyleMap;
@@ -149,7 +151,7 @@ export async function buildBundle(project: Project, sidecars: Record<string, Sid
         const { contentWidth: _, height: __, ...box } = classLayout(el);
         info.classBox = box;
       }
-      for (const k of ['description', 'tech', 'link', 'tooltip', 'instanceOf'] as const) if (el[k] !== undefined) info[k] = el[k]!;
+      for (const k of ['description', 'tech', 'link', 'tooltip', 'icon', 'instanceOf'] as const) if (el[k] !== undefined) info[k] = el[k]!;
       bundle.elements[viewKey(d.file, el.path)] = info;
     }
     for (const c of d.connections) {

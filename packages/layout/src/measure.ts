@@ -64,6 +64,9 @@ export function elementSize(el: Element): { width: number; height: number } {
       return { width: clamp(label + 8, 70, 200), height: 280 };
     case 'lifeline':
       return { width: clamp(label + 24, 110, 240), height: 280 };
+    case 'icon':
+      // The picture (56) over its name, as draw.io's and D2's icons.
+      return { width: clamp(label + 8, 72, 200), height: 80 };
     case 'initial':
       return { width: 30, height: 30 };
     case 'final':

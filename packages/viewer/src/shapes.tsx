@@ -259,6 +259,9 @@ export function ShapeOutline({ shape, w, h, fill, stroke, strokeWidth, dash, rad
         </g>
       );
     }
+    case 'icon':
+      // Only the picture and its name show (drawn by the canvas); this is where it is hit.
+      return <rect x={0} y={0} width={w} height={h} fill="transparent" stroke="none" />;
     case 'destroy':
       return <path d={`M${i},${i} L${w - i},${h - i} M${w - i},${i} L${i},${h - i}`} {...common} fill="none" />;
     default:
@@ -306,6 +309,8 @@ export function labelInsets(shape: string, h = 60): { top: number; bottom: numbe
       return { top: 2, bottom: Math.max(4, h - Math.min(40, h / 3)), side: 8 };
     case 'actor':
       return { top: Math.max(4, h - 18), bottom: 0, side: 2 };
+    case 'icon':
+      return { top: Math.max(4, h - 20), bottom: 0, side: 2 };
     case 'actor-lifeline': {
       const fig = Math.min(54, h * 0.6);
       return { top: fig + 2, bottom: Math.max(0, h - fig - 20), side: 2 };
@@ -348,4 +353,13 @@ export function labelInsets(shape: string, h = 60): { top: number; bottom: numbe
     default:
       return { top: 4, bottom: 4, side: 10 };
   }
+}
+
+/** Shapes drawn without corner rounding: `border-radius` does not change them. */
+const SQUARE_SHAPES = new Set(['icon', 'activation', 'actor', 'actor-lifeline', 'arrow-down', 'arrow-left', 'arrow-right', 'arrow-up', 'bar', 'callout', 'circle', 'class', 'cloud', 'collate', 'component', 'corner', 'cross', 'cylinder', 'delay', 'destroy', 'diamond', 'display', 'document', 'double-arrow', 'double-arrow-v', 'final', 'fragment', 'hexagon', 'initial', 'interface', 'lifeline', 'loop-limit', 'manual-input', 'note', 'off-page', 'or', 'oval', 'package', 'parallelogram', 'person', 'queue', 'sort', 'step', 'stored-data', 'sum', 'switch', 'tape', 'tee', 'text']);
+
+/** The corner radius ShapeOutline draws when `border-radius` is not set. */
+export function defaultRadius(shape: string, h: number): number {
+  if (shape === 'rounded') return Math.round(Math.min(16, h / 3));
+  return SQUARE_SHAPES.has(shape) ? 0 : 5;
 }

@@ -265,6 +265,7 @@ class Builder {
     if (kind) {
       el.kindLabel = kind.label;
       el.shape = kind.shape;
+      if (kind.icon) el.icon = kind.icon;
     }
     // A sequence is one block in its parent's view; opening it shows the sequence (ADR-0027).
     if (node.kind === 'sequence') el.collapsed = true;
@@ -457,6 +458,11 @@ class Builder {
         case 'stereotype': {
           const s = this.expectString(a, pf);
           if (s !== undefined) el.stereotype = s;
+          break;
+        }
+        case 'icon': {
+          const s = this.expectString(a, pf);
+          if (s !== undefined) el.icon = s;
           break;
         }
         case 'tags':
