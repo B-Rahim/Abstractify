@@ -23,6 +23,7 @@ import {
   type NodeProps,
 } from '@xyflow/react';
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { GRID, snapBox, type Box, type Guide } from './snap';
 import { dropParent, key, type Anchor, type Arrow, type ConnectionInfo, type ElementInfo, type View, type ViewNode, type ViewerBundle } from './data';
 import { labelInsets, ShapeOutline } from './shapes';
 
@@ -242,6 +243,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
     if (!editing) return;
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.code === 'KeyG' && !t?.closest('input, textarea, .dsl-editor')) return (e.preventDefault(), toggleGrid());
       if (e.ctrlKey || e.metaKey || e.altKey || t?.tagName === 'INPUT' || t?.tagName === 'TEXTAREA' || t?.isContentEditable) return;
       // Typing on a selected shape edits its label (draw.io): V and H are letters then.
       if (soleSelected.current) return;
@@ -312,7 +314,20 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
 
   // Dragging moves the nodes here; the drop is laid out by the editor and comes back as a new view.
   const [live, setLive] = useState(nodes);
-  const drag = useRef<{ ids: Set<string>; start: Map<string, { x: number; y: number }> } | undefined>(undefined);
+  /** A drag: the dragged ids (with what they carry), where the dragged ones started, and for snapping their box and the boxes around. */
+  const drag = useRef<{ ids: Set<string>; start: Map<string, { x: number; y: number }>; box?: Box; others: Box[] } | undefined>(undefined);
+  // Snapping (draw.io, Figma): smart guides always, the grid when it is on; Alt held while dragging turns both off.
+  const [grid, setGrid] = useState(() => typeof localStorage !== 'undefined' && localStorage.getItem('abstractify.grid') === 'on');
+  const toggleGrid = useCallback(() => setGrid((g) => (localStorage.setItem('abstractify.grid', g ? 'off' : 'on'), !g)), []);
+  const [guides, setGuides] = useState<Guide[]>([]);
+  const alt = useRef(false);
+  useEffect(() => {
+    const track = (e: KeyboardEvent | PointerEvent) => (alt.current = e.altKey);
+    addEventListener('keydown', track);
+    addEventListener('keyup', track);
+    addEventListener('pointermove', track);
+    return () => (removeEventListener('keydown', track), removeEventListener('keyup', track), removeEventListener('pointermove', track));
+  }, []);
   // While nodes are dragged: the view as the editor would lay it out with them
   // where they are now. Its connections and arrows are drawn instead of the
   // view's, and it stays until the view laid out from the drop arrives.
@@ -337,6 +352,30 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
   }, [nodes]);
   const subtree = (id: string): string[] => [id, ...view.nodes.filter((n) => n.parent === id).flatMap((n) => subtree(n.id))];
   const absolute = (id: string) => flow.getInternalNode(id)?.internals.positionAbsolute;
+  /**
+   * Snaps a drag as React Flow reports it: where the dragged box would be, by
+   * the first dragged node's move, gets one correction that every dragged node
+   * takes, so a multi-selection keeps its shape. React Flow places them from
+   * the pointer each time, so corrections never add up.
+   */
+  const snapDrag = (c: NodeChangeset<Node<NodeData>>) => {
+    const d = drag.current!;
+    const moves = [...c].filter((x): x is Extract<typeof x, { type: 'position' }> => x.type === 'position' && !!x.position && d.start.has(x.id));
+    const first = moves[0];
+    if (!first || alt.current) return setGuides((g) => (g.length ? [] : g));
+    const parent = view.nodes.find((n) => n.id === first.id)?.parent;
+    const base = parent ? absolute(parent) : undefined;
+    const s0 = d.start.get(first.id)!;
+    const dx = first.position!.x + (base?.x ?? 0) - s0.x;
+    const dy = first.position!.y + (base?.y ?? 0) - s0.y;
+    const box = { ...d.box!, x: d.box!.x + dx, y: d.box!.y + dy };
+    const snap = snapBox(box, d.others, 6 / flow.getZoom(), grid ? GRID : undefined);
+    for (const m of moves) {
+      m.position = { x: m.position!.x + snap.dx, y: m.position!.y + snap.dy };
+      if (m.positionAbsolute) m.positionAbsolute = { x: m.positionAbsolute.x + snap.dx, y: m.positionAbsolute.y + snap.dy };
+    }
+    setGuides(snap.guides);
+  };
   const pointer = (e: { clientX: number; clientY: number }) => flow.screenToFlowPosition({ x: e.clientX, y: e.clientY });
   /** Module instances (and what is inside them) take no new contents. */
   const accepts = (element: string) => {
@@ -524,12 +563,26 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
               if (ids.join('\n') !== selectionKey) editing.setSelection(ids);
             }
           }
+          if (drag.current?.box) snapDrag(c);
           if (!c.isEmpty()) setLive((ns) => c.applyTo(ns));
         }}
         onNodeDragStart={(_, node, dragging) => {
           const ids = new Set(dragging.flatMap((d) => subtree(d.id)));
           const start = new Map(dragging.map((d) => [d.id, absolute(d.id) ?? { x: 0, y: 0 }]));
-          drag.current = { ids, start };
+          const rect = (id: string): Box | undefined => {
+            const n = flow.getInternalNode(id);
+            const p = n?.internals.positionAbsolute;
+            const w = n?.measured.width ?? n?.width;
+            const h = n?.measured.height ?? n?.height;
+            return p && w && h ? { x: p.x, y: p.y, width: w, height: h } : undefined;
+          };
+          const boxes = dragging.flatMap((d) => rect(d.id) ?? []);
+          const box = boxes.length === dragging.length && boxes.length ? union(boxes) : undefined;
+          // Line up with anything shown but what moves and the frames it sits in (their padding is not a line to keep).
+          const around = new Set<string>();
+          for (const d of dragging) for (let p = view.nodes.find((n) => n.id === d.id)?.parent; p; p = view.nodes.find((n) => n.id === p)?.parent) around.add(p);
+          const others = view.nodes.filter((n) => !ids.has(n.id) && !around.has(n.id) && n.role !== 'stub').flatMap((n) => rect(n.id) ?? []);
+          drag.current = { ids, start, box, others };
           actions?.hover(undefined);
           void node;
         }}
@@ -553,6 +606,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
         onNodeDragStop={(e, node, dragging) => {
           const d = drag.current;
           drag.current = undefined;
+          setGuides([]);
           setDropTarget(undefined);
           cancelAnimationFrame(previewFrame.current);
           previewFrame.current = 0;
@@ -633,9 +687,11 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
         onNodeMouseEnter={(_, n) => !editing && (n.data as NodeData).node.role !== 'frame' && actions?.hover(n.id)}
         onNodeMouseLeave={() => !editing && actions?.hover(undefined)}
       >
-        {interactive && <Background variant={BackgroundVariant.Dots} gap={22} size={1.2} color="var(--grid)" bgColor="var(--bg)" />}
+        {/* With the grid on, it is drawn as lines (draw.io): what is snapped to is what is seen. */}
+        {interactive && (editing && grid ? <Background variant={BackgroundVariant.Lines} gap={GRID} lineWidth={0.5} color="color-mix(in srgb, var(--grid) 60%, transparent)" bgColor="var(--bg)" /> : <Background variant={BackgroundVariant.Dots} gap={GRID} size={1.2} color="var(--grid)" bgColor="var(--bg)" />)}
         {interactive && <Controls showInteractive={false} position="bottom-left" />}
-        {editing && <ToolBar tool={tool} onTool={setTool} />}
+        {editing && <ToolBar tool={tool} onTool={setTool} grid={grid} onGrid={toggleGrid} />}
+        {guides.length > 0 && <Guides guides={guides} />}
         {/* Stays mounted while an end is dragged: the handle holds the pointer capture. */}
         {editing?.selectedEdge && <EdgeEnds edge={shown.edges.find((e) => e.id === editing.selectedEdge)} start={startRewire} dragging={rewire?.edge === editing.selectedEdge ? rewire.end : undefined} />}
         {shown.arrows?.length ? <Arrows arrows={shown.arrows} editing={selecting ? editing : undefined} rewire={rewire?.kind === 'arrow' ? rewire : undefined} start={startRewire} pointer={pointer} /> : null}
@@ -942,7 +998,7 @@ function flip(side: string): string {
 // ---------------------------------------------------------------- edges
 
 /** Select and hand tools, as in draw.io and Figma. */
-function ToolBar({ tool, onTool }: { tool: CanvasTool; onTool: (t: CanvasTool) => void }) {
+function ToolBar({ tool, onTool, grid, onGrid }: { tool: CanvasTool; onTool: (t: CanvasTool) => void; grid: boolean; onGrid: () => void }) {
   const tools: { id: CanvasTool; title: string; icon: React.ReactNode }[] = [
     {
       id: 'select',
@@ -966,8 +1022,33 @@ function ToolBar({ tool, onTool }: { tool: CanvasTool; onTool: (t: CanvasTool) =
           </svg>
         </button>
       ))}
+      <span className="canvas-tools-sep" />
+      <button type="button" className={grid ? 'on' : undefined} aria-pressed={grid} title={`Snap to grid (Ctrl+Shift+G): ${grid ? 'on' : 'off'}. Hold Alt while dragging to place freely`} onClick={onGrid}>
+        <svg viewBox="0 0 22 22" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
+          <path d="M4 8h14M4 14h14M8 4v14M14 4v14" />
+        </svg>
+      </button>
     </div>
   );
+}
+
+/** Smart guides while dragging: thin lines in view coordinates, the same width on screen at any zoom. */
+function Guides({ guides }: { guides: Guide[] }) {
+  const { zoom } = useViewport();
+  const pad = 12 / zoom;
+  return (
+    <ViewportPortal>
+      <svg className="snap-guides" style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible', pointerEvents: 'none' }} strokeWidth={1 / zoom}>
+        {guides.map((g, i) => (g.axis === 'x' ? <line key={i} x1={g.at} x2={g.at} y1={g.from - pad} y2={g.to + pad} /> : <line key={i} y1={g.at} y2={g.at} x1={g.from - pad} x2={g.to + pad} />))}
+      </svg>
+    </ViewportPortal>
+  );
+}
+
+function union(boxes: Box[]): Box {
+  const x = Math.min(...boxes.map((b) => b.x));
+  const y = Math.min(...boxes.map((b) => b.y));
+  return { x, y, width: Math.max(...boxes.map((b) => b.x + b.width)) - x, height: Math.max(...boxes.map((b) => b.y + b.height)) - y };
 }
 
 /**

@@ -198,3 +198,7 @@
 .quick-picker button:hover, .quick-picker button.same { color: var(--accent); }
 .quick-picker button:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .quick-picker button.same { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent); }
+
+/* Smart guides while dragging (draw.io's are this kind of bright line). */
+.snap-guides line { stroke: var(--accent); stroke-dasharray: none; }
+.canvas-tools-sep { display: block; height: 1px; margin: 2px 4px; background: var(--line); }
