@@ -267,6 +267,8 @@ Order rationale: [ADR-0017](./adr/0017-viewer-before-editor.md).
 
 ### Milestone 2: humans can draw
 
+*Done 2026-12-20, tagged `v0.2.0-m2`. Beyond the six slices below, M2 also gained a drawing-speed round (hover quick-add, guides and snap, type to rename, nudge, draw order, right-click menu), manual bends, loose arrows, draw.io's advanced shapes, a theme switch, and editing modules in their definition (ADR-0024, ADR-0025).*
+
 - Canvas create (library drag, double-click picker), connect (floating), move, resize, delete.
 - Rename and re-parent, with references updated.
 - Drill-down, explorer tree, collapse toggle.
