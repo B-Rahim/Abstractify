@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Canvas, OpenIcon } from './Canvas';
 import { key, readHash, writeHash, type ElementInfo, type Place, type ViewerBundle } from './data';
 
@@ -281,7 +281,7 @@ function pathContext(bundle: ViewerBundle, file: string, path: string): string {
   return parts.length ? ` · in ${parts.join(' › ')}` : '';
 }
 
-export function Details({ info, bundle, file, canOpen, onOpen, onReveal, onClose }: {
+export function Details({ info, bundle, file, canOpen, onOpen, onReveal, onClose, editor }: {
   info: ElementInfo;
   bundle: ViewerBundle;
   file: string;
@@ -289,6 +289,8 @@ export function Details({ info, bundle, file, canOpen, onOpen, onReveal, onClose
   onOpen: () => void;
   onReveal: (path: string) => void;
   onClose: () => void;
+  /** The editor's fields: they take the place of technology, description, tags, metadata and link. */
+  editor?: ReactNode;
 }) {
   const conns = Object.values(bundle.connections).filter((c) => bundle.connections[key(file, c.id)] === c);
   const inside = (p: string) => p === info.path || p.startsWith(info.path + '.');
@@ -318,19 +320,20 @@ export function Details({ info, bundle, file, canOpen, onOpen, onReveal, onClose
           Open {info.label} <OpenIcon />
         </button>
       )}
-      {info.tech && (
+      {editor}
+      {!editor && info.tech && (
         <section>
           <h3>Technology</h3>
           <p>{info.tech}</p>
         </section>
       )}
-      {info.description && (
+      {!editor && info.description && (
         <section>
           <h3>Description</h3>
           <p className="d-desc">{info.description}</p>
         </section>
       )}
-      {info.tags.length > 0 && (
+      {!editor && info.tags.length > 0 && (
         <section>
           <h3>Tags</h3>
           <p>{info.tags.map((t) => <span key={t} className="tag">{t}</span>)}</p>
@@ -371,7 +374,7 @@ export function Details({ info, bundle, file, canOpen, onOpen, onReveal, onClose
           </ul>
         </section>
       )}
-      {meta.length > 0 && (
+      {!editor && meta.length > 0 && (
         <section>
           <h3>Metadata</h3>
           <dl className="meta">
@@ -384,7 +387,7 @@ export function Details({ info, bundle, file, canOpen, onOpen, onReveal, onClose
           </dl>
         </section>
       )}
-      {info.link && (
+      {!editor && info.link && (
         <section>
           <h3>Link</h3>
           <p>

@@ -114,6 +114,38 @@ describe('applyEdit: connections', () => {
     expect(model(t).connections.find((c) => c.id === 'cloud.api->cloud.db')!.style).toEqual({ 'stroke-dash': 4 });
   });
 
+  it('removes a style block (and an emptied body) with its last key', () => {
+    let t = ok({ op: 'setAttribute', path: 'cloud.db', key: 'style.fill', value: '#eef' }).text;
+    t = ok({ op: 'setAttribute', path: 'cloud.db', key: 'style.bold', value: false }, t).text;
+    t = ok({ op: 'setAttribute', path: 'cloud.db', key: 'style.fill' }, t).text;
+    expect(t).toMatch(/db\s+= datastore "DB"\s+\{ style \{ bold: false \} \}/);
+    t = ok({ op: 'setAttribute', path: 'cloud.db', key: 'style.bold' }, t).text;
+    expect(t).toMatch(/db\s+= datastore "DB"$/m);
+    expect(t).toBe(SRC);
+    // A connection: the body goes too, unless something else is in it.
+    let c = ok({ op: 'setConnectionAttribute', id: 'cloud.api->cloud.db', key: 'style.stroke', value: '#c00' }).text;
+    c = ok({ op: 'setConnectionAttribute', id: 'cloud.api->cloud.db', key: 'style.stroke' }, c).text;
+    expect(c).toBe(SRC);
+    c = ok({ op: 'setConnectionAttribute', id: 'gw.radio->gw.cpu', key: 'style.stroke', value: '#c00' }).text;
+    c = ok({ op: 'setConnectionAttribute', id: 'gw.radio->gw.cpu', key: 'style.stroke' }, c).text;
+    expect(c).toBe(SRC);
+  });
+
+  it('writes tags as bare names when it can', () => {
+    const t = ok({ op: 'setAttribute', path: 'cloud.db', key: 'tags', value: ['critical', 'edge-tier', 'two words'] }).text;
+    expect(t).toMatch(/tags: \["critical", "edge-tier", "two words"\]/);
+    const u = ok({ op: 'setAttribute', path: 'cloud.db', key: 'tags', value: ['critical', 'edge-tier'] }).text;
+    expect(u).toMatch(/tags: \[critical, edge-tier\]/);
+    expect(model(u).elements.get("cloud.db")!.tags).toEqual(['critical', 'edge-tier']);
+  });
+
+  it('keeps a style block that holds a comment, and the comment', () => {
+    const src = SRC.replace('db  = datastore "DB"', 'db  = datastore "DB" {\n    style {\n      fill: "#eef" # pale\n    }\n  }');
+    const r = ok({ op: 'setAttribute', path: 'cloud.db', key: 'style.fill' }, src);
+    expect(r.droppedComments).toEqual([]);
+    expect(r.text).toMatch(/style \{\n\s+# pale\n\s+\}/);
+  });
+
   it('re-points a connection and reports its new id', () => {
     const r = ok({ op: 'reconnect', id: 'gw.cpu->cloud.api', to: { path: 'cloud.db' } });
     expect(r.text).toMatch(/^gw\.cpu -> cloud\.db "MQTT"$/m);

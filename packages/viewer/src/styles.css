@@ -89,6 +89,9 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
 .shape { position: absolute; inset: 0; overflow: visible; }
 .state-focus .shape > *, .state-focus .shape g > *, .state-selected .shape > *, .state-selected .shape g > * { stroke: var(--accent) !important; }
 .state-selected .shape { filter: drop-shadow(0 0 0.5px var(--accent)); }
+/* `style { shadow: true }`: a soft drop shadow under the outline (draw.io's Shadow). */
+.shape.shadow { filter: drop-shadow(2px 3px 3px rgba(7, 15, 38, 0.25)); }
+.state-selected .shape.shadow, .state-focus .shape.shadow { filter: drop-shadow(0 0 0.5px var(--accent)) drop-shadow(2px 3px 3px rgba(7, 15, 38, 0.25)); }
 .role-frame.state-selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .state-focus .shape { filter: drop-shadow(0 0 0.5px var(--accent)); }
 .node-text {
