@@ -96,6 +96,8 @@ export interface CanvasEditing {
   quickHover(target: { node: string; side: Anchor['side']; screen: { x: number; y: number } } | undefined): void;
   /** Right-click: on a node, a connection, a loose arrow, or empty canvas (`at` in view coordinates, inside `parent`). */
   contextMenu(target: ContextTarget, screen: { x: number; y: number }): void;
+  /** Where the pointer is on the canvas (view coordinates), or undefined once it left: where Paste puts things. */
+  pointer?(at: { x: number; y: number } | undefined): void;
 }
 
 export type ContextTarget = { kind: 'node'; id: string } | { kind: 'edge'; id: string } | { kind: 'arrow'; id: string } | { kind: 'pane'; at: { x: number; y: number }; parent: string };
@@ -604,7 +606,11 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
           editing.dropKind(kind, at, dropParent(view, at, undefined, accepts));
         }}
         onPointerDown={() => setWheelZoom(true)}
-        onPointerLeave={() => window.self !== window.top && setWheelZoom(false)}
+        onPointerMove={(e) => editing?.pointer?.(pointer(e))}
+        onPointerLeave={() => {
+          editing?.pointer?.(undefined);
+          if (window.self !== window.top) setWheelZoom(false);
+        }}
       >
       <ReactFlow
         onMoveStart={(e) => {

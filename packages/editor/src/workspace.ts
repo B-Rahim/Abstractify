@@ -1,4 +1,4 @@
-import type { EditOp, EditResult } from '@abstractify/core';
+import type { CopyResult, EditOp, EditResult } from '@abstractify/core';
 import type { Anchor, Arrange, NodeMove, OrderChange, View } from '@abstractify/layout';
 import { useEffect, useRef, useState } from 'react';
 import { loadSnapshot, watchChanges, writeFile } from './api';
@@ -11,6 +11,8 @@ export interface Workspace extends ModelState {
   live: boolean;
   /** Edits one diagram file (see EditorModel.edit). */
   edit(file: string, ops: EditOp[], opts?: { status?: string; place?: (r: Extract<EditResult, { ok: true }>) => Placement | undefined }): EditResult;
+  /** Copies elements of a diagram as DSL text (see EditorModel.copy). */
+  copy(file: string, paths: string[]): CopyResult;
   /** Moves dragged nodes of a view (layout only). */
   move(file: string, view: string, moves: NodeMove[]): void;
   /** The view as it would be with these moves, drawn while dragging (nothing is kept). */
@@ -93,6 +95,7 @@ export function useWorkspace(): { ws?: Workspace; error?: string } {
       ...state,
       live,
       edit: (file, ops, opts) => m.edit(file, ops, opts),
+      copy: (file, paths) => m.copy(file, paths),
       move: (file, view, moves) => m.move(file, view, moves),
       previewMove: (file, view, moves) => m.previewMove(file, view, moves),
       resize: (file, view, id, rect) => m.resize(file, view, id, rect),
