@@ -175,3 +175,26 @@
 .context-menu button:disabled { color: var(--muted); opacity: 0.6; cursor: default; }
 .context-menu kbd { font: 11px var(--mono); color: var(--muted); }
 .context-menu .menu-sep { height: 1px; margin: 4px 6px; background: var(--line); }
+
+/* Quick-add arrows (draw.io's blue arrows): beside a hovered shape, in the Select tool. */
+.react-flow__handle.abs-quick { display: grid; place-items: center; min-width: 0; min-height: 0; border: 0 !important; border-radius: 4px; background: transparent !important; color: var(--accent); fill: currentColor; opacity: 0; pointer-events: none; cursor: pointer; z-index: 6; transition: opacity 0.1s; }
+.react-flow__handle.abs-quick .quick-hit { position: absolute; inset: 0; display: grid; place-items: inherit; justify-items: inherit; align-items: inherit; }
+.react-flow__handle.abs-quick svg { display: block; width: calc(18px / var(--qz, 1)); height: calc(18px / var(--qz, 1)); opacity: 0.7; }
+.react-flow__handle.abs-quick:hover svg { opacity: 1; }
+/* Each touches the shape's edge, so the pointer never leaves the shape on its way there; sizes are divided by the zoom (--qz). */
+.react-flow__handle.abs-quick-right, .react-flow__handle.abs-quick-left { width: calc(30px / var(--qz, 1)) !important; height: calc(24px / var(--qz, 1)) !important; top: 50% !important; transform: translate(0, -50%) !important; }
+.react-flow__handle.abs-quick-top, .react-flow__handle.abs-quick-bottom { width: calc(24px / var(--qz, 1)) !important; height: calc(30px / var(--qz, 1)) !important; left: 50% !important; transform: translate(-50%, 0) !important; }
+.react-flow__handle.abs-quick-right { right: calc(-30px / var(--qz, 1)) !important; left: auto !important; justify-items: end; }
+.react-flow__handle.abs-quick-left { left: calc(-30px / var(--qz, 1)) !important; right: auto !important; justify-items: start; }
+.react-flow__handle.abs-quick-top { top: calc(-30px / var(--qz, 1)) !important; bottom: auto !important; align-items: start; }
+.react-flow__handle.abs-quick-bottom { bottom: calc(-30px / var(--qz, 1)) !important; top: auto !important; align-items: end; }
+.editing.tool-select:not(.aiming) .react-flow__node:hover .abs-quick { opacity: 1; pointer-events: all; }
+/* React Flow lifts a part's edges above it (z = theirs + the part's), so they would cover its arrows: the hovered part rises above them. */
+.editing.tool-select:not(.aiming) .react-flow__node:has(.abs-quick):hover { z-index: 200000 !important; }
+
+/* The shape picker of a quick-add arrow. */
+.quick-picker { position: fixed; z-index: 45; display: grid; grid-template-columns: repeat(5, 40px); gap: 2px; padding: 5px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 10px 30px rgb(0 0 0 / 25%); }
+.quick-picker button { display: grid; place-items: center; width: 40px; height: 36px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--muted); cursor: pointer; }
+.quick-picker button:hover, .quick-picker button.same { color: var(--accent); }
+.quick-picker button:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.quick-picker button.same { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent); }

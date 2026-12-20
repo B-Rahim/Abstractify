@@ -83,3 +83,34 @@ export function matchKinds(choices: KindChoice[], query: string): KindChoice[] {
     return words.every((w) => hay.includes(w));
   });
 }
+
+interface Box {
+  id: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  parent?: string | undefined;
+}
+
+/** Space between a shape and the one a quick-add arrow puts beside it (draw.io leaves about this much). */
+export const QUICK_GAP = 60;
+
+/**
+ * Where a quick-add arrow puts a new part of the source's size: beside the
+ * source on that side, lined up with it, and further along that side while the
+ * spot overlaps a sibling (draw.io). Top-left corner, in view coordinates.
+ */
+export function quickSpot(nodes: readonly Box[], source: Box, side: 'top' | 'right' | 'bottom' | 'left', size: { width: number; height: number } = source): { x: number; y: number } {
+  const step = { right: [1, 0], left: [-1, 0], bottom: [0, 1], top: [0, -1] }[side] as [number, number];
+  let x = side === 'right' ? source.x + source.width + QUICK_GAP : side === 'left' ? source.x - QUICK_GAP - size.width : source.x + (source.width - size.width) / 2;
+  let y = side === 'bottom' ? source.y + source.height + QUICK_GAP : side === 'top' ? source.y - QUICK_GAP - size.height : source.y + (source.height - size.height) / 2;
+  const siblings = nodes.filter((n) => n.id !== source.id && n.parent === source.parent);
+  const margin = 10;
+  const hits = () => siblings.some((n) => x < n.x + n.width + margin && x + size.width + margin > n.x && y < n.y + n.height + margin && y + size.height + margin > n.y);
+  for (let i = 0; i < 20 && hits(); i++) {
+    x += step[0] * (size.width + QUICK_GAP);
+    y += step[1] * (size.height + QUICK_GAP);
+  }
+  return { x: Math.round(x), y: Math.round(y) };
+}

@@ -83,6 +83,13 @@ export interface CanvasEditing {
   /** The canvas changed the selection: a click, a shift-click, or a selection box. */
   setSelection(nodeIds: string[]): void;
   toggleCollapse(nodeId: string): void;
+  /**
+   * A quick-add arrow was clicked, or dragged to empty canvas (`at`): add a
+   * part beside the node, of the node's kind or the one picked, connected from it.
+   */
+  quickAdd(nodeId: string, side: Anchor['side'], opts?: { kind?: string; at?: { x: number; y: number } }): void;
+  /** The pointer rests on a quick-add arrow (show the shape picker there), or left it. */
+  quickHover(target: { node: string; side: Anchor['side']; screen: { x: number; y: number } } | undefined): void;
   /** Right-click: on a node, a connection, a loose arrow, or empty canvas (`at` in view coordinates, inside `parent`). */
   contextMenu(target: ContextTarget, screen: { x: number; y: number }): void;
 }
@@ -112,7 +119,12 @@ const handleId = (a: Anchor) => `${a.side}:${a.at}`;
 /** A module instance's declared port, as a connection point. */
 const portHandleId = (port: string) => `port:${port}`;
 const portOf = (id: string | null | undefined): string | undefined => (id?.startsWith('port:') ? id.slice(5) : undefined);
+/** A quick-add arrow beside a shape (draw.io's blue arrows): a connection from it starts at that side's middle. */
+const quickHandleId = (side: Anchor['side']) => `quick:${side}`;
+const quickSideOf = (id: string | null | undefined): Anchor['side'] | undefined => (id?.startsWith('quick:') ? (id.slice(6) as Anchor['side']) : undefined);
 const anchorOf = (id: string | null | undefined): Anchor | undefined => {
+  const quick = quickSideOf(id);
+  if (quick) return { side: quick, at: 0.5 };
   const [side, at] = (id ?? '').split(':');
   return side && at && ['left', 'right', 'top', 'bottom'].includes(side) ? { side: side as Anchor['side'], at: Number(at) } : undefined;
 };
@@ -575,8 +587,12 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
             toAnchor = t?.anchor;
             toPort = t?.port;
           }
+          const quick = quickSideOf(state.fromHandle?.id);
+          // From a quick-add arrow onto empty canvas: a new part there, connected (draw.io).
+          if (!to && quick) return editing.quickAdd(state.fromNode.id, quick, { at: pointer(clientOf(e)) });
           if (to && to !== state.fromNode.id) editing.connect(state.fromNode.id, to, { source: anchorOf(state.fromHandle?.id), target: toAnchor }, { source: portOf(state.fromHandle?.id), target: toPort });
         }}
+        connectOnClick={false}
         onEdgeClick={(_, edge) => (editing?.selectArrow(undefined), editing?.selectEdge(edge.id))}
         onNodeContextMenu={(e, n) => {
           if (!editing) return;
@@ -677,6 +693,8 @@ function AbsNode({ id, data, width: liveW, height: liveH }: NodeProps<Node<NodeD
   const instance = !!info?.instanceOf;
   const points = canEdit && !instance ? connectionPoints(shape) : [];
   const portPoints = canEdit && instance ? node.ports.filter((p) => p.explicit) : [];
+  // Quick-add arrows on plain parts (a module instance connects through its ports; a frame is a group).
+  const quick = canEdit && !instance && !!node.element && node.element !== viewId && node.role !== 'frame';
   const handles = (
     <>
       {/* React Flow draws edges between handles; ours follow the stored routes, these are only their nominal ends. */}
@@ -704,6 +722,7 @@ function AbsNode({ id, data, width: liveW, height: liveH }: NodeProps<Node<NodeD
           title={`${p.label}: drag to connect through this port`}
         />
       ))}
+      {quick && (['top', 'right', 'bottom', 'left'] as const).map((side) => <QuickArrow key={side} side={side} nodeId={id} editing={editing!} />)}
       {canEdit && node.element !== viewId && (
         <NodeResizer
           nodeId={id}
@@ -816,6 +835,42 @@ function AbsNode({ id, data, width: liveW, height: liveH }: NodeProps<Node<NodeD
 }
 
 /** In-place label editor: Enter or leaving the box saves, Escape cancels. */
+/**
+ * One of draw.io's four blue arrows beside a hovered shape. Click: a copy of the
+ * shape, connected, on that side. Drag: a connection (onto a shape) or a new
+ * connected part (onto empty canvas). Rest on it: a shape picker.
+ */
+function QuickArrow({ side, nodeId, editing }: { side: Anchor['side']; nodeId: string; editing: CanvasEditing }) {
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const rot = { right: 0, bottom: 90, left: 180, top: 270 }[side];
+  // The same size on screen at any zoom (draw.io): small enough to miss at low zoom otherwise, and clear of the resize line.
+  const { zoom } = useViewport();
+  return (
+    <Handle
+      style={{ '--qz': zoom } as React.CSSProperties}
+      id={quickHandleId(side)}
+      type="source"
+      position={SIDE_POS[side]}
+      className={`abs-quick abs-quick-${side}`}
+      title="Click: add a copy, connected · Drag: connect · Rest here: pick a shape"
+      onPointerEnter={(e) => {
+        const r = e.currentTarget.getBoundingClientRect();
+        clearTimeout(timer.current);
+        timer.current = setTimeout(() => editing.quickHover({ node: nodeId, side, screen: { x: r.left + r.width / 2, y: r.top + r.height / 2 } }), 450);
+      }}
+      onPointerLeave={() => (clearTimeout(timer.current), editing.quickHover(undefined))}
+      onPointerDown={() => clearTimeout(timer.current)}
+    >
+      {/* The click is taken here, over the whole arrow: a drag from it is React Flow's connection. */}
+      <span className="quick-hit" onClick={(e) => (e.stopPropagation(), clearTimeout(timer.current), editing.quickAdd(nodeId, side))}>
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          <path d="M4 7.5h7V4l6 6-6 6v-3.5H4z" transform={`rotate(${rot} 10 10)`} />
+        </svg>
+      </span>
+    </Handle>
+  );
+}
+
 /** Edits a label in place. Started by typing, it holds what was typed, caret at the end; otherwise the label, all selected. */
 function RenameBox({ initial, typed, onDone }: { initial: string; typed?: string | undefined; onDone: (label: string | undefined) => void }) {
   const done = useRef(false);

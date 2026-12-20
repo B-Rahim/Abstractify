@@ -93,3 +93,6 @@ When shapes overlap, the user chooses which one is on top: To Front, To Back, Br
 - **On the canvas,** containers stay below the connection lines and parts stay above them, each in draw order. A part can't be sent behind a container that is not its own; draw.io allows that, but it would hide the part under the container's fill.
 - `reorderNodes` returns the same sidecar when nothing moves, so an order that changes nothing adds no undo step (ADR-0023).
 
+## Quick add placement (#19, 2026-12-20)
+
+A part added from a quick-add arrow is pinned like any created part: the edit carries its position and the new connection's two anchors, so the layout neither moves it nor reroutes around a guess. The spot is `quickSpot` in the editor: the source's size, a 60 px gap on that side, centred on the source's other axis, and stepped along that side past overlapping siblings. Dropped on empty canvas, it is centred on the drop point and only its source anchor is set.

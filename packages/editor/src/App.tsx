@@ -1,4 +1,5 @@
 import type { Diagnostic, EditOp, Element } from '@abstractify/core';
+import type { ElementInfo } from '@abstractify/viewer/data';
 import type { OrderChange } from '@abstractify/layout';
 import { Details, Search } from '@abstractify/viewer/app';
 import { ARROW_MIME, Canvas, KIND_MIME, type CanvasEditing, type ContextTarget } from '@abstractify/viewer/canvas';
@@ -7,7 +8,7 @@ import { ShapeOutline } from '@abstractify/viewer/shapes';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BottomPanel, type PanelTab } from './BottomPanel';
 import type { TextFocus } from './DslEditor';
-import { childIds, kindChoices, matchKinds, parentOf, shapeChoices, slug, uniqueId, type KindChoice } from './edits';
+import { childIds, kindChoices, matchKinds, parentOf, quickSpot, shapeChoices, slug, uniqueId, type KindChoice } from './edits';
 import { ContextMenu, type MenuItem } from './ContextMenu';
 import type { AnchorSet } from './model';
 import type { Workspace } from './workspace';
@@ -135,17 +136,26 @@ export function App({ ws }: { ws: Workspace }) {
     [bundle],
   );
 
+  /** A free id for a new part named `label` in `parent` (two quick drops must not get the same one). */
+  const freshPath = useCallback(
+    (parent: string, label: string) => {
+      if (handedOut.current.bundle !== bundle) handedOut.current = { bundle, paths: new Set() };
+      const taken = diagramModel ? childIds(diagramModel, parent) : new Set<string>();
+      for (const p of handedOut.current.paths) if (parentOf(p) === parent) taken.add(p.split('.').pop()!);
+      const id = uniqueId(taken, slug(label));
+      const path = parent ? `${parent}.${id}` : id;
+      handedOut.current.paths.add(path);
+      return { id, path };
+    },
+    [bundle, diagramModel],
+  );
+
   const create = useCallback(
     (kind: string, parent: string, at: { x: number; y: number }) => {
       if (!diagramModel) return;
       const choice = choices.find((c) => c.name === kind);
       const label = choice?.label ?? kind;
-      if (handedOut.current.bundle !== bundle) handedOut.current = { bundle, paths: new Set() };
-      const taken = childIds(diagramModel, parent);
-      for (const p of handedOut.current.paths) if (parentOf(p) === parent) taken.add(p.split('.').pop()!);
-      const id = uniqueId(taken, slug(label));
-      const path = parent ? `${parent}.${id}` : id;
-      handedOut.current.paths.add(path);
+      const { id, path } = freshPath(parent, label);
       const r = ws.edit(file, [{ op: 'addElement', parent, id, kind, label }], {
         status: `added ${label}`,
         // Centred on the drop point; the layout keeps it there (pinned).
@@ -157,7 +167,48 @@ export function App({ ws }: { ws: Workspace }) {
         setRenaming(path);
       }
     },
-    [diagramModel, choices, ws, file, current.view, follow, bundle],
+    [diagramModel, choices, ws, file, current.view, follow, freshPath],
+  );
+
+  /** The shape picker of a quick-add arrow, while the pointer rests on the arrow or the picker. */
+  const [quick, setQuick] = useState<{ node: string; side: 'top' | 'right' | 'bottom' | 'left'; screen: { x: number; y: number } }>();
+  const quickClose = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  /**
+   * draw.io's quick add: a new part beside a shape, of its kind or the one
+   * picked, connected from it. One edit, so one undo step. On that side, lined
+   * up, and connected straight between the facing sides; dropped on the canvas,
+   * where it was dropped.
+   */
+  const quickAdd = useCallback(
+    (nodeId: string, side: 'top' | 'right' | 'bottom' | 'left', opts: { kind?: string; at?: { x: number; y: number } } = {}) => {
+      clearTimeout(quickClose.current);
+      setQuick(undefined);
+      const n = nodeOf(nodeId);
+      const from = n?.element;
+      const info = elementOf(from);
+      if (!n || !from || !info || !view) return;
+      const kind = opts.kind ?? info.kind;
+      const label = choices.find((c) => c.name === kind)?.label ?? (kind === info.kind ? info.kindLabel : kind);
+      const parent = parentOf(from);
+      const { id, path } = freshPath(parent, label);
+      const spot = opts.at ? { x: Math.round(opts.at.x - n.width / 2), y: Math.round(opts.at.y - n.height / 2) } : quickSpot(view.nodes, n, side);
+      const facing = ({ left: 'right', right: 'left', top: 'bottom', bottom: 'top' } as const)[side];
+      const r = ws.edit(file, [{ op: 'addElement', parent, id, kind, label }, { op: 'connect', from: { path: from }, to: { path } }], {
+        status: `added ${label}, connected from ${info.label}`,
+        place: (res) => {
+          const connection = res.created.connections[0];
+          const anchors: AnchorSet[] = connection ? [{ connection, end: 'source', anchor: { side, at: 0.5 } }, ...(opts.at ? [] : [{ connection, end: 'target' as const, anchor: { side: facing, at: 0.5 } }])] : [];
+          return { view: current.view, moves: [{ id: path, ...spot }], anchors };
+        },
+      });
+      if (r.ok) {
+        fresh.current.add(path);
+        setAlso(undefined);
+        follow(path);
+      }
+    },
+    [nodeOf, elementOf, view, choices, freshPath, ws, file, current.view, follow],
   );
 
   // The DSL tab follows the diagram on the canvas.
@@ -353,6 +404,13 @@ export function App({ ws }: { ws: Workspace }) {
         select(main);
         setAlso({ view: current.view, ids: top.filter((id) => id !== main) });
       },
+      quickAdd,
+      quickHover(t) {
+        clearTimeout(quickClose.current);
+        if (t) setQuick(t);
+        // Leaving the arrow: the picker stays a moment, so the pointer can reach it.
+        else quickClose.current = setTimeout(() => setQuick(undefined), 250);
+      },
       contextMenu(target, screen) {
         // Right-click acts on what is under the pointer: it becomes the selection unless it already is part of it (draw.io).
         if (target.kind === 'node' && !selection.includes(target.id)) {
@@ -383,7 +441,7 @@ export function App({ ws }: { ws: Workspace }) {
         ws.edit(file, [{ op: 'setAttribute', path, key: 'collapsed', ...(value !== undefined ? { value } : {}) }], { status: `${collapse ? 'collapsed' : 'expanded'} ${info.label}` });
       },
     };
-  }, [editable, view, ws, file, current.view, current.selected, elementOf, follow, create, renaming, renameText, selectedEdge, selectedArrow, select, diagramModel, selection]);
+  }, [editable, view, ws, file, current.view, current.selected, elementOf, follow, create, renaming, renameText, selectedEdge, selectedArrow, select, diagramModel, selection, quickAdd]);
 
   /** Parts of the selection that can be ordered, nudged or renamed: not stubs, not the frame of the open level. */
   const editableSelection = useMemo(() => selection.filter((id) => {
@@ -635,6 +693,16 @@ export function App({ ws }: { ws: Workspace }) {
               </div>
             )}
             <div className="canvas-wrap">{view && <Canvas key={key(current.file, current.view)} bundle={bundle} view={view} selected={current.selected} hovered={hovered} actions={actions} centerOn={centerOn} editing={editing} />}</div>
+            {quick && editing && (
+              <QuickPicker
+                shapes={shapeChoices(choices)}
+                same={elementOf(nodeOf(quick.node)?.element)}
+                at={quick}
+                onPick={(kind) => quickAdd(quick.node, quick.side, { kind })}
+                onStay={() => clearTimeout(quickClose.current)}
+                onLeave={() => (quickClose.current = setTimeout(() => setQuick(undefined), 250))}
+              />
+            )}
             {menu && menuItems.length > 0 && <ContextMenu items={menuItems} screen={menu.screen} onClose={() => setMenu(undefined)} />}
             {picker && (
               <Picker
@@ -755,6 +823,33 @@ function Library({ choices }: { choices: KindChoice[] }) {
         </li>
       </ul>
     </section>
+  );
+}
+
+/**
+ * The shape picker of a quick-add arrow (draw.io): the shape's own kind first,
+ * then the core shapes. Opens beyond the arrow, on its side.
+ */
+function QuickPicker({ shapes, same, at, onPick, onStay, onLeave }: { shapes: KindChoice[]; same: ElementInfo | undefined; at: { side: 'top' | 'right' | 'bottom' | 'left'; screen: { x: number; y: number } }; onPick: (kind: string) => void; onStay: () => void; onLeave: () => void }) {
+  const items: { name: string; label: string; shape: string }[] = [...(same && !same.instanceOf ? [{ name: same.kind, label: same.kindLabel, shape: same.shape }] : []), ...shapes.filter((c) => c.name !== same?.kind)];
+  const w = 5 * 42 + 10;
+  const h = Math.ceil(items.length / 5) * 38 + 10;
+  const { x, y } = at.screen;
+  const left = at.side === 'right' ? x + 14 : at.side === 'left' ? x - 14 - w : x - w / 2;
+  const top = at.side === 'bottom' ? y + 14 : at.side === 'top' ? y - 14 - h : y - h / 2;
+  return (
+    <div className="quick-picker" role="menu" aria-label="Add a connected shape" style={{ left: Math.max(4, Math.min(left, innerWidth - w - 4)), top: Math.max(4, Math.min(top, innerHeight - h - 4)) }} onPointerEnter={onStay} onPointerLeave={onLeave}>
+      {items.map((c, i) => {
+        const [tw, th] = TILE[c.shape] ?? [44, 30];
+        return (
+          <button key={c.name} role="menuitem" className={i === 0 && same ? 'same' : ''} title={`${c.label}, connected`} onClick={() => onPick(c.name)}>
+            <svg width={32} height={28} viewBox={`${-(32 - tw * 0.62) / 2} ${-(28 - th * 0.62) / 2} 32 28`} aria-hidden="true">
+              <ShapeOutline shape={c.name === 'container' ? 'rectangle' : c.shape} w={tw * 0.62} h={th * 0.62} fill="none" stroke="currentColor" strokeWidth={1.3} />
+            </svg>
+          </button>
+        );
+      })}
+    </div>
   );
 }
 

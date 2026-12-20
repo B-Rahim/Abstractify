@@ -268,5 +268,30 @@ describe('undo and redo', () => {
     await settle(t.m);
     expect(t.layout().views['']!.view.order).toEqual(['api', 'box', 'box.db', 'web']);
   });
+
+  it('a quick add (new part + connection, placed, facing points) is one edit and one undo step', async () => {
+    const t = await ready();
+    const web = t.node('web')!;
+    t.m.edit('main.abs', [{ op: 'addElement', parent: '', id: 'rectangle', kind: 'rectangle', label: 'Rectangle' }, { op: 'connect', from: { path: 'web' }, to: { path: 'rectangle' } }], {
+      status: 'added Rectangle, connected from Web',
+      place: (r) => ({
+        view: '',
+        moves: [{ id: 'rectangle', x: web.x, y: web.y + web.height + 60 }],
+        anchors: [
+          { connection: r.created.connections[0]!, end: 'source', anchor: { side: 'bottom', at: 0.5 } },
+          { connection: r.created.connections[0]!, end: 'target', anchor: { side: 'top', at: 0.5 } },
+        ],
+      }),
+    });
+    await settle(t.m);
+    expect(t.node('rectangle')).toMatchObject({ x: web.x, y: web.y + web.height + 60 });
+    const e = t.layout().views['']!.view.edges.find((x) => x.source === 'web' && x.target === 'rectangle')!;
+    expect(e.sourceAnchor).toEqual({ side: 'bottom', at: 0.5 });
+    expect(e.targetAnchor).toEqual({ side: 'top', at: 0.5 });
+    t.m.undo();
+    await settle(t.m);
+    expect(t.disk.get('main.abs')).toBe(TEXT);
+    expect(t.layout().views['']!.view.nodes.some((n) => n.id === 'rectangle')).toBe(false);
+  });
 });
 
