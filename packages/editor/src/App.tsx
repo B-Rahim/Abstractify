@@ -1,9 +1,11 @@
-import type { EditOp, Element } from '@abstractify/core';
+import type { Diagnostic, EditOp, Element } from '@abstractify/core';
 import { Details, Search } from '@abstractify/viewer/app';
 import { ARROW_MIME, Canvas, KIND_MIME, type CanvasEditing } from '@abstractify/viewer/canvas';
 import { key, readHash, writeHash, type ArrowEnd, type Place } from '@abstractify/viewer/data';
 import { ShapeOutline } from '@abstractify/viewer/shapes';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BottomPanel, type PanelTab } from './BottomPanel';
+import type { TextFocus } from './DslEditor';
 import { childIds, kindChoices, matchKinds, parentOf, shapeChoices, slug, uniqueId, type KindChoice } from './edits';
 import type { AnchorSet } from './model';
 import type { Workspace } from './workspace';
@@ -19,7 +21,18 @@ export function App({ ws }: { ws: Workspace }) {
   const [place, setPlace] = useState<Place>(() => readHash(bundle));
   const [hovered, setHovered] = useState<string>();
   const [centerOn, setCenterOn] = useState<string>();
-  const [showProblems, setShowProblems] = useState(false);
+  // The bottom panel (DSL text, problems): open or closed, its tab and height are remembered.
+  const [panel, setPanel] = useState<PanelTab | undefined>(() => {
+    const v = localStorage.getItem('abstractify.panel');
+    return v === 'dsl' || v === 'problems' ? v : undefined;
+  });
+  useEffect(() => localStorage.setItem('abstractify.panel', panel ?? 'closed'), [panel]);
+  const [panelHeight, setPanelHeight] = useState(() => Number(localStorage.getItem('abstractify.panelHeight')) || 260);
+  useEffect(() => localStorage.setItem('abstractify.panelHeight', String(panelHeight)), [panelHeight]);
+  /** The file in the DSL tab when it is not the diagram on the canvas (a module file, a problem elsewhere). */
+  const [textFile, setTextFile] = useState<string>();
+  const [textFocus, setTextFocus] = useState<TextFocus>();
+  const focusSeq = useRef(0);
   const searchRef = useRef<HTMLInputElement>(null);
   const [selectedEdge, setSelectedEdge] = useState<string>();
   const [selectedArrow, setSelectedArrow] = useState<string>();
@@ -140,6 +153,44 @@ export function App({ ws }: { ws: Workspace }) {
       }
     },
     [diagramModel, choices, ws, file, current.view, follow, bundle],
+  );
+
+  // The DSL tab follows the diagram on the canvas.
+  useEffect(() => setTextFile(undefined), [current.file]);
+  const shownFile = textFile ?? current.file;
+  // The element selected on the canvas is marked in the text.
+  const selectedPath = nodeOf(current.selected)?.element ?? current.selected;
+  useEffect(() => {
+    const el = selectedPath && diagramModel && shownFile === current.file ? findIn(diagramModel.elements, selectedPath) : undefined;
+    setTextFocus((f) => (el ? { span: el.span, select: false, seq: ++focusSeq.current } : f?.select ? f : undefined));
+  }, [selectedPath, diagramModel, shownFile, current.file]);
+
+  /** A problem: shown selected in the text, and its element on the canvas when it has one. */
+  const pickProblem = useCallback(
+    (d: Diagnostic) => {
+      setPanel('dsl');
+      setTextFile(d.span.file === current.file ? undefined : d.span.file);
+      setTextFocus({ span: d.span, select: true, seq: ++focusSeq.current });
+      const diagramOf = project.diagrams.find((x) => x.file === d.span.file);
+      const el = diagramOf && innermostAt(diagramOf.elements, d.span.offset);
+      if (el && bundle.elements[key(d.span.file, el.path)]) reveal(el.path, d.span.file);
+      else if (diagramOf && d.span.file !== current.file) go({ file: d.span.file, view: '' });
+    },
+    [current.file, project, bundle, reveal, go],
+  );
+
+  /** Undo and Redo: one history for canvas, layout and text (EditorModel). */
+  const travel = useCallback(
+    (back: boolean) => {
+      const r = back ? ws.undo() : ws.redo();
+      if (!r) return;
+      setSelectedEdge(undefined);
+      setSelectedArrow(undefined);
+      setRenaming(undefined);
+      // Show where it happened: the change may be in another diagram.
+      if (r.file !== current.file && bundle.diagrams.some((d) => d.file === r.file)) go({ file: r.file, view: '' });
+    },
+    [ws, current.file, bundle, go],
   );
 
   // A selected connection or a label being edited belongs to the view it was in.
@@ -342,7 +393,21 @@ export function App({ ws }: { ws: Workspace }) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const typing = (e.target as HTMLElement)?.tagName === 'INPUT';
+      const target = e.target as HTMLElement | null;
+      // The DSL panel's text editor handles its own keys (its Undo is this one too).
+      if (target?.closest?.('.dsl-editor')) return;
+      const typing = target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA' || target?.tagName === 'SELECT';
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && !typing && (e.key === 'z' || e.key === 'Z' || e.key === 'y' || e.key === 'Y')) {
+        e.preventDefault();
+        travel(e.key.toLowerCase() === 'z' && !e.shiftKey);
+        return;
+      }
+      if (mod && e.key === 'j') {
+        e.preventDefault();
+        setPanel((t) => (t ? undefined : 'dsl'));
+        return;
+      }
       if ((e.key === 'k' && (e.ctrlKey || e.metaKey)) || (e.key === '/' && !typing)) {
         e.preventDefault();
         searchRef.current?.focus();
@@ -367,7 +432,7 @@ export function App({ ws }: { ws: Workspace }) {
     };
     addEventListener('keydown', onKey);
     return () => removeEventListener('keydown', onKey);
-  }, [current, select, up, open, nodeOf, picker, selectedEdge, selectedArrow, editing, remove]);
+  }, [current, select, up, open, nodeOf, picker, selectedEdge, selectedArrow, editing, remove, travel]);
 
   const crumbs = useMemo(() => {
     const out = [{ label: bundle.diagrams.find((d) => d.file === current.file)?.title || current.file, view: '' }];
@@ -407,7 +472,18 @@ export function App({ ws }: { ws: Workspace }) {
           <span className="dot" />
           <span className="status-text">{ws.live || /reload/.test(ws.status) ? ws.status : 'offline'}</span>
         </span>
-        <button className={`problems-btn ${errors.length ? '' : 'ok'}`} onClick={() => setShowProblems((v) => !v)}>
+        <span className="history-btns">
+          <button className="icon-btn" aria-label="Undo" title={ws.history.undo ? `Undo ${ws.history.undo} (Ctrl+Z)` : 'Nothing to undo'} disabled={!ws.history.undo} onClick={() => travel(true)}>
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3.5 2.5 6.5l3 3M3 6.5h6.5a3.5 3.5 0 0 1 0 7H7" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          </button>
+          <button className="icon-btn" aria-label="Redo" title={ws.history.redo ? `Redo ${ws.history.redo} (Ctrl+Y)` : 'Nothing to redo'} disabled={!ws.history.redo} onClick={() => travel(false)}>
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M10.5 3.5l3 3-3 3M13 6.5H6.5a3.5 3.5 0 0 0 0 7H9" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          </button>
+        </span>
+        <button className={`dsl-btn ${panel === 'dsl' ? 'on' : ''}`} title="Show the DSL text (Ctrl+J)" aria-pressed={panel === 'dsl'} onClick={() => setPanel((t) => (t === 'dsl' ? undefined : 'dsl'))}>
+          DSL
+        </button>
+        <button className={`problems-btn ${errors.length ? '' : 'ok'}`} onClick={() => setPanel((t) => (t === 'problems' ? undefined : 'problems'))}>
           {errors.length ? `${errors.length} problem${errors.length > 1 ? 's' : ''}` : 'No problems'}
         </button>
       </header>
@@ -444,52 +520,52 @@ export function App({ ws }: { ws: Workspace }) {
           </section>
         </aside>
 
-        <main className="stage">
-          {ws.configError && (
-            <div className="banner" role="status">
-              {ws.configError}. Using the last good project settings.
-            </div>
-          )}
-          {ws.stale.length > 0 && (
-            <div className="banner" role="status">
-              {ws.stale.join(', ')} has a syntax error: the canvas may be out of date until it is fixed.
-            </div>
-          )}
-          <div className="canvas-wrap">{view && <Canvas key={key(current.file, current.view)} bundle={bundle} view={view} selected={current.selected} hovered={hovered} actions={actions} centerOn={centerOn} editing={editing} />}</div>
-          {picker && (
-            <Picker
-              choices={choices}
-              screen={picker.screen}
-              onPick={(c) => {
-                setPicker(undefined);
-                create(c.name, picker.parent, picker.at);
-              }}
-              onClose={() => setPicker(undefined)}
+        <div className="center">
+          <main className="stage">
+            {ws.configError && (
+              <div className="banner" role="status">
+                {ws.configError}. Using the last good project settings.
+              </div>
+            )}
+            {ws.stale.length > 0 && (
+              <div className="banner" role="status">
+                {ws.stale.join(', ')} has a syntax error: the canvas may be out of date until it is fixed.
+              </div>
+            )}
+            <div className="canvas-wrap">{view && <Canvas key={key(current.file, current.view)} bundle={bundle} view={view} selected={current.selected} hovered={hovered} actions={actions} centerOn={centerOn} editing={editing} />}</div>
+            {picker && (
+              <Picker
+                choices={choices}
+                screen={picker.screen}
+                onPick={(c) => {
+                  setPicker(undefined);
+                  create(c.name, picker.parent, picker.at);
+                }}
+                onClose={() => setPicker(undefined)}
+              />
+            )}
+          </main>
+          {panel && (
+            <BottomPanel
+              tab={panel}
+              onTab={setPanel}
+              onClose={() => setPanel(undefined)}
+              height={panelHeight}
+              onHeight={setPanelHeight}
+              file={shownFile}
+              files={ws.fileNames()}
+              onFile={(f) => setTextFile(f === current.file ? undefined : f)}
+              text={ws.text(shownFile) ?? ''}
+              diagnostics={ws.diagnostics}
+              focus={textFocus}
+              onType={(t) => ws.type(shownFile, t)}
+              onUndo={() => travel(true)}
+              onRedo={() => travel(false)}
+              onPick={pickProblem}
+              stale={ws.stale}
             />
           )}
-          {showProblems && (
-            <div className="problems" role="dialog" aria-label="Problems">
-              <div className="problems-head">
-                <strong>Problems</strong>
-                <button className="text-btn" onClick={() => setShowProblems(false)}>
-                  Close
-                </button>
-              </div>
-              {ws.diagnostics.length === 0 && <p className="empty">No problems.</p>}
-              <ul>
-                {ws.diagnostics.map((d, i) => (
-                  <li key={i}>
-                    <code>
-                      {d.span.file}:{d.span.line}:{d.span.column}
-                    </code>{' '}
-                    {d.message}
-                    {d.help && <div className="help">{d.help}</div>}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </main>
+        </div>
 
         <aside className="properties" aria-label="Properties">
           {selection.length > 1 && (
@@ -525,6 +601,14 @@ function findIn(elements: Element[], path: string): Element | undefined {
   for (const e of elements) {
     if (e.path === path) return e;
     if (path.startsWith(e.path + '.')) return findIn(e.children, path);
+  }
+  return undefined;
+}
+
+/** The deepest element whose statement contains this offset of its file. */
+function innermostAt(elements: Element[], offset: number): Element | undefined {
+  for (const e of elements) {
+    if (offset >= e.span.offset && offset < e.span.endOffset) return (e.instanceOf ? undefined : innermostAt(e.children, offset)) ?? e;
   }
   return undefined;
 }

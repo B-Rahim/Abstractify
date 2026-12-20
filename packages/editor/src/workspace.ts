@@ -19,6 +19,15 @@ export interface Workspace extends ModelState {
   anchor(file: string, view: string, edgeId: string, end: 'source' | 'target', anchor: Anchor | undefined): void;
   /** Changes the loose arrows of a view (layout only); returns an added arrow's id. */
   arrows(file: string, view: string, change: ArrowChange): string | undefined;
+  /** A file's current text (what the DSL panel shows). */
+  text(file: string): string | undefined;
+  /** The project's DSL files. */
+  fileNames(): string[];
+  /** Text typed in the DSL panel (see EditorModel.type). */
+  type(file: string, text: string): void;
+  /** Takes back the last change, canvas or text; returns what was undone. */
+  undo(): { file: string; label: string } | undefined;
+  redo(): { file: string; label: string } | undefined;
 }
 
 /**
@@ -61,8 +70,12 @@ export function useWorkspace(): { ws?: Workspace; error?: string } {
         setError(e instanceof Error ? e.message : String(e));
       }
     })();
+    // Text typed in the last moments before the page closes is saved, not dropped.
+    const leave = () => model.current?.flushTyping();
+    addEventListener('pagehide', leave);
     return () => {
       cancelled = true;
+      removeEventListener('pagehide', leave);
       stop?.();
     };
   }, []);
@@ -79,6 +92,11 @@ export function useWorkspace(): { ws?: Workspace; error?: string } {
       resize: (file, view, id, rect) => m.resize(file, view, id, rect),
       anchor: (file, view, edgeId, end, anchor) => m.anchor(file, view, edgeId, end, anchor),
       arrows: (file, view, change) => m.arrows(file, view, change),
+      text: (file) => m.text(file),
+      fileNames: () => m.fileNames(),
+      type: (file, text) => m.type(file, text),
+      undo: () => m.undo(),
+      redo: () => m.redo(),
     },
   };
 }

@@ -38,10 +38,13 @@ export async function loadSnapshot(): Promise<Snapshot> {
 
 /** Writes a file if it is still at `base`; a layout sidecar also only for the diagram text it names. */
 export async function writeFile(file: string, text: string, base: string | null, layoutFor?: LayoutFor): Promise<WriteResult> {
+  const body = JSON.stringify({ file, text, base, ...(layoutFor ? { for: layoutFor } : {}) });
   const res = await fetch('/api/file', {
     method: 'PUT',
     headers: { 'content-type': 'application/json', 'x-abstractify-token': token(), 'x-abstractify-client': client },
-    body: JSON.stringify({ file, text, base, ...(layoutFor ? { for: layoutFor } : {}) }),
+    body,
+    // A save made as the page closes (the last keys typed) still arrives; browsers allow it up to 64 KB.
+    keepalive: body.length < 60_000,
   });
   try {
     return (await res.json()) as WriteResult;

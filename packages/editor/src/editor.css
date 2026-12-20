@@ -127,3 +127,42 @@
 .editing .abs-port-point::before { width: 13px; height: 13px; background: transparent; border: 1.8px solid var(--accent); border-radius: 3px; transform: translate(-50%, -50%); box-sizing: border-box; }
 .editing .abs-port-point::after { display: none; }
 .editing.aiming .abs-port-point.drop-at::before, .react-flow__node .abs-port-point.connectingto::before { width: 17px; height: 17px; }
+
+/* ---------------------------------------------------------------- undo, DSL panel, problems (M2 slice 5) */
+.history-btns { display: inline-flex; gap: 2px; flex: none; }
+.icon-btn { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: var(--bar-ink); cursor: pointer; }
+.icon-btn:hover:not(:disabled) { background: rgb(255 255 255 / 0.12); }
+.icon-btn:disabled { color: var(--bar-dim); opacity: 0.45; cursor: default; }
+.dsl-btn { flex: none; background: transparent; border: 1px solid #3a4f86; color: var(--bar-dim); border-radius: 999px; padding: 5px 11px; font-size: 13px; cursor: pointer; font-family: var(--mono); }
+.dsl-btn.on, .dsl-btn:hover { color: var(--bar-ink); border-color: var(--bar-ink); }
+
+/* The canvas above, the bottom panel below (VS Code). */
+.center { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.center > .stage { flex: 1 1 auto; min-height: 120px; }
+.bottom-panel { position: relative; flex: none; display: flex; flex-direction: column; border-top: 1px solid var(--line); background: var(--panel); min-height: 0; }
+.panel-resize { position: absolute; left: 0; right: 0; top: -4px; height: 8px; cursor: ns-resize; z-index: 30; }
+.panel-head { display: flex; align-items: center; gap: 4px; padding: 0 6px 0 10px; height: 32px; flex: none; border-bottom: 1px solid var(--line); }
+.panel-head [role='tab'] { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--muted); padding: 7px 8px 5px; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
+.panel-head [role='tab'].on { color: var(--ink); border-bottom-color: var(--accent); }
+.panel-head .count { font-size: 11px; letter-spacing: 0; border-radius: 999px; padding: 0 6px; background: color-mix(in srgb, var(--muted) 22%, transparent); color: var(--ink); }
+.panel-head .count.error { background: var(--accent); color: #fff; }
+.panel-file { margin-left: 10px; font: 12px var(--mono); color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 5px; padding: 2px 4px; }
+.panel-note { margin-left: 10px; font-size: 12px; color: #b26a00; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.panel-close { margin-left: auto; background: none; border: 0; color: var(--muted); font-size: 18px; line-height: 1; width: 26px; height: 26px; border-radius: 5px; cursor: pointer; }
+.panel-close:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.panel-body { position: relative; flex: 1 1 auto; min-height: 0; }
+.panel-pane { position: absolute; inset: 0; }
+.panel-pane[hidden] { display: none; }
+.panel-pane .empty { color: var(--muted); margin: 12px 14px; }
+.dsl-editor { position: absolute; inset: 0; }
+.dsl-selected-line { background: color-mix(in srgb, var(--accent) 9%, transparent); }
+.dsl-selected-gutter { background: var(--accent); width: 3px !important; margin-left: 2px; }
+
+.problems-list { overflow-y: auto; }
+.problems-list ul { list-style: none; margin: 0; padding: 4px 0; }
+.problems-list li button { display: grid; grid-template-columns: 18px 1fr auto auto; gap: 10px; align-items: baseline; width: 100%; text-align: left; background: none; border: 0; padding: 5px 14px; color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; }
+.problems-list li button:hover { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.problems-list .sev.error { color: #e5484d; }
+.problems-list .sev.warning { color: #d18a00; }
+.problems-list .help { display: block; color: var(--muted); font-size: 12px; margin-top: 1px; }
+.problems-list .where, .problems-list .code { color: var(--muted); font-size: 12px; white-space: nowrap; }

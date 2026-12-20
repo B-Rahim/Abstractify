@@ -178,7 +178,7 @@ Screen layout, borrowing from draw.io, Figma, Vivado and VS Code:
 - **Left:** a files and hierarchy tree (Vivado hierarchy pane, Figma layers) and a searchable library.
 - **Center:** the canvas.
 - **Right:** a properties panel with label, kind, tags, description, metadata, and a full Style section visible by default (draw.io).
-- **Bottom:** a closable DSL panel (Monaco, with a language server).
+- **Bottom:** a closable, resizable panel (Ctrl+J) with the DSL text (Monaco) and the Problems list, as in VS Code. The text is parsed by `core` in the page (ADR-0022); a language server (completion, go to definition) is later.
 
 Behavior:
 
@@ -190,7 +190,8 @@ Behavior:
 - **Tidiness:** smart guides and spacing hints, optional grid snap, align/distribute, and Tidy up selection.
 - **Consistency helpers:** copy/paste style, create tag style from this, override indicators with reset, select all of a kind or tag.
 - **Sync:** every canvas edit is a text change, and the undo history is shared. While the DSL is invalid, the canvas shows the last valid state with a banner and canvas editing pauses. The editor watches files and reloads external changes, and saves on every change.
-- **Problems panel:** `check` errors, each linked to the canvas element and the DSL line.
+- **Problems panel:** `check` errors, each linked to the canvas element and the DSL line. Clicking one selects it in the text and selects its element on the canvas; the element selected on the canvas is marked in the text.
+- **Undo:** one history for canvas, layout and text, with Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z everywhere ([ADR-0023](./adr/0023-one-undo-history-of-file-snapshots.md)).
 - **Agent edits** never move pinned elements. New elements are auto-placed near the elements they connect to ([ADR-0018](./adr/0018-agent-edits-never-move-pinned-elements.md)).
 - **Expanding in place** pushes neighbors away, and the result is saved ([ADR-0011](./adr/0011-expand-in-place-push-vs-peek.md)). This is deferred; in the MVP the container just grows.
 
@@ -259,7 +260,7 @@ Order rationale: [ADR-0017](./adr/0017-viewer-before-editor.md).
 2. **Reconcile layout in `layout`**: pins relative to their frame in the sidecar, the reconcile step of [ADR-0021](./adr/0021-pinned-layout-by-reconcile.md), sizes measured without ELK, and an obstacle-aware router for new edges. A router prototype (libavoid-js against our own) comes first. *Done 2026-12-19: our own router; see ADR-0021 "As built".*
 3. **Editor shell** (`packages/editor`, `abstractify serve` gains editing): file write and watch API, explorer tree, canvas with `parentId` sub-flows, drill-down, read-only properties. Demo. *Done 2026-12-19: the editor builds and lays out in the browser; the server only stores text, behind a session token and Host/Origin checks ([ADR-0022](./adr/0022-editor-runs-in-the-browser-server-stores-text.md)).*
 4. **Canvas editing**: drag to move (pins), create from the library or the double-click picker, connect, delete, rename, re-parent by dropping into a frame, collapse toggle. Demo. *Done 2026-12-19: edits change the text and the layout together in the browser (`packages/editor/src/model.ts`); saves are made against the version edited from, and a conflict keeps the other writer's text. New elements take their id from their first name. Only Delete deletes; there is no undo until slice 5.*
-5. **DSL panel, undo, problems**: Monaco panel synced both ways, one undo history for canvas and text, problems panel.
+5. **DSL panel, undo, problems**: Monaco panel synced both ways, one undo history for canvas and text, problems panel. *Done 2026-12-20: one history of file snapshots, text and layout together ([ADR-0023](./adr/0023-one-undo-history-of-file-snapshots.md)); the DSL panel is Monaco without a language server, loaded on demand, its problems shown as markers; Problems list linked to the text and the canvas.*
 6. **Properties and Style section**: the full right panel writing inline `style {}`. Final M2 demo and tag.
 
 ### Later

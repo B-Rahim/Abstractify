@@ -20,3 +20,8 @@ LikeC4 instead sends semantic change operations over Vite's websocket, and appli
 
 - **Edits applied on the server (LikeC4).** Rejected: a round trip per edit, and a second place where edit logic runs.
 - **File System Access API, no server.** Rejected in ADR-0012.
+
+## DSL panel (M2 slice 5, 2026-12-20)
+
+The DSL panel follows the same rule: the text it shows is the model's text, and typing goes into the model, which builds, lays out and saves it. Edits are not applied in a language server. The panel is Monaco with a Monarch grammar, loaded only when the panel opens. The problems come from `buildProject` and are shown as markers. The server only learned the `.ttf` type, for Monaco's icon font. Undo is in [ADR-0023](./0023-one-undo-history-of-file-snapshots.md).
+
