@@ -10,7 +10,8 @@ import { getTheme, nextTheme, setTheme, type Theme } from '@abstractify/viewer/t
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BottomPanel, type PanelTab } from './BottomPanel';
 import type { TextFocus } from './DslEditor';
-import { childIds, kindChoices, matchKinds, moduleName, parentOf, quickSpot, shapeChoices, slug, uniqueId, type KindChoice } from './edits';
+import { clipOf, pasteMoves, type Clip } from './clipboard';
+import { childIds, dropParent, kindChoices, matchKinds, moduleName, parentOf, quickSpot, shapeChoices, slug, uniqueId, type KindChoice } from './edits';
 import { ContextMenu, type MenuItem } from './ContextMenu';
 import { ArrowProperties, ConnectionProperties, DiagramProperties, ElementProperties } from './PropertiesPanel';
 import type { AnchorSet } from './model';
@@ -52,6 +53,12 @@ export function App({ ws }: { ws: Workspace }) {
   const [renameText, setRenameText] = useState<string>();
   const [menu, setMenu] = useState<{ target: ContextTarget; screen: { x: number; y: number } }>();
   const [picker, setPicker] = useState<{ screen: { x: number; y: number }; at: { x: number; y: number }; parent: string }>();
+  /** The last copy made here, with where its elements sat (the clipboard itself holds only the text). */
+  const clip = useRef<Clip & { parent: string }>(undefined);
+  /** Where the pointer is on the canvas, if it is: Paste puts things there. */
+  const pointerAt = useRef<{ x: number; y: number }>(undefined);
+  /** How far the next Paste or Duplicate beside the originals goes (draw.io steps each one further). */
+  const pasteStep = useRef(0);
   /** Elements created here and not named yet: naming them also sets their id. */
   const fresh = useRef(new Set<string>());
   /** Ids handed out since the bundle was built (two quick drops must not get the same one). */
@@ -450,6 +457,9 @@ export function App({ ws }: { ws: Workspace }) {
         // Leaving the arrow: the picker stays a moment, so the pointer can reach it.
         else quickClose.current = setTimeout(() => setQuick(undefined), 250);
       },
+      pointer(at) {
+        pointerAt.current = at;
+      },
       contextMenu(target, screen) {
         // Right-click acts on what is under the pointer: it becomes the selection unless it already is part of it (draw.io).
         if (target.kind === 'node' && !selection.includes(target.id)) {
@@ -518,6 +528,119 @@ export function App({ ws }: { ws: Workspace }) {
     if (r.ok) follow(undefined);
   }, [editing, selectedEdge, selectedArrow, view, ws, file, nodeOf, selection, current.view, diagramModel, follow]);
 
+  /** The selected elements' paths, a part inside another selected one left out (it goes with it). */
+  const selectedPaths = useCallback(() => {
+    const paths = editableSelection.map((id) => nodeOf(id)?.element).filter((p): p is string => !!p);
+    return paths.filter((p, _, all) => !all.some((q) => q !== p && p.startsWith(`${q}.`)));
+  }, [editableSelection, nodeOf]);
+
+  /** Copy: the selection as DSL text (for the clipboard); where its elements sit is kept here for Paste. */
+  const copySelection = useCallback((): string | undefined => {
+    if (!editing || !view) return undefined;
+    const paths = selectedPaths();
+    if (!paths.length) return undefined;
+    const r = ws.copy(file, paths);
+    if (!r.ok) return undefined;
+    const parents = new Set(paths.map(parentOf));
+    clip.current = { ...clipOf(r.text, file, view, r.roots), parent: parents.size === 1 ? [...parents][0]! : current.view };
+    pasteStep.current = 0;
+    return r.text;
+  }, [editing, view, selectedPaths, ws, file, current.view]);
+
+  /**
+   * Paste DSL text (a copy, or any elements and connections) into the open
+   * level: at `at` (the pointer) inside the frame there, else beside the
+   * copied elements, a step further each time. One edit, so one undo step.
+   */
+  const pasteText = useCallback(
+    (text: string, at?: { x: number; y: number }) => {
+      if (!editing || !view || !text.trim()) return;
+      const accepts = (element: string) => {
+        const segs = element.split('.');
+        for (let i = 1; i <= segs.length; i++) if (elementOf(segs.slice(0, i).join('.'))?.instanceOf) return false;
+        return true;
+      };
+      const mine = clip.current && clip.current.text === text && clip.current.file === file && clip.current.view === current.view ? clip.current : undefined;
+      const parent = at ? dropParent(view, at, undefined, accepts) : (mine?.parent ?? current.view);
+      const offset = at ? 0 : (pasteStep.current += 20);
+      const r = ws.edit(file, [{ op: 'paste', parent, text }], {
+        status: 'pasted',
+        place: (res) => ({ view: current.view, moves: pasteMoves(clip.current, text, file, current.view, res.pasted ?? {}, at ? { at } : { offset }) }),
+      });
+      if (r.ok && r.pasted) {
+        const paths = Object.values(r.pasted);
+        follow(paths[0]);
+        setAlso({ view: current.view, ids: paths.slice(1) });
+      }
+    },
+    [editing, view, elementOf, file, current.view, ws, follow],
+  );
+
+  /** Duplicate (draw.io's Ctrl+D): a copy beside the selection, without touching the clipboard. */
+  const duplicate = useCallback(() => {
+    const kept = clip.current;
+    const text = copySelection();
+    if (text !== undefined) pasteText(text);
+    if (kept) clip.current = kept;
+  }, [copySelection, pasteText]);
+
+  /** Cut: copy, then delete (one undo step). Pasting it back without a pointer puts it where it was. */
+  const cutSelection = useCallback((): string | undefined => {
+    const text = copySelection();
+    if (text === undefined) return undefined;
+    const paths = selectedPaths();
+    const r = ws.edit(file, paths.map((path) => ({ op: 'deleteElement' as const, path })), { status: `cut ${paths.length === 1 ? (elementOf(paths[0])?.label ?? paths[0]) : `${paths.length} elements`}` });
+    if (r.ok) follow(undefined);
+    pasteStep.current = -20;
+    return text;
+  }, [copySelection, selectedPaths, ws, file, elementOf, follow]);
+
+  /** Paste from the menu: the system clipboard when the browser lets us read it, else the last copy made here. */
+  const pasteFromMenu = useCallback(
+    (at: { x: number; y: number }) => {
+      const fallback = clip.current?.text;
+      void (navigator.clipboard?.readText?.() ?? Promise.reject(new Error('no clipboard')))
+        .then((t) => t || fallback, () => fallback)
+        .then((t) => t && pasteText(t, at));
+    },
+    [pasteText],
+  );
+
+  // The clipboard events give the system clipboard without asking for permission.
+  useEffect(() => {
+    const skip = (e: Event) => {
+      const t = e.target as HTMLElement | null;
+      if (!editing || t?.closest?.('.dsl-editor')) return true;
+      if (t?.tagName === 'INPUT' || t?.tagName === 'TEXTAREA' || t?.tagName === 'SELECT' || t?.isContentEditable) return true;
+      return !!document.getSelection()?.toString(); // text selected on the page copies as text
+    };
+    const onCopy = (e: ClipboardEvent, cut: boolean) => {
+      if (skip(e)) return;
+      const text = cut ? cutSelection() : copySelection();
+      if (text === undefined || !e.clipboardData) return;
+      e.clipboardData.setData('text/plain', text);
+      e.preventDefault();
+    };
+    const copy = (e: ClipboardEvent) => onCopy(e, false);
+    const cut = (e: ClipboardEvent) => onCopy(e, true);
+    const paste = (e: ClipboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (!editing || t?.closest?.('.dsl-editor') || t?.tagName === 'INPUT' || t?.tagName === 'TEXTAREA' || t?.isContentEditable) return;
+      const text = e.clipboardData?.getData('text/plain');
+      if (!text) return;
+      e.preventDefault();
+      pasteText(text, pointerAt.current);
+    };
+    document.addEventListener('copy', copy);
+    document.addEventListener('cut', cut);
+    document.addEventListener('paste', paste);
+    return () => {
+      document.removeEventListener('copy', copy);
+      document.removeEventListener('cut', cut);
+      document.removeEventListener('paste', paste);
+    };
+  }, [editing, copySelection, cutSelection, pasteText]);
+
   /**
    * Make module: the element becomes an instance of a new module holding its
    * parts (defined at the end of this file), and the canvas opens the module,
@@ -573,6 +696,11 @@ export function App({ ws }: { ws: Workspace }) {
           arrange(how);
           return;
         }
+        if (mod && !e.shiftKey && e.code === 'KeyD') {
+          e.preventDefault();
+          duplicate();
+          return;
+        }
         if (mod && !e.shiftKey && e.code === 'KeyA') {
           e.preventDefault();
           selectAll();
@@ -620,7 +748,7 @@ export function App({ ws }: { ws: Workspace }) {
     };
     addEventListener('keydown', onKey);
     return () => removeEventListener('keydown', onKey);
-  }, [current, select, up, open, nodeOf, picker, selectedEdge, selectedArrow, editing, remove, travel, menu, reorder, selectAll, editableSelection, selection, renaming, ws, file]);
+  }, [current, select, up, open, nodeOf, picker, selectedEdge, selectedArrow, editing, remove, travel, menu, reorder, selectAll, editableSelection, selection, renaming, ws, file, duplicate]);
 
   /** The right-click menu's items, for what was clicked (draw.io's menu, trimmed to what the editor can do). */
   const menuItems = useMemo((): MenuItem[] => {
@@ -640,6 +768,8 @@ export function App({ ws }: { ws: Workspace }) {
         { label: ws.history.undo ? `Undo ${ws.history.undo}` : 'Undo', shortcut: 'Ctrl+Z', disabled: !ws.history.undo, run: () => travel(true) },
         { label: ws.history.redo ? `Redo ${ws.history.redo}` : 'Redo', shortcut: 'Ctrl+Y', disabled: !ws.history.redo, run: () => travel(false) },
         'separator',
+        { label: 'Paste here', shortcut: 'Ctrl+V', run: () => pasteFromMenu(t.at) },
+        'separator',
         { label: 'Select all', shortcut: 'Ctrl+A', run: selectAll },
       ];
     }
@@ -655,6 +785,13 @@ export function App({ ws }: { ws: Workspace }) {
       if (container) items.push({ label: one.role === 'frame' ? 'Collapse' : 'Expand here', run: () => editing?.toggleCollapse(one.id) });
       items.push('separator');
     }
+    const toClipboard = (text: string | undefined) => text !== undefined && navigator.clipboard?.writeText?.(text).catch(() => undefined);
+    items.push(
+      { label: 'Cut', shortcut: 'Ctrl+X', run: () => toClipboard(cutSelection()) },
+      { label: 'Copy', shortcut: 'Ctrl+C', run: () => toClipboard(copySelection()) },
+      { label: 'Duplicate', shortcut: 'Ctrl+D', run: duplicate },
+      'separator',
+    );
     items.push(
       { label: 'To front', shortcut: 'Ctrl+Shift+F', run: () => reorder('front') },
       { label: 'To back', shortcut: 'Ctrl+Shift+B', run: () => reorder('back') },
@@ -674,7 +811,7 @@ export function App({ ws }: { ws: Workspace }) {
     }
     items.push(del);
     return items;
-  }, [menu, remove, ws, travel, selectAll, editableSelection, nodeOf, current.view, editing, open, reorder, arrange, view, file, elementOf, makeModule]);
+  }, [menu, remove, ws, travel, selectAll, editableSelection, nodeOf, current.view, editing, open, reorder, arrange, view, file, elementOf, makeModule, cutSelection, copySelection, duplicate, pasteFromMenu]);
 
   /** The module the canvas shows, when it shows one's definition: edits there change every instance. */
   const shownModule = useMemo(() => {

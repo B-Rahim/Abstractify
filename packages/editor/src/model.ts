@@ -1,4 +1,4 @@
-import { applyEdits, buildProject, type Diagnostic, type EditOp, type EditResult, type Project, type SourceFile } from '@abstractify/core';
+import { applyEdits, buildProject, copyElements, type CopyResult, type Diagnostic, type EditOp, type EditResult, type Project, type SourceFile } from '@abstractify/core';
 import { addArrow, applyIdDeltas, arrangeMoves, type Arrange, buildBundle, moveArrow, moveNodes, removeArrows, reorderNodes, resizeNode, setAnchor, setBends, type OrderChange, setArrowEnd, setArrowLook, upgradeSidecar, type Anchor, type ArrowEnd, type ArrowLook, type NodeMove, type Sidecar, type View, type ViewerBundle } from '@abstractify/layout';
 import type { Change, LayoutFor, Snapshot, WriteResult } from './api';
 
@@ -393,6 +393,15 @@ export class EditorModel {
     return r;
   }
 
+  /** The elements at `paths` of `file` as DSL text, for a later `paste` edit (nothing changes). */
+  copy(file: string, paths: string[]): CopyResult {
+    this.flushTyping();
+    const files = [...this.files].map(([f, t]) => ({ file: f, text: t }));
+    const r = copyElements({ ...this.snap.project, files }, file, paths);
+    if (this.state) this.publish({ ...this.state, status: r.ok ? `copied ${plural(Object.keys(r.roots).length, 'element')}` : r.error });
+    return r;
+  }
+
   /** Moves nodes the user dragged (layout only; the text does not change). */
   move(file: string, view: string, moves: NodeMove[]): void {
     const sc = this.sidecars[file];
@@ -629,4 +638,8 @@ export class EditorModel {
       await this.rebuild(`the layout of ${file} was changed elsewhere`);
     });
   }
+}
+
+function plural(n: number, what: string): string {
+  return `${n} ${what}${n === 1 ? '' : 's'}`;
 }

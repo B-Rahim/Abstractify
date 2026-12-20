@@ -31,7 +31,13 @@ export type EditOp =
    * end of the file) holding its parts. Connections that cross its border go
    * through new ports of the module.
    */
-  | { op: 'makeModule'; path: string; name: string };
+  | { op: 'makeModule'; path: string; name: string }
+  /**
+   * Adds DSL text (elements and the connections between them, as `copyElements`
+   * gives it, or typed by hand) into `parent`. A top-level id that is taken
+   * there gets a free one (`mcu_2`), and the text's connections follow it.
+   */
+  | { op: 'paste'; parent: string; text: string };
 
 export interface EditSuccess {
   ok: true;
@@ -47,6 +53,8 @@ export interface EditSuccess {
   droppedComments: string[];
   /** Element paths and connection ids the edit added (not ones it only renamed or moved). */
   created: { elements: string[]; connections: string[] };
+  /** For a paste: each top-level id of the pasted text -> the path it got. */
+  pasted?: Record<string, string>;
 }
 
 export interface EditFailure {
@@ -70,6 +78,7 @@ export function applyEdits(project: ProjectInput, file: string, ops: EditOp[]): 
   let connectionDeltas: Record<string, string | null> = {};
   const dropped: string[] = [];
   let changed = false;
+  let pasted: Record<string, string> | undefined;
   // The project as it was before the first edit and after the last: each edit builds both anyway.
   let first: Project | undefined;
   let last: Project | undefined;
@@ -91,6 +100,8 @@ export function applyEdits(project: ProjectInput, file: string, ops: EditOp[]): 
     connectionDeltas = compose(connectionDeltas, r.connectionDeltas);
     dropped.push(...r.droppedComments);
     changed ||= r.changed;
+    if (r.pasted) pasted = r.pasted;
+    else if (pasted) pasted = Object.fromEntries(Object.entries(pasted).map(([k, v]) => [k, r.idDeltas[v] ?? v]).filter(([, v]) => v !== null));
   }
   // Report only what changed for things that existed before the batch.
   const found = (first ?? build(project, file, src.text)).diagrams.find((d) => d.file === file);
@@ -110,7 +121,7 @@ export function applyEdits(project: ProjectInput, file: string, ops: EditOp[]): 
     elements: after ? [...walkElements(after.elements)].map((e) => e.path).filter((p) => !paths.has(p) && !movedTo.has(p) && !mirror!.path(p)) : [],
     connections: after ? after.connections.filter((c) => !ids.has(c.id) && !renamedTo.has(c.id) && !mirror!.connection(c)).map((c) => c.id) : [],
   };
-  return { ok: true, text, changed, idDeltas: outIds, connectionDeltas: outConns, droppedComments: dropped, created };
+  return { ok: true, text, changed, idDeltas: outIds, connectionDeltas: outConns, droppedComments: dropped, created, ...(pasted ? { pasted } : {}) };
 }
 
 /** Pasted text may carry `\r\n`; the DSL stores `\n`. */
@@ -151,6 +162,9 @@ interface Plan {
   idDeltas: Record<string, string | null>;
   dropped: string[];
   expect: Expectation;
+  pasted?: Record<string, string>;
+  /** Comments the edit brings in (a paste's). */
+  addedComments?: string[];
 }
 
 function editOnce(project: ProjectInput, file: string, source: string, op: EditOp): { result: EditResult; before?: Project; after?: Project } {
@@ -166,7 +180,16 @@ function editOnce(project: ProjectInput, file: string, source: string, op: EditO
   const after = build(project, file, text);
   const connectionDeltas = verify(idx, plan, file, text, after);
   return {
-    result: { ok: true, text, changed: text !== norm.text, idDeltas: plan.idDeltas, connectionDeltas, droppedComments: plan.dropped, created: { elements: [], connections: [] } },
+    result: {
+      ok: true,
+      text,
+      changed: text !== norm.text,
+      idDeltas: plan.idDeltas,
+      connectionDeltas,
+      droppedComments: plan.dropped,
+      created: { elements: [], connections: [] },
+      ...(plan.pasted ? { pasted: plan.pasted } : {}),
+    },
     before,
     after,
   };
@@ -464,9 +487,11 @@ function planEdit(idx: Index, op: EditOp): Plan {
           const idx2 = new Index(idx.file, text, idx.project);
           return splice(text, insertInto(idx2, op.parent, stmt, 'part'));
         },
-        { idDeltas: {}, expect: { kind: 'addElement', path, op }, added: path },
+        { idDeltas: {}, expect: { kind: 'addElement', path, op }, added: [path] },
       );
     }
+    case 'paste':
+      return paste(idx, op);
     case 'setLabel': {
       const e = idx.element(op.path);
       const lbl = GrammarUtils.findNodeForProperty(e.node.$cstNode, 'label');
@@ -844,13 +869,13 @@ function rewriteConnections(
   idx: Index,
   map: (p: string) => string,
   structural: (text: string) => string,
-  rest: { idDeltas: Record<string, string>; expect: Expectation; added?: string },
+  rest: { idDeltas: Record<string, string>; expect: Expectation; added?: string[] },
   override?: (c: ConnInfo) => [Endpoint, Endpoint] | undefined,
 ): Plan {
   // Element paths once the edit is done: to find absolute ends that a new or
   // moved element would shadow.
   const paths = new Set(idx.diagramElements.map((e) => map(e.path)));
-  if (rest.added) paths.add(rest.added);
+  for (const a of rest.added ?? []) paths.add(a);
   const shadowed = (abs: string, owner: string) => {
     const first = abs.split('.')[0]!;
     for (let s = owner; s; s = s.includes('.') ? s.slice(0, s.lastIndexOf('.')) : '') if (paths.has(`${s}.${first}`)) return true;
@@ -896,6 +921,153 @@ function rewriteConnections(
   return { text, idDeltas: rest.idDeltas, dropped: [], expect: rest.expect };
 }
 
+// ====================================================================== copy and paste
+
+/** The selected elements as DSL text, for `paste`. */
+export type CopyResult = { ok: true; text: string; roots: Record<string, string> } | EditFailure;
+
+/**
+ * Copies elements of `file` as DSL text that `paste` takes: each element with
+ * its parts, comments and style, then the connections between the copied
+ * elements that their own text does not hold, written from the top of the
+ * text. `roots` maps each copied path to its top-level id in the text (two
+ * copied elements with the same id get distinct ones). Parts of a copied
+ * element are left out of `paths`'s roots; module definitions and parts of
+ * instances cannot be copied.
+ */
+export function copyElements(project: ProjectInput, file: string, paths: string[]): CopyResult {
+  try {
+    return copyOnce(project, file, paths);
+  } catch (e) {
+    if (e instanceof EditError) return fail(e.message);
+    throw e;
+  }
+}
+
+function copyOnce(project: ProjectInput, file: string, paths: string[]): CopyResult {
+  const src = project.files.find((f) => f.file === file);
+  if (!src) return fail(`no file \`${file}\` in the project`);
+  const norm = formatText(file, src.text);
+  if (norm.error) return fail(norm.error);
+  const idx = new Index(file, norm.text!, build(project, file, norm.text!));
+  const picked = [...new Set(paths)].map((p) => {
+    if (idx.defs.has(p)) throw new EditError(`\`${p}\` is a module definition; copy an instance or its parts`);
+    return idx.element(p);
+  });
+  const under = (p: string, r: string) => p === r || p.startsWith(r + '.');
+  const roots = picked
+    .filter((e) => !picked.some((o) => o !== e && under(e.path, o.path)))
+    .sort((a, b) => a.node.$cstNode!.offset - b.node.$cstNode!.offset);
+  if (!roots.length) return fail('nothing to copy');
+  const ids = new Map<string, string>();
+  const used = new Set<string>();
+  for (const r of roots) {
+    const id = freeId(r.node.name, used);
+    used.add(id);
+    ids.set(r.path, id);
+  }
+  const pieces: string[] = [];
+  const ranges: { start: number; end: number }[] = [];
+  for (const r of roots) {
+    const range = idx.stmtRange(r.node);
+    ranges.push(range);
+    const name = GrammarUtils.findNodeForProperty(r.node.$cstNode, 'name')!;
+    const local = [{ start: name.offset - range.start, end: name.end - range.start, text: ids.get(r.path)! }];
+    pieces.push(dedent(splice(idx.text.slice(range.start, range.end), local)));
+  }
+  const rootOf = (e: Endpoint) => roots.find((r) => under(e.path, r.path));
+  const rel = (e: Endpoint) => {
+    const r = rootOf(e)!;
+    return endText({ ...e, path: ids.get(r.path)! + e.path.slice(r.path.length) });
+  };
+  const inside = (offset: number) => ranges.some((g) => offset >= g.start && offset < g.end);
+  const conns: string[] = [];
+  for (const c of idx.diagramConnections) {
+    if (c.span.file !== file || inside(c.span.offset) || !rootOf(c.from) || !rootOf(c.to)) continue;
+    const info = idx.conns.find((x) => x.model.id === c.id);
+    if (info) {
+      const range = idx.stmtRange(info.node);
+      const refs = [GrammarUtils.findNodeForProperty(info.node.$cstNode, 'from')!, GrammarUtils.findNodeForProperty(info.node.steps[0]!.$cstNode, 'to')!];
+      const local = refs.map((n, i) => ({ start: n.offset - range.start, end: n.end - range.start, text: rel(info.written[i]!) }));
+      conns.push(dedent(splice(idx.text.slice(range.start, range.end), local)));
+    } else {
+      // One step of a chain (`a -> b -> c`): written on its own.
+      conns.push(connectionText(c, rel(c.from), rel(c.to)));
+    }
+  }
+  const text = [...pieces, ...conns].join('\n');
+  const out = formatText('clipboard.abs', text);
+  return { ok: true, text: out.text ?? text, roots: Object.fromEntries(ids) };
+}
+
+/** `id`, or `id_2`, `id_3`… when `id` is taken. */
+function freeId(id: string, taken: Set<string>): string {
+  if (!taken.has(id)) return id;
+  const base = id.replace(/_\d+$/, '');
+  for (let n = 2; ; n++) if (!taken.has(`${base}_${n}`)) return `${base}_${n}`;
+}
+
+/** Removes the indentation all non-blank lines share. */
+function dedent(t: string): string {
+  const lines = t.replace(/\s+$/, '').split('\n');
+  const pad = Math.min(...lines.filter((l) => l.trim()).map((l) => l.length - l.trimStart().length));
+  return lines.map((l) => l.slice(Math.min(pad, l.length - l.trimStart().length))).join('\n');
+}
+
+function connectionText(c: Connection, from: string, to: string): string {
+  const arrow = c.direction === 'both' ? '<->' : c.direction === 'none' ? '--' : '->';
+  const attrs: string[] = [];
+  if (c.type !== undefined) attrs.push(attrText('type', c.type));
+  if (c.description !== undefined) attrs.push(attrText('description', c.description));
+  if (c.tags.length) attrs.push(attrText('tags', c.tags));
+  if (Object.keys(c.style).length) attrs.push(attrText('style', c.style));
+  if (Object.keys(c.metadata).length) attrs.push(attrText('metadata', c.metadata));
+  return `${from} ${arrow} ${to}${c.label !== undefined ? ' ' + quote(c.label) : ''}${attrs.length ? ` { ${attrs.join(' ')} }` : ''}`;
+}
+
+function paste(idx: Index, op: Extract<EditOp, { op: 'paste' }>): Plan {
+  const pf = parseFile('clipboard.abs', op.text);
+  if (pf.diagnostics.length) throw new EditError(`the pasted text is not valid: ${pf.diagnostics[0]!.message}`);
+  const items = pf.ast.items;
+  if (!items.length) throw new EditError('nothing to paste');
+  for (const it of items) if (!ast.isElement(it) && !ast.isConnection(it)) throw new EditError('only elements and connections can be pasted');
+  if (op.parent) {
+    const p = idx.element(op.parent);
+    if (idx.isInstance(p)) throw new EditError(`\`${op.parent}\` is an instance of module \`${p.node.kind}\`; paste into the module instead`);
+  }
+  const taken = new Set([...idx.elems.values()].filter((e) => e.parent === op.parent).map((e) => e.node.name));
+  const ids = new Map<string, string>();
+  const edits: Splice[] = [];
+  for (const it of items) {
+    if (!ast.isElement(it)) continue;
+    if (ids.has(it.name)) throw new EditError(`the pasted text defines \`${it.name}\` twice`);
+    const id = freeId(it.name, taken);
+    taken.add(id);
+    ids.set(it.name, id);
+    const name = GrammarUtils.findNodeForProperty(it.$cstNode, 'name')!;
+    if (id !== it.name) edits.push({ start: name.offset, end: name.end, text: id });
+  }
+  for (const it of items) {
+    if (!ast.isConnection(it)) continue;
+    const refs = [GrammarUtils.findNodeForProperty(it.$cstNode, 'from')!, ...it.steps.map((s) => GrammarUtils.findNodeForProperty(s.$cstNode, 'to')!)];
+    const first = (n: { text: string }) => n.text.split('.')[0]!;
+    if (!refs.some((n) => ids.has(first(n)))) throw new EditError(`\`${refs.map((n) => n.text).join(' -> ')}\` connects no pasted element; paste adds new elements and their connections`);
+    for (const n of refs) {
+      const to = ids.get(first(n));
+      if (to && to !== first(n)) edits.push({ start: n.offset, end: n.offset + first(n).length, text: to });
+    }
+  }
+  const stmt = splice(op.text.replace(/\r\n?/g, '\n'), edits).trim();
+  const roots = [...ids.values()].map((id) => join(op.parent, id));
+  const plan = rewriteConnections(
+    idx,
+    (p) => p,
+    (text) => splice(text, insertInto(new Index(idx.file, text, idx.project), op.parent, stmt, 'part')),
+    { idDeltas: {}, expect: { kind: 'paste', roots }, added: roots },
+  );
+  return { ...plan, pasted: Object.fromEntries([...ids].map(([from, id]) => [from, join(op.parent, id)])), addedComments: comments(pf.ast).map((c) => c.text) };
+}
+
 /**
  * The container a connection between two ends belongs in (the formatter's
  * rule). A port of a module definition is inside the module (`RadioLink.uart`).
@@ -922,7 +1094,8 @@ type Expectation =
   | { kind: 'reconnect'; id: string; from: Endpoint; to: Endpoint }
   | { kind: 'connection'; id: string; field: string; value: AttrValue | undefined }
   | { kind: 'deleteConnection'; id: string }
-  | { kind: 'makeModule'; path: string; name: string; inner: Set<string>; rewired: Map<string, [Endpoint, Endpoint]> };
+  | { kind: 'makeModule'; path: string; name: string; inner: Set<string>; rewired: Map<string, [Endpoint, Endpoint]> }
+  | { kind: 'paste'; roots: string[] };
 
 type Sig = Record<string, unknown>;
 
@@ -991,6 +1164,7 @@ function verify(idx: Index, plan: Plan, file: string, text: string, after: Proje
 
   const want = comments(idx.doc).map((c) => c.text);
   for (const d of plan.dropped) want.splice(want.indexOf(d), 1);
+  want.push(...(plan.addedComments ?? []));
   const got = comments(pf.ast).map((c) => c.text);
   if (stable([...want].sort()) !== stable([...got].sort())) refuse('a comment would be lost or duplicated (internal)');
 
@@ -1037,6 +1211,11 @@ function verify(idx: Index, plan: Plan, file: string, text: string, after: Proje
     // Parts of a new module instance are new too.
     for (const p of [...gotEls.keys()]) if (p.startsWith(ex.path + '.')) gotEls.delete(p);
   }
+  const pastedRoot = (p: string) => ex.kind === 'paste' && ex.roots.some((r) => p === r || p.startsWith(r + '.'));
+  if (ex.kind === 'paste') {
+    for (const r of ex.roots) if (!gotEls.has(r)) refuse(`\`${r}\` would not be pasted`);
+    for (const p of [...gotEls.keys()]) if (pastedRoot(p)) gotEls.delete(p);
+  }
   const loose = ex.kind === 'element' && ex.loose ? ex.path : undefined;
   for (const [p, sig] of wantEls) {
     if (loose && (p === loose || p.startsWith(loose + '.'))) {
@@ -1067,8 +1246,8 @@ function verify(idx: Index, plan: Plan, file: string, text: string, after: Proje
     wantConns.push({ id: undefined, sig: stable({ from: endText(s.from), to: endText(s.to), direction: s.direction, label: s.label, name: undefined, type: undefined, description: undefined, tags: [], style: {}, metadata: {} }) });
   }
   // Connections inside a new or re-kinded module instance come from the module, not from this edit.
-  const fresh = ex.kind === 'addElement' ? ex.path : loose;
-  const fromModule = (c: Connection) => !!fresh && c.span.file !== file && [c.from.path, c.to.path].every((p) => p.startsWith(fresh + '.') || p === fresh);
+  const fresh = ex.kind === 'addElement' ? [ex.path] : ex.kind === 'paste' ? ex.roots : loose ? [loose] : [];
+  const fromModule = (c: Connection) => c.span.file !== file && fresh.some((f) => [c.from.path, c.to.path].every((p) => p.startsWith(f + '.') || p === f));
   for (let i = wantConns.length - 1; i >= 0; i--) {
     const c = idx.diagramConnections.find((x) => x.id === wantConns[i]!.id);
     if (c && fromModule(c)) wantConns.splice(i, 1);
@@ -1082,6 +1261,11 @@ function verify(idx: Index, plan: Plan, file: string, text: string, after: Proje
     if (i < 0) refuse(`a connection would change unexpectedly (${JSON.parse(w.sig).from} -> ${JSON.parse(w.sig).to})`);
     const g = unmatched.splice(i, 1)[0]!;
     if (w.id && w.id !== g.id) deltas[w.id] = g.id;
+  }
+  // A paste brings the connections of the pasted elements.
+  if (ex.kind === 'paste') for (let i = unmatched.length - 1; i >= 0; i--) {
+    const c = diagram.connections.find((x) => x.id === unmatched[i]!.id)!;
+    if (pastedRoot(c.from.path) || pastedRoot(c.to.path)) unmatched.splice(i, 1);
   }
   if (unmatched.length) refuse(`a connection would appear unexpectedly (${unmatched[0]!.id})`);
   for (const c of idx.diagramConnections) if (!fromModule(c) && !wantConns.some((w) => w.id === c.id)) deltas[c.id] = ex.kind === 'makeModule' && ex.inner.has(c.id) ? c.id : null;
