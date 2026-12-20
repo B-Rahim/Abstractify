@@ -1,5 +1,7 @@
 import { CLASS_SHAPES, MESSAGE_KINDS, RELATIONS, type Connection, type EditOp, type EditResult, type Element, type Scalar, type StyleMap } from '@abstractify/core';
 import { RelationGlyph, relationLabel } from './relations';
+import { defaultRadius } from '@abstractify/viewer/shapes';
+import { ICONS } from '@abstractify/viewer/icons';
 import type { ElementInfo } from '@abstractify/viewer/data';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { type KindChoice } from './edits';
@@ -119,14 +121,18 @@ function ColorControl({ value, onSet, label }: { value: Scalar | undefined; onSe
   );
 }
 
-function NumberControl({ value, onSet, label, min, max, unit, scale = 1 }: { value: Scalar | undefined; onSet: (v: number | undefined) => void; label: string; min?: number; max?: number; unit?: string; scale?: number }) {
-  const shown = typeof value === 'number' ? String(Math.round(value * scale * 100) / 100) : value === undefined ? '' : String(value);
+/**
+ * A number with its unit. Unset, it shows what the canvas draws (`fallback`),
+ * not an empty "auto", so the user sees the value they would be changing.
+ */
+function NumberControl({ value, onSet, label, min, max, unit, scale = 1, fallback }: { value: Scalar | undefined; onSet: (v: number | undefined) => void; label: string; min?: number; max?: number; unit?: string; scale?: number; fallback?: number }) {
+  const fmt = (n: number) => String(Math.round(n * scale * 100) / 100);
+  const shown = typeof value === 'number' ? fmt(value) : value === undefined ? (fallback === undefined ? '' : fmt(fallback)) : String(value);
   return (
     <span className="p-number">
       <Field
         label={label}
         value={shown}
-        placeholder="auto"
         valid={(t) => numberOf(t) !== null}
         onCommit={(t) => {
           const n = numberOf(t, min, max);
@@ -140,6 +146,18 @@ function NumberControl({ value, onSet, label, min, max, unit, scale = 1 }: { val
 
 // ---------------------------------------------------------------- style
 
+/**
+ * What the canvas draws when a style is not set (packages/viewer: Canvas.tsx,
+ * styles.css; corner radius from shapes.tsx), shown in the number fields in place of "auto".
+ */
+const DRAWN_DEFAULTS = {
+  elementLine: (role: string | undefined) => (role === 'block' ? 1.6 : role === 'frame' ? 1.2 : 1.3),
+  opacity: 1,
+  fontSize: 13,
+  connectionLine: 1.4,
+  arrowLine: 1.6,
+};
+
 interface StyleProps {
   /** The style the canvas draws (kind < tags < inline, plus automatic group colours). */
   effective: StyleMap;
@@ -148,6 +166,8 @@ interface StyleProps {
   onChange: (change: StyleChange, what: string) => void;
   /** How many things the change applies to (shown when more than one). */
   count: number;
+  /** What the canvas draws for the line width and corner radius when they are not set. */
+  drawn: { line: number; radius: number };
 }
 
 export type FormatTab = 'style' | 'text' | 'details';
@@ -195,7 +215,7 @@ function FormatTabs({ tabs }: { tabs: { id: FormatTab; content: ReactNode }[] })
 }
 
 /** draw.io's Style tab (swatches, fill and line) or its Text tab (`part`). */
-function ElementStyle({ effective, inline, inherited, onChange, count, part }: StyleProps & { part: 'style' | 'text' }) {
+function ElementStyle({ effective, inline, inherited, onChange, count, part, drawn }: StyleProps & { part: 'style' | 'text' }) {
   const src = (k: string) => sourceOf(k, inline, inherited);
   const reset = (k: string) => () => onChange({ [k]: undefined }, `reset ${k}`);
   const set = (k: string, what = k) => (v: Scalar | undefined) => onChange({ [k]: v }, v === undefined ? `cleared ${what}` : `set ${what}`);
@@ -233,7 +253,7 @@ function ElementStyle({ effective, inline, inherited, onChange, count, part }: S
         <ColorControl label="Line" value={effective.stroke} onSet={set('stroke', 'line colour')} />
       </Row>
       <Row label="Line width" source={src('stroke-width')} onReset={reset('stroke-width')}>
-        <NumberControl label="Line width" value={effective['stroke-width']} min={0} max={20} unit="px" onSet={set('stroke-width', 'line width')} />
+        <NumberControl label="Line width" value={effective['stroke-width']} fallback={drawn.line} min={0} max={20} unit="px" onSet={set('stroke-width', 'line width')} />
       </Row>
       <Row label="Pattern" source={src('stroke-dash')} onReset={reset('stroke-dash')}>
         <select className="p-input" aria-label="Line pattern" value={dash ? String(dash.value ?? '') : 'custom'} onChange={(e) => set('stroke-dash', 'line pattern')(e.target.value ? Number(e.target.value) : undefined)}>
@@ -246,10 +266,10 @@ function ElementStyle({ effective, inline, inherited, onChange, count, part }: S
         </select>
       </Row>
       <Row label="Rounded" source={src('border-radius')} onReset={reset('border-radius')}>
-        <NumberControl label="Corner radius" value={effective['border-radius']} min={0} max={100} unit="px" onSet={set('border-radius', 'corner radius')} />
+        <NumberControl label="Corner radius" value={effective['border-radius']} fallback={drawn.radius} min={0} max={100} unit="px" onSet={set('border-radius', 'corner radius')} />
       </Row>
       <Row label="Opacity" source={src('opacity')} onReset={reset('opacity')}>
-        <NumberControl label="Opacity" value={effective.opacity} min={0} max={100} unit="%" scale={100} onSet={set('opacity')} />
+        <NumberControl label="Opacity" value={effective.opacity} fallback={DRAWN_DEFAULTS.opacity} min={0} max={100} unit="%" scale={100} onSet={set('opacity')} />
       </Row>
       <Row label="Shadow" source={src('shadow')} onReset={reset('shadow')}>
         <label className="p-check">
@@ -276,7 +296,7 @@ function TextRows({ effective, src, reset, set, toggle, on, onChange }: { effect
         </select>
       </Row>
       <Row label="Size" source={src('font-size')} onReset={reset('font-size')}>
-        <NumberControl label="Font size" value={effective['font-size']} min={6} max={96} unit="px" onSet={set('font-size', 'font size')} />
+        <NumberControl label="Font size" value={effective['font-size']} fallback={DRAWN_DEFAULTS.fontSize} min={6} max={96} unit="px" onSet={set('font-size', 'font size')} />
       </Row>
       <Row label="Colour" source={src('font-color')} onReset={reset('font-color')}>
         <ColorControl label="Text" value={effective['font-color']} onSet={set('font-color', 'text colour')} />
@@ -307,6 +327,7 @@ export function ElementProperties({
   tagStyles,
   choices,
   stylePaths,
+  node,
   edit,
   onRenamed,
   onShowText,
@@ -319,6 +340,8 @@ export function ElementProperties({
   choices: KindChoice[];
   /** Elements a style change applies to: the selection (this element first). */
   stylePaths: string[];
+  /** The element as drawn in this view, for the line width and corner radius drawn when unset. */
+  node?: { role: string; height: number } | undefined;
   /** One DSL edit of this diagram: one undo step. */
   edit: Edit;
   /** The element's path changed (its id was edited). */
@@ -344,6 +367,7 @@ export function ElementProperties({
       inline={el.style}
       inherited={inherited}
       count={stylePaths.length}
+      drawn={{ line: DRAWN_DEFAULTS.elementLine(node?.role), radius: defaultRadius(info.shape, node?.height ?? 60) }}
       onChange={(change, what) => {
         const ops = stylePaths.flatMap((p) => elementStyleOps([p], p === path ? effectiveChange(change, el.style) : change));
         if (ops.length) edit(ops, stylePaths.length > 1 ? `${what} of ${stylePaths.length} elements` : `${what} of ${info.label}`);
@@ -372,6 +396,16 @@ export function ElementProperties({
             </Row>
           </>
         )}
+        <Row label="Icon">
+          <Field label="Icon" mono value={el.icon ?? ''} placeholder="none" title="A built-in icon's name (database, aws…), drawn on the shape" list="abs-icons" valid={(t) => !t.trim() || t.trim() in ICONS} onCommit={attr('icon', 'icon')} />
+          <datalist id="abs-icons">
+            {Object.entries(ICONS).map(([name, d]) => (
+              <option key={name} value={name}>
+                {d.label}
+              </option>
+            ))}
+          </datalist>
+        </Row>
         <div className="p-row p-wide">
           <span className="p-label">Description</span>
           <Field label="Description" multiline value={el.description ?? ''} placeholder="none (Ctrl+Enter to save)" onCommit={attr('description', 'description')} />
@@ -492,7 +526,7 @@ export function ConnectionProperties({ conn, style, tagStyles, fromLabel, toLabe
             <ColorControl label="Line" value={style.stroke} onSet={(v) => change({ stroke: v }, v ? 'set the line colour' : 'cleared the line colour')} />
           </Row>
           <Row label="Width" source={src('stroke-width')} onReset={() => change({ 'stroke-width': undefined }, 'reset the line width')}>
-            <NumberControl label="Line width" value={style['stroke-width']} min={0} max={20} unit="px" onSet={(v) => change({ 'stroke-width': v }, 'set the line width')} />
+            <NumberControl label="Line width" value={style['stroke-width']} fallback={DRAWN_DEFAULTS.connectionLine} min={0} max={20} unit="px" onSet={(v) => change({ 'stroke-width': v }, 'set the line width')} />
           </Row>
           <Row label="Pattern" source={src('stroke-dash')} onReset={() => change({ 'stroke-dash': undefined }, 'reset the line pattern')}>
             <select className="p-input" aria-label="Line pattern" value={dash ? String(dash.value ?? '') : 'custom'} onChange={(e) => change({ 'stroke-dash': e.target.value ? Number(e.target.value) : undefined }, 'set the line pattern')}>
@@ -574,7 +608,7 @@ export function ArrowProperties({ arrow, onLook, onDelete, onClose }: { arrow: {
             <ColorControl label="Line" value={style.stroke} onSet={(v) => set('stroke', v, v ? 'set the arrow colour' : 'cleared the arrow colour')} />
           </Row>
           <Row label="Width">
-            <NumberControl label="Line width" value={style['stroke-width']} min={0} max={20} unit="px" onSet={(v) => set('stroke-width', v, 'set the arrow width')} />
+            <NumberControl label="Line width" value={style['stroke-width']} fallback={DRAWN_DEFAULTS.arrowLine} min={0} max={20} unit="px" onSet={(v) => set('stroke-width', v, 'set the arrow width')} />
           </Row>
           <Row label="Pattern">
             <select className="p-input" aria-label="Line pattern" value={dash ? String(dash.value ?? '') : 'custom'} onChange={(e) => set('stroke-dash', e.target.value ? Number(e.target.value) : undefined, 'set the arrow pattern')}>
@@ -594,7 +628,7 @@ export function ArrowProperties({ arrow, onLook, onDelete, onClose }: { arrow: {
             </select>
           </Row>
           <Row label="Opacity">
-            <NumberControl label="Opacity" value={style.opacity} min={0} max={100} unit="%" scale={100} onSet={(v) => set('opacity', v, 'set the arrow opacity')} />
+            <NumberControl label="Opacity" value={style.opacity} fallback={DRAWN_DEFAULTS.opacity} min={0} max={100} unit="%" scale={100} onSet={(v) => set('opacity', v, 'set the arrow opacity')} />
           </Row>
         </section>
               ),

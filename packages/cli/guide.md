@@ -36,7 +36,7 @@ backend = container "Cloud backend" {
 }
 ```
 
-**Core shapes:** rectangle, rounded, circle, oval, diamond, hexagon, cylinder, parallelogram, document, cloud, person, package, queue, and `container` (a neutral frame).
+**Core shapes:** rectangle, rounded, circle, oval, diamond, hexagon, cylinder, parallelogram, document, cloud, person, package, queue, `icon` (a picture with its name under it), and `container` (a neutral frame).
 
 **Advanced shapes** (draw.io's Advanced palette): manual-input, loop-limit, off-page, delay, display, tape, arrow-left, arrow-right, arrow-up, arrow-down, double-arrow, double-arrow-v, cross, corner, tee, or, sum, sort, collate, switch.
 
@@ -62,6 +62,7 @@ library lab "Lab" {
 | `metadata` | block, any keys | `metadata { owner: "team-a" }` |
 | `fields`, `methods` | list of strings (class boxes only) | `fields: ["-id: int"]`, `methods: ["+total(): Money"]` |
 | `stereotype` | string | `stereotype: "abstract"` shows «abstract» and sets the name in italics |
+| `icon` | string: a built-in icon's name | `icon: "database"`: the picture of an `icon` element, or a small one in the corner of any other shape. Names: generic icons such as `user`, `server`, `database`, `lock`, `cloud`, and logos such as `aws`, `linux`, `github`, `docker`, `kubernetes`. A kind can set one for all its elements |
 
 Any other key is an error. Put your own keys in `metadata { }`.
 

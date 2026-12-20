@@ -31,6 +31,8 @@ export interface Element {
   methods?: string[];
   /** Shown as «stereotype» over the name; `abstract` also sets it in italics. */
   stereotype?: string;
+  /** A picture: a built-in icon's name (`database`, `aws`). From the element, else its kind. */
+  icon?: string;
   /** Set when the element is an instance of a module. */
   instanceOf?: string;
   /**

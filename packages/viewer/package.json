@@ -9,6 +9,7 @@
     "./app": "./src/App.tsx",
     "./data": "./src/data.ts",
     "./shapes": "./src/shapes.tsx",
+    "./icons": "./src/icons.tsx",
     "./theme": "./src/theme.ts",
     "./styles.css": "./src/styles.css"
   },

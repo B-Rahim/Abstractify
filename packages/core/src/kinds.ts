@@ -22,6 +22,8 @@ export const CORE_SHAPES: Record<string, string> = {
   // From D2: a note (page with a folded corner) and bare text.
   note: 'Note',
   text: 'Text',
+  // A picture with its name under it (D2's `shape: image`, draw.io's icons): `icon: user`.
+  icon: 'Icon',
   // draw.io's Advanced palette: neutral symbols, offered after the general shapes.
   'manual-input': 'Manual input',
   'loop-limit': 'Loop limit',
@@ -103,7 +105,8 @@ export interface PaletteItem {
 export const SHAPE_CATEGORIES: readonly { name: string; items: readonly PaletteItem[] }[] = [
   {
     name: 'Basic',
-    items: ['rectangle', 'rounded', 'circle', 'oval', 'diamond', 'hexagon', 'cylinder', 'parallelogram', 'document', 'cloud', 'person', 'package', 'queue', 'note', 'text', 'container'].map((kind) => ({ kind })),
+    // An icon is dragged from the Icons and Technologies palettes, its picture chosen; listed here for the Kind list.
+    items: [...['rectangle', 'rounded', 'circle', 'oval', 'diamond', 'hexagon', 'cylinder', 'parallelogram', 'document', 'cloud', 'person', 'package', 'queue', 'note', 'text', 'container'].map((kind) => ({ kind })), { kind: 'icon', tile: false as const }],
   },
   {
     name: 'Advanced',
@@ -157,7 +160,7 @@ export function coreKinds(): Record<string, KindInfo> {
 }
 
 /** Built-in attribute keys. Anything else belongs in `metadata { }` (ADR-0009). */
-export const ELEMENT_KEYS = ['description', 'tech', 'link', 'tooltip', 'collapsed', 'tags', 'style', 'metadata', 'fields', 'methods', 'stereotype'];
+export const ELEMENT_KEYS = ['description', 'tech', 'link', 'tooltip', 'collapsed', 'tags', 'style', 'metadata', 'fields', 'methods', 'stereotype', 'icon'];
 export const CONNECTION_KEYS = ['type', 'relation', 'message', 'from-label', 'to-label', 'description', 'link', 'tooltip', 'tags', 'style', 'metadata'];
 export const PORT_KEYS = ['description'];
 export const KIND_KEYS = ['shape', 'icon', 'style', 'description'];

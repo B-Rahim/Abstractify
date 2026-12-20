@@ -16,6 +16,7 @@ import type { TextFocus } from './DslEditor';
 import { clipOf, pasteMoves, type Clip } from './clipboard';
 import { childIds, dropParent, kindChoices, matchKinds, moduleName, palettes, parentOf, quickSpot, shapeChoices, slug, uniqueId, type KindChoice } from './edits';
 import { ContextMenu, type MenuItem } from './ContextMenu';
+import { IconPalette } from './IconPalette';
 import { ArrowProperties, ConnectionProperties, DiagramProperties, ElementProperties } from './PropertiesPanel';
 import type { AnchorSet } from './model';
 import type { Workspace } from './workspace';
@@ -220,15 +221,16 @@ export function App({ ws }: { ws: Workspace }) {
   const create = useCallback(
     (dragged: string, parent: string, at: { x: number; y: number }, named?: string) => {
       if (!diagramModel) return;
-      // A palette may name a shape its own way (UML's "Use case" is an oval): `kind::name`.
-      const [kind, paletteName] = dragged.split('::') as [string, string | undefined];
+      // A palette may name a shape its own way (UML's "Use case" is an oval): `kind::name`;
+      // an icon tile also names its picture: `icon::Database::database`.
+      const [kind, paletteName, icon] = dragged.split('::') as [string, string | undefined, string | undefined];
       const choice = choices.find((c) => c.name === kind);
       const label = named ?? paletteName ?? choice?.label ?? kind;
       const { id, path } = freshPath(parent, label);
-      const r = ws.edit(file, [{ op: 'addElement', parent, id, kind, label }], {
+      const r = ws.edit(file, [{ op: 'addElement', parent, id, kind, label }, ...(icon ? [{ op: 'setAttribute' as const, path, key: 'icon', value: icon }] : [])], {
         status: `added ${label}`,
-        // Centred on the drop point; the layout keeps it there (pinned).
-        place: () => ({ view: current.view, moves: [{ id: path, x: Math.round(at.x - 70), y: Math.round(at.y - 25) }] }),
+        // Centred on the drop point; the layout keeps it there (pinned). An icon is about 80 x 80.
+        place: () => ({ view: current.view, moves: [{ id: path, x: Math.round(at.x - (icon ? 40 : 70)), y: Math.round(at.y - (icon ? 40 : 25)) }] }),
       });
       if (r.ok) {
         fresh.current.add(path);
@@ -1320,6 +1322,7 @@ export function App({ ws }: { ws: Workspace }) {
                     tagStyles={diagramModel.tagStyles}
                     choices={choices}
                     stylePaths={stylePaths}
+                    node={nodeOf(current.selected)}
                     edit={editDiagram}
                     onRenamed={follow}
                     onShowText={() => setPanel('dsl')}
@@ -1492,7 +1495,21 @@ function Library({ choices, page }: { choices: KindChoice[]; page: PageKind }) {
             )}
           </div>
         );
-      })}
+      }).flatMap((group, i) => (list[i]!.name === 'Basic' ? [group, ...(['Icons', 'Technologies'] as const).map((name) => {
+        // Pictures under Basic (draw.io's Clipart, D2's icons), folded until opened.
+        const shown = !!open[name];
+        return (
+          <div key={name} className={`library-group${shown ? ' open' : ''}`}>
+            <h3>
+              <button className="section-toggle" aria-expanded={shown} onClick={() => setOpen((o) => ({ ...o, [name]: !shown }))}>
+                <span className="chevron" aria-hidden="true">›</span>
+                {name}
+              </button>
+            </h3>
+            {shown && <IconPalette palette={name} />}
+          </div>
+        );
+      })] : [group]))}
     </section>
   );
 }
