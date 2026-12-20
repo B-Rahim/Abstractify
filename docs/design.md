@@ -185,6 +185,7 @@ Behavior:
 - **Creating elements:** drag from the library, double-click for a quick picker, and (after the MVP) hover arrows that create a connected element (draw.io).
 - **Connecting:** drag onto a target. Attachment is floating by default and fixed when dropped on a specific point; both are stored in the sidecar. Dropping on a collapsed container creates an inferred port. Dropping on a module's border asks for a port name.
 - **Routing:** automatic orthogonal routing (the default line style, a project setting) that avoids shapes. Manual bends are saved in the sidecar and reset by Re-layout.
+  - Done (#22, 2026-12-20, [ADR-0024](./adr/0024-hand-shaped-routes-kept-as-bends.md)): a selected connection shows a handle in the middle of each segment. Dragging one slides that segment sideways, and the route is drawn live (with the grid on, it lands on a grid line). A segment touching a box gets a short jog, so the end stays put. When a box moves, only the stretch from it to the nearest bend is routed again. Reset route in the connection's right-click menu goes back to automatic.
 - **Containers:** Ctrl+G wraps a selection. Dragging an element into or out of a container re-parents it and updates every reference to its path. Ungroup lifts the children up one level. A chevron toggles `collapsed` in the DSL. Double-click drills in, with outside connections shown as labeled stubs on the frame. A container's children have one set of relative positions, shared by the expanded view and the drill-in view.
 - **Instances** show a "used N×" badge and warn when the module they edit is used elsewhere.
 - **Tidiness:** smart guides and spacing hints, optional grid snap, align/distribute, and Tidy up selection.
@@ -284,7 +285,7 @@ Order rationale: [ADR-0017](./adr/0017-viewer-before-editor.md).
 ### Later
 
 - Hover quick-add, copy/paste style, create tag style from this, override indicators, select all of a kind or tag, multi-select editing.
-- Manual connection bends, fixed attachment points, smart guides, Tidy up, push-neighbors expand.
+- Push-neighbors expand. (Manual connection bends, fixed attachment points, smart guides and Tidy up are done.)
 - Detach instance and detach style, templates, tag filtering in the viewer, net tracing across levels.
 - Sequence diagrams as views over the same elements (element paths are already stable for this).
 - MCP server for agents, comments and review, real-time collaboration, PNG/PDF export, icons, D2/Mermaid import, a VS Code extension, one-key tools.
