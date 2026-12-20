@@ -237,3 +237,13 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
 .class-bar { position: absolute; left: 0; top: calc(100% + 28px); display: flex; gap: 4px; pointer-events: auto; z-index: 6; }
 .class-bar button { height: 22px; padding: 0 8px; border: 1px solid var(--accent); border-radius: 11px; background: var(--node-bg); color: var(--accent); font: 600 11.5px/20px system-ui, sans-serif; cursor: pointer; white-space: nowrap; }
 .class-bar button:hover { background: var(--accent); color: #fff; }
+
+/* A sequence diagram (ADR-0027): frames of fragments, with a tab and guards. */
+.seq-frame { fill: none; stroke: var(--node-stroke); stroke-width: 1.2; }
+.seq-tab { fill: var(--node-bg); stroke: var(--node-stroke); stroke-width: 1.2; }
+.seq-kind { font: 700 11.5px system-ui, sans-serif; fill: var(--ink, currentColor); }
+.seq-guard { font: 600 11px system-ui, sans-serif; fill: var(--muted); paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
+.seq-kind { paint-order: stroke; }
+/* Frames and guards draw over the lifelines and their bars. */
+.react-flow__viewport-portal:has(.seq-frames) { z-index: 1001; position: relative; }
+.seq-divider { stroke: var(--node-stroke); stroke-width: 1.1; stroke-dasharray: 5 4; }

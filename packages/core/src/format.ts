@@ -1,5 +1,6 @@
 import { CstUtils, isLeafCstNode, type AstNode } from 'langium';
 import * as ast from './generated/ast.js';
+import { ORDERED_KINDS } from './kinds.js';
 import { parseFile } from './parse.js';
 
 /**
@@ -59,6 +60,8 @@ interface TreeNode {
   children: Map<string, TreeNode>;
   hasBody: boolean;
   incoming: { node: ast.Connection; step: number; from: string; to: string }[];
+  /** A sequence, a fragment or a part of one, or inside one: its order is time (ADR-0027). */
+  ordered?: boolean;
 }
 
 class Printer {
@@ -171,7 +174,7 @@ class Printer {
     for (const item of items) {
       if (!ast.isElement(item)) continue;
       const path = parent.path ? `${parent.path}.${item.name}` : item.name;
-      const node: TreeNode = { path, children: new Map(), hasBody: !!item.body, incoming: [] };
+      const node: TreeNode = { path, children: new Map(), hasBody: !!item.body, incoming: [], ...(parent.ordered || ORDERED_KINDS.has(item.kind) ? { ordered: true } : {}) };
       parent.children.set(item.name, node);
       if (item.body) {
         this.treeOf.set(item.body, node);
@@ -192,6 +195,8 @@ class Printer {
         const b = ends[i + 1];
         if (!a || !b || item.name) return { target: here, from: refs[i]!, to: refs[i + 1]! };
         const owner = this.nodeAt(commonPrefix(parentOf(a.element), parentOf(b.element)));
+        // In a sequence the place of a message is its time: it is never moved in or out, and keeps its ends as written (ADR-0027).
+        if (here.ordered || owner?.ordered) return { target: here, from: refs[i]!, to: refs[i + 1]! };
         const target = owner && owner.hasBody ? owner : here;
         return { target, from: this.relative(a, target), to: this.relative(b, target) };
       });
@@ -240,6 +245,8 @@ class Printer {
       const a = inc.step === 0 ? { ...this.attached.get(inc.node)!, blankBefore: false } : { leading: [], blankBefore: false };
       stmts.push({ ...a, section: SECTION.conn, lines: line });
     }
+    // In a sequence, elements (notes, fragments) and messages stay in the order written: it is time.
+    if (here?.ordered) for (const st of stmts) if (st.section === SECTION.conn) st.section = SECTION.elem;
     stmts.sort((x, y) => x.section - y.section); // stable: source order within a section
 
     const out: string[] = [];

@@ -1,4 +1,5 @@
-import { withDefinitions, type Diagram } from '@abstractify/core';
+import { findElement, withDefinitions, type Diagram } from '@abstractify/core';
+import { isSequence, layoutSequence } from './sequence.js';
 import { LAYOUT_FINGERPRINT, layoutGraph } from './elk.js';
 import type { View } from './types.js';
 import { measureView } from './measure-view.js';
@@ -67,6 +68,13 @@ export async function layoutDiagram(written: Diagram, previous?: Sidecar | Sidec
   const relaidOut: string[] = [];
   const conflicts: Record<string, [string, string][]> = {};
   for (const id of viewIds(diagram)) {
+    // A sequence is laid out by time, from its text, every time (ADR-0027): nothing in it is placed by hand.
+    if (id && isSequence(findElement(diagram.elements, id))) {
+      const view = layoutSequence(diagram, id);
+      views.push(view);
+      sidecar.views[id] = { hash: 'sequence', view };
+      continue;
+    }
     const graph = buildViewGraph(diagram, id);
     const hash = structureHash(graph);
     const old = prev.views[id];
@@ -150,4 +158,6 @@ function fnv1a(s: string): string {
   return (h >>> 0).toString(16).padStart(8, '0');
 }
 
+export { isSequence, layoutSequence } from './sequence.js';
+export type { SequenceDecor } from './types.js';
 export { buildBundle, viewKey, type ViewerBundle, type ElementInfo, type ConnectionInfo } from './bundle.js';

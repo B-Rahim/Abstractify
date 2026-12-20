@@ -208,6 +208,8 @@ type NodeData = {
   interactive: boolean;
   /** The only selected node: it shows resize handles. */
   solo?: boolean;
+  /** A sequence participant's activation bars (ADR-0027). */
+  bars?: { x: number; y: number; width: number; height: number }[];
   /** A connection end is aimed at this node: at one of its points (handle id), or its body (true). */
   over?: string | true;
 };
@@ -315,6 +317,8 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
         if (over?.node === n.id) data.over = over.handle ?? true;
         const info = n.element ? bundle.elements[key(view.diagram, n.element)] : undefined;
         if (info) data.info = info;
+        // A participant's activation bars, in its own coordinates (ADR-0027).
+        if (n.lifeline && view.sequence) data.bars = view.sequence.activations.filter((a) => a.participant === n.id).map((a) => ({ x: a.x - n.x, y: a.y - n.y, width: a.width, height: a.height }));
         return {
           id: n.id,
           type: 'abs',
@@ -782,6 +786,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
         {/* Stays mounted while an end is dragged: the handle holds the pointer capture. */}
         {selecting && editing?.selectedEdge && !rewire && <SegmentHandles edge={shown.edges.find((e) => e.id === editing.selectedEdge)} pointer={pointer} grid={grid} onPreview={(id, pts) => setPreview(pts ? { ...view, edges: view.edges.map((e) => (e.id === id ? { ...e, points: pts } : e)) } : undefined)} onDone={(id, pts) => editing.bend(id, pts)} />}
         {editing?.selectedEdge && <EdgeEnds edge={shown.edges.find((e) => e.id === editing.selectedEdge)} start={startRewire} dragging={rewire?.edge === editing.selectedEdge ? rewire.end : undefined} />}
+        {view.sequence && <SequenceFrames frames={view.sequence.fragments} />}
         {shown.arrows?.length ? <Arrows arrows={shown.arrows} editing={selecting ? editing : undefined} rewire={rewire?.kind === 'arrow' ? rewire : undefined} start={startRewire} pointer={pointer} /> : null}
         {rewire?.kind === 'edge' && (
           <ViewportPortal>
@@ -949,6 +954,29 @@ function AbsNode({ id, data, width: liveW, height: liveH }: NodeProps<Node<NodeD
   };
   // On the label itself: its own CSS size and weight would win over inherited ones.
   const look = textLook(style);
+
+  if (node.lifeline) {
+    // A sequence's participant (ADR-0027): its own shape as the head, a dashed lifeline under it, and its activation bars.
+    const head = node.lifeline.head;
+    const headShape = shape === 'lifeline' ? 'rectangle' : shape === 'actor-lifeline' ? 'actor' : shape;
+    const hi = labelInsets(headShape, head);
+    const actorish = headShape === 'actor';
+    return (
+      <div className={`${cls} shape-${headShape} lifeline`} style={{ ['--tint' as string]: fill }} title={info?.tooltip}>
+        {handles}
+        <svg className="shape" width={node.width} height={node.height} overflow="visible">
+          <g transform={actorish ? `translate(${(node.width - 44) / 2},0)` : undefined}>
+            <ShapeOutline shape={headShape} w={actorish ? 44 : node.width} h={head} fill="var(--tint)" stroke={stroke} strokeWidth={strokeWidth} dash={dash} radius={radius} />
+          </g>
+          <path className="lifeline-line" d={`M${node.width / 2},${head} V${node.height}`} stroke={stroke} strokeWidth={1.2} strokeDasharray="6 4" fill="none" />
+          {data.bars?.map((b, i) => <rect key={i} className="activation" x={b.x} y={b.y} width={b.width} height={b.height} fill="var(--node-bg)" stroke={stroke} strokeWidth={1.2} />)}
+        </svg>
+        <div className="node-text" style={{ height: head, bottom: 'auto', paddingTop: actorish ? head - 16 : hi.top, paddingLeft: 4, paddingRight: 4, justifyContent: actorish ? 'flex-start' : 'center' }}>
+          <div className="node-label" style={look}>{node.label}</div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className={`${cls} shape-${shape}`} style={{ opacity: style.opacity !== undefined ? Number(style.opacity) : undefined, ['--tint' as string]: fill }} title={info?.tooltip ?? (silent ? node.label : undefined)}>
@@ -1576,6 +1604,38 @@ function endLabels(pts: { x: number; y: number }[], from: string | undefined, to
   place('from', from, pts[0]!, pts[1]!);
   place('to', to, pts[pts.length - 1]!, pts[pts.length - 2]!);
   return out;
+}
+
+/**
+ * A sequence's fragments (ADR-0027): a frame with its kind in a tab at the top
+ * left, the guard of each part in brackets, parts split by a dashed line.
+ */
+function SequenceFrames({ frames }: { frames: NonNullable<View['sequence']>['fragments'] }) {
+  return (
+    <ViewportPortal>
+      <svg className="seq-frames" style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible', pointerEvents: 'none' }}>
+        {frames.map((f) => (
+          <g key={f.element}>
+            <rect x={f.x} y={f.y} width={f.width} height={f.height} className="seq-frame" />
+            <path d={`M${f.x},${f.y + f.tab.height} H${f.x + f.tab.width - 7} L${f.x + f.tab.width},${f.y + f.tab.height - 7} V${f.y} H${f.x} Z`} className="seq-tab" />
+            <text x={f.x + 7} y={f.y + 15} className="seq-kind">
+              {f.kind}
+            </text>
+            {f.parts.map((p, i) => (
+              <g key={i}>
+                {i > 0 && <line x1={f.x} y1={p.y} x2={f.x + f.width} y2={p.y} className="seq-divider" />}
+                {p.guard && (
+                  <text x={i === 0 ? f.x + f.tab.width + 8 : f.x + 8} y={i === 0 ? f.y + 15 : p.y + 15} className="seq-guard">
+                    [{p.guard}]
+                  </text>
+                )}
+              </g>
+            ))}
+          </g>
+        ))}
+      </svg>
+    </ViewportPortal>
+  );
 }
 
 /** The heads a line can have besides the classic closed arrow (ADR-0026). Each takes the line's colour. */

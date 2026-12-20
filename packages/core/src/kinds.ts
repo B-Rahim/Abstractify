@@ -62,7 +62,26 @@ export const CORE_SHAPES: Record<string, string> = {
   activation: 'Activation',
   fragment: 'Fragment',
   destroy: 'Destroy',
+  // A sequence diagram, laid out by time (ADR-0027), and its fragments and their parts.
+  sequence: 'Sequence diagram',
+  alt: 'Alternatives (alt)',
+  opt: 'Option (opt)',
+  loop: 'Loop',
+  par: 'Parallel (par)',
+  break: 'Break',
+  critical: 'Critical region',
+  case: 'Case (of an alt or par)',
 };
+
+/** Kinds drawn as another shape: a sequence and its fragments are frames with a tab. */
+const SHAPE_OF: Record<string, string> = { container: 'rectangle', sequence: 'fragment', alt: 'fragment', opt: 'fragment', loop: 'fragment', par: 'fragment', break: 'fragment', critical: 'fragment', case: 'rectangle' };
+
+/** A sequence's fragments (ADR-0027). */
+export const FRAGMENT_KINDS: ReadonlySet<string> = new Set(['alt', 'opt', 'loop', 'par', 'break', 'critical']);
+/** Bodies whose order is time: the formatter keeps their statements in place (ADR-0027). */
+export const ORDERED_KINDS: ReadonlySet<string> = new Set(['sequence', 'case', ...FRAGMENT_KINDS]);
+/** What a message is (ADR-0027). */
+export const MESSAGE_KINDS = ['call', 'return', 'async'] as const;
 
 /** One entry of a shape palette: a kind, under a name of its own in that palette (`oval` is UML's use case). */
 export interface PaletteItem {
@@ -104,7 +123,23 @@ export const SHAPE_CATEGORIES: readonly { name: string; items: readonly PaletteI
   },
   {
     name: 'Sequence',
-    items: [{ kind: 'lifeline' }, { kind: 'actor-lifeline' }, { kind: 'activation' }, { kind: 'fragment' }, { kind: 'destroy' }, { kind: 'note' }],
+    items: [
+      { kind: 'sequence' },
+      { kind: 'lifeline' },
+      { kind: 'actor-lifeline' },
+      { kind: 'activation' },
+      // The fragments of a sequence (ADR-0027); `fragment` is a frame drawn by hand.
+      { kind: 'alt' },
+      { kind: 'case' },
+      { kind: 'opt' },
+      { kind: 'loop' },
+      { kind: 'par' },
+      { kind: 'break' },
+      { kind: 'critical' },
+      { kind: 'fragment' },
+      { kind: 'destroy' },
+      { kind: 'note' },
+    ],
   },
 ];
 
@@ -114,14 +149,14 @@ export const ADVANCED_SHAPES: readonly string[] = SHAPE_CATEGORIES.find((c) => c
 export function coreKinds(): Record<string, KindInfo> {
   const kinds: Record<string, KindInfo> = Object.create(null);
   for (const [name, label] of Object.entries(CORE_SHAPES)) {
-    kinds[name] = { name, label, shape: name === 'container' ? 'rectangle' : name, style: {} };
+    kinds[name] = { name, label, shape: SHAPE_OF[name] ?? name, style: {} };
   }
   return kinds;
 }
 
 /** Built-in attribute keys. Anything else belongs in `metadata { }` (ADR-0009). */
 export const ELEMENT_KEYS = ['description', 'tech', 'link', 'tooltip', 'collapsed', 'tags', 'style', 'metadata', 'fields', 'methods', 'stereotype'];
-export const CONNECTION_KEYS = ['type', 'relation', 'from-label', 'to-label', 'description', 'link', 'tooltip', 'tags', 'style', 'metadata'];
+export const CONNECTION_KEYS = ['type', 'relation', 'message', 'from-label', 'to-label', 'description', 'link', 'tooltip', 'tags', 'style', 'metadata'];
 export const PORT_KEYS = ['description'];
 export const KIND_KEYS = ['shape', 'icon', 'style', 'description'];
 

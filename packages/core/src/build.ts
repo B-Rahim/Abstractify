@@ -1,7 +1,7 @@
 import type { AstNode } from 'langium';
 import * as ast from './generated/ast.js';
 import { didYouMean, type Diagnostic, type SourceSpan } from './diagnostics.js';
-import { CONNECTION_KEYS, coreKinds, ELEMENT_KEYS, KIND_KEYS, PORT_KEYS, STYLE_KEYS } from './kinds.js';
+import { CONNECTION_KEYS, coreKinds, ELEMENT_KEYS, KIND_KEYS, MESSAGE_KINDS, PORT_KEYS, STYLE_KEYS } from './kinds.js';
 import { CLASS_SHAPES, RELATIONS } from './members.js';
 import type { AttrValue, Connection, Diagram, Element, Endpoint, KindInfo, Port, Project, StyleMap } from './model.js';
 import { parseFile, spanOf, type ParsedFile } from './parse.js';
@@ -259,6 +259,8 @@ class Builder {
       el.kindLabel = kind.label;
       el.shape = kind.shape;
     }
+    // A sequence is one block in its parent's view; opening it shows the sequence (ADR-0027).
+    if (node.kind === 'sequence') el.collapsed = true;
 
     const scope: Scope = { element: el, children: el.children };
 
@@ -352,7 +354,7 @@ class Builder {
 
   /** Connection attributes, type-checked like element attributes. */
   private readConnectionAttributes(block: ast.Block | undefined, pf: ParsedFile) {
-    const out: { type?: string; relation?: string; fromLabel?: string; toLabel?: string; description?: string; tags: string[]; style: StyleMap; metadata: Record<string, AttrValue> } = { tags: [], style: {}, metadata: {} };
+    const out: { type?: string; message?: string; relation?: string; fromLabel?: string; toLabel?: string; description?: string; tags: string[]; style: StyleMap; metadata: Record<string, AttrValue> } = { tags: [], style: {}, metadata: {} };
     const seen = new Set<string>();
     for (const a of block?.entries ?? []) {
       if (seen.has(a.key)) this.error(this.span(pf, a), 'duplicate-attribute', `\`${a.key}\` is set twice`);
@@ -373,6 +375,18 @@ class Builder {
               'invalid-value',
               `unknown relation \`${String(typeof v === 'object' ? '' : v)}\`.${didYouMean(String(v), RELATIONS)}`,
               `Relations: ${RELATIONS.join(', ')}. Write it without quotes, e.g. \`relation: composition\`.`,
+            );
+          break;
+        }
+        case 'message': {
+          const v = this.value(a.value);
+          if (typeof v === 'string' && (MESSAGE_KINDS as readonly string[]).includes(v)) out.message = v;
+          else
+            this.error(
+              this.span(pf, a),
+              'invalid-value',
+              `unknown message kind \`${String(typeof v === 'object' ? '' : v)}\`.${didYouMean(String(v), MESSAGE_KINDS)}`,
+              `Message kinds: ${MESSAGE_KINDS.join(', ')}. Write it without quotes, e.g. \`message: return\`.`,
             );
           break;
         }
@@ -582,6 +596,7 @@ class Builder {
         if (node.label !== undefined) c.label = node.label;
         if (attrs.type !== undefined) c.type = attrs.type;
         if (attrs.relation !== undefined) c.relation = attrs.relation;
+        if (attrs.message !== undefined) c.message = attrs.message;
         if (attrs.fromLabel !== undefined) c.fromLabel = attrs.fromLabel;
         if (attrs.toLabel !== undefined) c.toLabel = attrs.toLabel;
         if (attrs.description !== undefined) c.description = attrs.description;

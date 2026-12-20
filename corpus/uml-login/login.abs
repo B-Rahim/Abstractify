@@ -1,0 +1,35 @@
+# A UML sequence diagram (ADR-0027): written in the order things happen, top to bottom.
+title: "Login"
+
+login = sequence "Login" {
+  user    = actor     "User"
+  browser = rectangle "Browser"
+  auth    = rectangle "AuthService"
+  db      = cylinder  "Database"
+
+  user -> browser "enter credentials"
+  browser -> auth "login(user, pw)"
+  auth -> auth "hash(pw)"
+  auth -> db "findUser(user)"
+  db -> auth "row" { message: return }
+
+  check = alt {
+    ok = case "password ok" {
+      auth -> browser "token" { message: return }
+      auth -> db "logLogin(user)" { message: async }
+    }
+
+    wrong = case "wrong password" {
+      auth -> browser "401 error" { message: return }
+    }
+  }
+
+  widgets = loop "for each widget" {
+    browser -> auth "loadWidget()"
+    auth -> browser "widget" { message: return }
+  }
+
+  memo = note "session kept in memory"
+  memo -- browser
+  browser -> user "show dashboard" { message: return }
+}

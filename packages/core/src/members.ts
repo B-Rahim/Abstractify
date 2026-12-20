@@ -132,9 +132,18 @@ export function lineLook(
   direction: 'forward' | 'both' | 'none',
   relation: string | undefined,
   style: Record<string, string | number | boolean> = {},
+  message?: string,
 ): LineLook {
   let look: LineLook;
-  switch (relation) {
+  // A sequence's message (ADR-0027): a return is dashed, an async message has an open head.
+  const kind = message === 'return' ? 'return' : message === 'async' ? 'async' : relation;
+  switch (kind) {
+    case 'return':
+      look = { source: 'none', target: 'open', dashed: true };
+      break;
+    case 'async':
+      look = { source: 'none', target: 'open', dashed: false };
+      break;
     case 'inheritance':
       look = { source: 'none', target: 'triangle', dashed: false };
       break;

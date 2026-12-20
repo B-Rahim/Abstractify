@@ -1,0 +1,25 @@
+shape: sequence_diagram
+User: {shape: person}
+Browser
+AuthService
+Database
+User -> Browser: enter credentials
+Browser -> AuthService.t: login(user, pw)
+AuthService.t -> AuthService.t: hash(pw)
+AuthService.t -> Database.q: findUser(user)
+Database.q -> AuthService.t: row {style.stroke-dash: 4}
+alt: {
+  "[password ok]": {
+    AuthService.t -> Browser: token {style.stroke-dash: 4}
+    AuthService.t -> Database: logLogin(user) {style.stroke-dash: 1; target-arrowhead.shape: arrow}
+  }
+  "[wrong password]": {
+    AuthService.t -> Browser: 401 error {style.stroke-dash: 4}
+  }
+}
+loop "[for each widget]": {
+  Browser -> AuthService: loadWidget()
+  AuthService -> Browser: widget {style.stroke-dash: 4}
+}
+Browser."session kept in memory"
+Browser -> User: show dashboard {style.stroke-dash: 4}

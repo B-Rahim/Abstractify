@@ -461,7 +461,7 @@ function attrText(key: string, v: AttrValue): string {
   // Tags are names, written bare as in the docs (`tags: [critical]`) when they can be.
   if (key === 'tags' && Array.isArray(v) && v.every((t) => typeof t === 'string' && ID.test(t))) return `tags: [${v.join(', ')}]`;
   // A relation is a word of the language, written bare (`relation: composition`, ADR-0026).
-  if (key === 'relation' && typeof v === 'string' && ID.test(v)) return `relation: ${v}`;
+  if ((key === 'relation' || key === 'message') && typeof v === 'string' && ID.test(v)) return `${key}: ${v}`;
   return v !== null && typeof v === 'object' && !Array.isArray(v) ? `${key} ${valueText(v)}` : `${key}: ${valueText(v)}`;
 }
 
@@ -1133,6 +1133,7 @@ function connectionSig(c: Connection): Sig {
     name: c.name,
     type: c.type,
     relation: c.relation,
+    message: c.message,
     'from-label': c.fromLabel,
     'to-label': c.toLabel,
     description: c.description,

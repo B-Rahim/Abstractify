@@ -977,7 +977,7 @@ export function App({ ws }: { ws: Workspace }) {
                 Module <b>{shownModule.label}</b> ({shownModule.name}): {shownModule.uses === 0 ? 'not placed anywhere yet.' : `changes here apply to ${shownModule.uses === 1 ? 'its instance' : `all ${shownModule.uses} instances`}.`}
               </div>
             )}
-            <div className="canvas-wrap">{view && <Canvas key={key(current.file, current.view)} bundle={bundle} view={view} selected={current.selected} hovered={hovered} actions={actions} centerOn={centerOn} editing={editing} />}</div>
+            <div className="canvas-wrap">{view && <Canvas key={key(current.file, current.view)} bundle={bundle} view={view} selected={current.selected} hovered={hovered} actions={actions} centerOn={centerOn} editing={view.sequence ? undefined : editing} />}</div>
             {quick && editing && (
               <QuickPicker
                 shapes={shapeChoices(choices, 'Basic')}

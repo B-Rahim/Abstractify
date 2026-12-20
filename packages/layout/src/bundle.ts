@@ -63,6 +63,8 @@ export interface ConnectionInfo {
   label?: string;
   type?: string;
   relation?: string;
+  /** In a sequence: `call`, `return` or `async` (ADR-0027). */
+  message?: string;
   fromLabel?: string;
   toLabel?: string;
   /** Its heads and line, from its relation, direction and style (ADR-0026). */
@@ -159,7 +161,7 @@ export async function buildBundle(project: Project, sidecars: Record<string, Sid
         from: c.from.path,
         to: c.to.path,
         direction: c.direction,
-        look: lineLook(c.direction, c.relation, style),
+        look: lineLook(c.direction, c.relation, style, c.message),
         tags: c.tags,
         style,
         metadata: c.metadata,
@@ -167,7 +169,7 @@ export async function buildBundle(project: Project, sidecars: Record<string, Sid
       };
       if (c.from.port) info.fromPort = c.from.port;
       if (c.to.port) info.toPort = c.to.port;
-      for (const k of ['label', 'type', 'relation', 'fromLabel', 'toLabel', 'description'] as const) if (c[k] !== undefined) info[k] = c[k]!;
+      for (const k of ['label', 'type', 'relation', 'message', 'fromLabel', 'toLabel', 'description'] as const) if (c[k] !== undefined) info[k] = c[k]!;
       bundle.connections[viewKey(d.file, c.id)] = info;
     }
   }

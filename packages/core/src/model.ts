@@ -67,6 +67,8 @@ export interface Connection {
   type?: string;
   /** What the line means: `inheritance`, `composition`... (ADR-0026). */
   relation?: string;
+  /** In a sequence: `call` (default), `return` or `async` (ADR-0027). */
+  message?: string;
   /** Text by each end: a multiplicity such as `0..*`. */
   fromLabel?: string;
   toLabel?: string;

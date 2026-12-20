@@ -98,6 +98,28 @@ customer -> order "places" { relation: association }
 
 Write the line from the child, part or user to the parent, whole or thing used. `from-label` and `to-label` put short text (a multiplicity) by each end. `type` stays a free protocol name. Parents are laid out above their children.
 
+### Sequence diagrams
+
+A `sequence` holds a sequence diagram, written in the order things happen. Its own elements are the participants (their shape is the head). Its connections are messages, one row each, top to bottom. `message:` (no quotes) says what kind: `call` (default), `return` (dashed) or `async`. Fragments are `alt`, `opt`, `loop`, `par`, `break` and `critical`, with the label as the guard; an `alt` is split into `case` parts. A `note` is linked to its participant with `--`. Activation bars are worked out from calls and returns.
+
+```
+login = sequence "Login" {
+  user = actor "User"
+  web = rectangle "Browser"
+  api = rectangle "API"
+  user -> web "sign in"
+  web -> api "login()"
+  check = alt {
+    ok = case "valid" { api -> web "token" { message: return } }
+    bad = case "invalid" { api -> web "401" { message: return } }
+  }
+  memo = note "session kept"
+  memo -- web
+}
+```
+
+Inside a sequence, `fmt` keeps everything in the order written. The sequence shows as one block; open it to see the diagram.
+
 ## Modules and ports
 
 A module is defined once and placed many times. It is self-contained: inside it, only its own ports and parts are visible.
