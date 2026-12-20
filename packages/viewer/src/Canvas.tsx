@@ -852,8 +852,8 @@ function AbsNode({ id, data, width: liveW, height: liveH }: NodeProps<Node<NodeD
       )}
     </>
   );
-  const label = (text: string, className: string) =>
-    editing?.renaming === node.id ? <RenameBox initial={node.label} typed={editing.renameText} onDone={(v) => editing.rename(node.id, v)} /> : <span className={className}>{text}</span>;
+  const label = (text: string, className: string, look?: React.CSSProperties) =>
+    editing?.renaming === node.id ? <RenameBox initial={node.label} typed={editing.renameText} onDone={(v) => editing.rename(node.id, v)} /> : <span className={className} style={look}>{text}</span>;
   const collapse = editing && node.element && node.element !== viewId && (node.role === 'frame' || node.role === 'block') && (
     <button className="icon-btn" title={node.role === 'frame' ? 'Collapse' : 'Expand here'} onClick={(e) => (e.stopPropagation(), editing.toggleCollapse(node.id))}>
       {node.role === 'frame' ? '▾' : '▸'}
@@ -876,7 +876,7 @@ function AbsNode({ id, data, width: liveW, height: liveH }: NodeProps<Node<NodeD
         {handles}
         <div className="frame-title">
           {collapse}
-          {label(node.label, 'frame-label')}
+          {label(node.label, 'frame-label', textLook(style))}
           {kindText(info) && <span className="frame-kind">{kindText(info)}</span>}
           {interactive && node.drillable && (
             <button className="icon-btn" title="Open this level" onClick={(e) => (e.stopPropagation(), actions?.open(node.id))}>
@@ -906,17 +906,14 @@ function AbsNode({ id, data, width: liveW, height: liveH }: NodeProps<Node<NodeD
     paddingBottom: ins.bottom,
     paddingLeft: ins.side,
     paddingRight: ins.side,
-    color: style['font-color'] ? String(style['font-color']) : undefined,
-    fontSize: style['font-size'] ? Number(style['font-size']) : undefined,
-    fontWeight: style.bold === false ? 400 : undefined,
-    fontStyle: style.italic ? 'italic' : undefined,
-    textDecoration: style.underline ? 'underline' : undefined,
   };
+  // On the label itself: its own CSS size and weight would win over inherited ones.
+  const look = textLook(style);
 
   return (
     <div className={cls} style={{ opacity: style.opacity !== undefined ? Number(style.opacity) : undefined, ['--tint' as string]: fill }} title={info?.tooltip}>
       {handles}
-      <svg className="shape" width={node.width} height={node.height} overflow="visible">
+      <svg className={`shape${style.shadow ? ' shadow' : ''}`} width={node.width} height={node.height} overflow="visible">
         {/* A collapsed block reads as a stack: there is more inside. */}
         {node.role === 'block' && (
           <g transform="translate(4,4)">
@@ -926,7 +923,7 @@ function AbsNode({ id, data, width: liveW, height: liveH }: NodeProps<Node<NodeD
         <ShapeOutline shape={shape} w={node.width} h={node.height} fill="var(--tint)" stroke={stroke} strokeWidth={strokeWidth} dash={dash} radius={radius} />
       </svg>
       <div className={`node-text ${node.role === 'block' ? 'block-text' : ''}`} style={textStyle}>
-        {editing?.renaming === node.id ? <RenameBox initial={node.label} typed={editing.renameText} onDone={(v) => editing.rename(node.id, v)} /> : <div className="node-label">{node.label}</div>}
+        {editing?.renaming === node.id ? <RenameBox initial={node.label} typed={editing.renameText} onDone={(v) => editing.rename(node.id, v)} /> : <div className="node-label" style={look}>{node.label}</div>}
         {sub && <div className="node-sub">{sub}</div>}
       </div>
       {interactive && node.role === 'block' && node.drillable && (
@@ -1016,6 +1013,28 @@ function kindText(info: ElementInfo | undefined): string | undefined {
   return info.library ? info.kindLabel : undefined;
 }
 
+/** D2's `font` names, as the canvas draws them; any other value is used as a CSS font family. */
+const FONT_FAMILIES: Record<string, string> = {
+  sans: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
+  serif: 'Georgia, "Times New Roman", serif',
+  mono: 'var(--mono)',
+};
+function fontFamily(font: unknown): string | undefined {
+  return font === undefined ? undefined : (FONT_FAMILIES[String(font)] ?? String(font));
+}
+
+/** The text keys of a style (font, size, colour, bold, italic, underline), for a part's or a frame's label. */
+function textLook(style: Record<string, unknown>): React.CSSProperties {
+  return {
+    color: style['font-color'] ? String(style['font-color']) : undefined,
+    fontSize: style['font-size'] ? Number(style['font-size']) : undefined,
+    fontFamily: fontFamily(style.font),
+    fontWeight: style.bold === false ? 400 : style.bold === true ? 700 : undefined,
+    fontStyle: style.italic ? 'italic' : undefined,
+    textDecoration: style.underline ? 'underline' : undefined,
+  };
+}
+
 function frameStyle(style: Record<string, unknown>): React.CSSProperties {
   const s: React.CSSProperties = {};
   // A faint wash of the group's colour, so an open frame matches its collapsed block.
@@ -1026,6 +1045,8 @@ function frameStyle(style: Record<string, unknown>): React.CSSProperties {
   if (style.stroke) s.borderColor = `color-mix(in srgb, ${String(style.stroke)} 55%, transparent)`;
   if (style['stroke-width']) s.borderWidth = Number(style['stroke-width']);
   if (style['stroke-dash']) s.borderStyle = 'dashed';
+  if (style.opacity !== undefined) s.opacity = Number(style.opacity);
+  if (style.shadow) s.boxShadow = '2px 3px 6px rgba(7, 15, 38, 0.22)';
   return s;
 }
 

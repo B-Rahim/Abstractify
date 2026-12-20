@@ -10,6 +10,7 @@ import { BottomPanel, type PanelTab } from './BottomPanel';
 import type { TextFocus } from './DslEditor';
 import { childIds, kindChoices, matchKinds, parentOf, quickSpot, shapeChoices, slug, uniqueId, type KindChoice } from './edits';
 import { ContextMenu, type MenuItem } from './ContextMenu';
+import { ConnectionProperties, DiagramProperties, ElementProperties } from './PropertiesPanel';
 import type { AnchorSet } from './model';
 import type { Workspace } from './workspace';
 
@@ -635,6 +636,13 @@ export function App({ ws }: { ws: Workspace }) {
 
   const diagram = project.diagrams.find((d) => d.file === current.file);
   const selectedInfo = elementOf(nodeOf(current.selected)?.element ?? current.selected);
+  // ------------------------------------------------------------ properties panel
+  /** The selected element as written (inline style, tech…), for the properties panel. */
+  const selectedEl = selectedInfo && diagramModel ? findIn(diagramModel.elements, selectedInfo.path) : undefined;
+  const selectedConn = selectedEdge && diagramModel ? diagramModel.connections.find((c) => c.id === view?.edges.find((e) => e.id === selectedEdge)?.connection) : undefined;
+  /** A style change applies to the whole selection, the main element first: one edit, so one undo step. */
+  const stylePaths = selectedInfo ? [selectedInfo.path, ...editableSelection.map((id) => nodeOf(id)?.element).filter((p): p is string => !!p && p !== selectedInfo.path && !!elementOf(p))] : [];
+  const editDiagram = (ops: EditOp[], status: string) => ws.edit(file, ops, { status });
   const errors = ws.diagnostics.filter((d) => d.severity === 'error');
 
   return (
@@ -771,7 +779,18 @@ export function App({ ws }: { ws: Workspace }) {
             </div>
           )}
           {editing && editableSelection.length > 1 && <ArrangeBar count={editableSelection.length} onArrange={arrange} />}
-          {selectedInfo ? (
+          {selectedConn && diagramModel ? (
+            <ConnectionProperties
+              key={selectedConn.id}
+              conn={selectedConn}
+              style={bundle.connections[key(current.file, selectedConn.id)]?.style ?? selectedConn.style}
+              tagStyles={diagramModel.tagStyles}
+              fromLabel={elementOf(selectedConn.from.path)?.label ?? selectedConn.from.path}
+              toLabel={elementOf(selectedConn.to.path)?.label ?? selectedConn.to.path}
+              edit={editDiagram}
+              onClose={() => setSelectedEdge(undefined)}
+            />
+          ) : selectedInfo ? (
             <Details
               info={selectedInfo}
               bundle={bundle}
@@ -780,7 +799,25 @@ export function App({ ws }: { ws: Workspace }) {
               onOpen={() => open(selectedInfo.path)}
               onReveal={reveal}
               onClose={() => select(undefined)}
+              editor={
+                editing && selectedEl && diagramModel ? (
+                  <ElementProperties
+                    key={selectedInfo.path}
+                    info={selectedInfo}
+                    el={selectedEl}
+                    kindStyle={project.kinds[selectedInfo.kind]?.style}
+                    tagStyles={diagramModel.tagStyles}
+                    choices={choices}
+                    stylePaths={stylePaths}
+                    edit={editDiagram}
+                    onRenamed={follow}
+                    onShowText={() => setPanel('dsl')}
+                  />
+                ) : undefined
+              }
             />
+          ) : editing && diagramModel ? (
+            <DiagramProperties title={diagramModel.title} file={current.file} edit={editDiagram} />
           ) : (
             <div className="details empty-props">
               <div className="d-kind">Diagram</div>

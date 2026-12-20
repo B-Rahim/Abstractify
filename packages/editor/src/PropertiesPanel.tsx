@@ -1,0 +1,502 @@
+import type { AttrValue, Connection, EditOp, EditResult, Element, Scalar, StyleMap } from '@abstractify/core';
+import type { ElementInfo } from '@abstractify/viewer/data';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { KindChoice } from './edits';
+import { DASHES, FONTS, STYLE_PRESETS, connectionStyleOps, effectiveChange, elementStyleOps, hexOf, inheritedStyle, numberOf, parseTags, presetChange, sourceOf, toggleValue, TOGGLE_DEFAULTS, type StyleChange, type StyleSource } from './properties';
+
+/**
+ * The editable part of the properties panel (docs/design.md "Editor", draw.io's
+ * Format panel): an element's or a connection's fields, and a Style section
+ * that writes inline `style { }`. Every change is one DSL edit through
+ * `EditorModel.edit`, so it is one undo step (ADR-0023). Text fields change the
+ * file when they are left or Enter is pressed, not on every key.
+ */
+
+type Edit = (ops: EditOp[], status: string) => EditResult;
+
+// ---------------------------------------------------------------- fields
+
+/** A text field that commits when left or on Enter; Escape puts the value back. */
+function Field({ value, onCommit, multiline, placeholder, mono, label, title, valid }: { value: string; onCommit: (text: string) => void; multiline?: boolean; placeholder?: string; mono?: boolean; label: string; title?: string; valid?: (text: string) => boolean }) {
+  const [draft, setDraft] = useState(value);
+  const focused = useRef(false);
+  const cancel = useRef(false);
+  // A change from elsewhere (undo, the DSL panel) shows unless the user is typing here.
+  useEffect(() => {
+    if (!focused.current) setDraft(value);
+  }, [value]);
+  const commit = () => {
+    focused.current = false;
+    // Escape, or a value the field refuses (not a colour, not a number): the old value comes back.
+    if (cancel.current || (valid && !valid(draft))) {
+      cancel.current = false;
+      setDraft(value);
+      return;
+    }
+    if (draft !== value) onCommit(draft);
+  };
+  const common = {
+    'aria-label': label,
+    title,
+    value: draft,
+    placeholder,
+    className: `p-input${mono ? ' mono' : ''}`,
+    onFocus: () => (focused.current = true),
+    onBlur: commit,
+    onChange: (e: { target: { value: string } }) => setDraft(e.target.value),
+    onKeyDown: (e: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      if (e.key === 'Escape') {
+        cancel.current = true;
+        e.currentTarget.blur();
+        e.stopPropagation();
+      } else if (e.key === 'Enter' && (!multiline || e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        e.currentTarget.blur();
+      }
+    },
+  };
+  return multiline ? <textarea rows={3} {...common} /> : <input {...common} />;
+}
+
+function Row({ label, children, source, onReset }: { label: string; children: ReactNode; source?: StyleSource | undefined; onReset?: () => void }) {
+  return (
+    <div className={`p-row${source?.from === 'inline' ? ' set' : ''}`}>
+      <span className="p-label">{label}</span>
+      <div className="p-control">{children}</div>
+      <SourceMark source={source} onReset={onReset} />
+    </div>
+  );
+}
+
+/** Where a style value comes from: set here (with a reset), a tag, the kind, or nothing (Figma's override marks). */
+function SourceMark({ source, onReset }: { source?: StyleSource | undefined; onReset?: (() => void) | undefined }) {
+  if (!source) return <span className="p-source" />;
+  if (source.from === 'inline')
+    return (
+      <button className="p-source p-reset" title="Set here: reset to the tag or kind style" aria-label="Reset" onClick={onReset}>
+        ↺
+      </button>
+    );
+  if (source.from === 'tag') return <span className="p-source" title={`From tag ${source.tag}`}>#</span>;
+  if (source.from === 'kind') return <span className="p-source" title="From the kind">k</span>;
+  return <span className="p-source" />;
+}
+
+/** A CSS colour as `#rrggbb` for the colour input, if the browser can read it. */
+function toHex(v: Scalar | undefined): string | undefined {
+  const hex = hexOf(v);
+  if (hex || typeof v !== 'string') return hex;
+  const ctx = document.createElement('canvas').getContext('2d');
+  if (!ctx) return undefined;
+  ctx.fillStyle = '#000001';
+  ctx.fillStyle = v;
+  return ctx.fillStyle === '#000001' ? undefined : hexOf(ctx.fillStyle);
+}
+
+/** Empty (no colour) or anything CSS reads as a colour: `#d79b00`, `teal`, `rgb(…)`. */
+const isColor = (t: string) => !t.trim() || CSS.supports('color', t.trim());
+
+/** A colour swatch (the browser's picker) and its value as text. The picker commits when it closes. */
+function ColorControl({ value, onSet, label }: { value: Scalar | undefined; onSet: (v: string | undefined) => void; label: string }) {
+  const ref = useRef<HTMLInputElement>(null);
+  const hex = toHex(value);
+  const set = useRef(onSet);
+  set.current = onSet;
+  // React's onChange fires on every move in the picker: only the native `change` (picker closed) is an edit.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const onChange = () => set.current(el.value);
+    el.addEventListener('change', onChange);
+    return () => el.removeEventListener('change', onChange);
+  }, []);
+  return (
+    <span className="p-color">
+      <input ref={ref} type="color" aria-label={`${label} colour`} value={hex ?? '#ffffff'} className={hex ? '' : 'unset'} onChange={() => undefined} />
+      <Field label={label} value={value === undefined ? '' : String(value)} placeholder="none" mono valid={isColor} onCommit={(t) => onSet(t.trim() || undefined)} />
+    </span>
+  );
+}
+
+function NumberControl({ value, onSet, label, min, max, unit, scale = 1 }: { value: Scalar | undefined; onSet: (v: number | undefined) => void; label: string; min?: number; max?: number; unit?: string; scale?: number }) {
+  const shown = typeof value === 'number' ? String(Math.round(value * scale * 100) / 100) : value === undefined ? '' : String(value);
+  return (
+    <span className="p-number">
+      <Field
+        label={label}
+        value={shown}
+        placeholder="auto"
+        valid={(t) => numberOf(t) !== null}
+        onCommit={(t) => {
+          const n = numberOf(t, min, max);
+          if (n !== null) onSet(n === undefined ? undefined : n / scale);
+        }}
+      />
+      {unit && <span className="p-unit">{unit}</span>}
+    </span>
+  );
+}
+
+// ---------------------------------------------------------------- style
+
+interface StyleProps {
+  /** The style the canvas draws (kind < tags < inline, plus automatic group colours). */
+  effective: StyleMap;
+  inline: StyleMap;
+  inherited: ReturnType<typeof inheritedStyle>;
+  onChange: (change: StyleChange, what: string) => void;
+  /** How many things the change applies to (shown when more than one). */
+  count: number;
+}
+
+/** draw.io's Style and Text tabs, as one section: swatches, fill and line, then text. */
+function ElementStyle({ effective, inline, inherited, onChange, count }: StyleProps) {
+  const src = (k: string) => sourceOf(k, inline, inherited);
+  const reset = (k: string) => () => onChange({ [k]: undefined }, `reset ${k}`);
+  const set = (k: string, what = k) => (v: Scalar | undefined) => onChange({ [k]: v }, v === undefined ? `cleared ${what}` : `set ${what}`);
+  const toggle = (k: string) => () => onChange({ [k]: toggleValue(k, effective[k], inherited.style[k]) }, `toggled ${k}`);
+  const on = (k: string) => (typeof effective[k] === 'boolean' ? effective[k] : TOGGLE_DEFAULTS[k]);
+  const dash = DASHES.find((d) => d.value === effective['stroke-dash']);
+  return (
+    <section className="p-style" aria-label="Style">
+      <h3>
+        Style{count > 1 && <span className="p-count"> · {count} elements</span>}
+      </h3>
+      <div className="p-presets" role="group" aria-label="Colour presets">
+        <button className="p-swatch none" title="No colour: the kind's and tags' colours" aria-label="No colour" onClick={() => onChange(presetChange('none'), 'cleared the colours')} />
+        {STYLE_PRESETS.map((p) => (
+          <button
+            key={p.name}
+            className={`p-swatch${inline.fill === p.fill && inline.stroke === p.stroke ? ' on' : ''}`}
+            style={{ background: p.fill, borderColor: p.stroke }}
+            title={`${p.name}: fill ${p.fill}, line ${p.stroke}`}
+            aria-label={`${p.name} preset`}
+            onClick={() => onChange(presetChange(p), `made it ${p.name}`)}
+          />
+        ))}
+      </div>
+      <Row label="Fill" source={src('fill')} onReset={reset('fill')}>
+        <ColorControl label="Fill" value={effective.fill} onSet={set('fill')} />
+      </Row>
+      <Row label="Line" source={src('stroke')} onReset={reset('stroke')}>
+        <ColorControl label="Line" value={effective.stroke} onSet={set('stroke', 'line colour')} />
+      </Row>
+      <Row label="Line width" source={src('stroke-width')} onReset={reset('stroke-width')}>
+        <NumberControl label="Line width" value={effective['stroke-width']} min={0} max={20} unit="px" onSet={set('stroke-width', 'line width')} />
+      </Row>
+      <Row label="Pattern" source={src('stroke-dash')} onReset={reset('stroke-dash')}>
+        <select className="p-input" aria-label="Line pattern" value={dash ? String(dash.value ?? '') : 'custom'} onChange={(e) => set('stroke-dash', 'line pattern')(e.target.value ? Number(e.target.value) : undefined)}>
+          {DASHES.map((d) => (
+            <option key={d.label} value={d.value ?? ''}>
+              {d.label}
+            </option>
+          ))}
+          {!dash && <option value="custom">Dash {String(effective['stroke-dash'])}</option>}
+        </select>
+      </Row>
+      <Row label="Rounded" source={src('border-radius')} onReset={reset('border-radius')}>
+        <NumberControl label="Corner radius" value={effective['border-radius']} min={0} max={100} unit="px" onSet={set('border-radius', 'corner radius')} />
+      </Row>
+      <Row label="Opacity" source={src('opacity')} onReset={reset('opacity')}>
+        <NumberControl label="Opacity" value={effective.opacity} min={0} max={100} unit="%" scale={100} onSet={set('opacity')} />
+      </Row>
+      <Row label="Shadow" source={src('shadow')} onReset={reset('shadow')}>
+        <label className="p-check">
+          <input type="checkbox" checked={on('shadow')} onChange={toggle('shadow')} /> Drop shadow
+        </label>
+      </Row>
+
+      <h3 className="p-sub">Text</h3>
+      <Row label="Font" source={src('font')} onReset={reset('font')}>
+        <select className="p-input" aria-label="Font" value={String(effective.font ?? '')} onChange={(e) => set('font')(e.target.value || undefined)}>
+          {FONTS.map((f) => (
+            <option key={f.label} value={f.value ?? ''}>
+              {f.label}
+            </option>
+          ))}
+          {effective.font !== undefined && !FONTS.some((f) => f.value === effective.font) && <option value={String(effective.font)}>{String(effective.font)}</option>}
+        </select>
+      </Row>
+      <Row label="Size" source={src('font-size')} onReset={reset('font-size')}>
+        <NumberControl label="Font size" value={effective['font-size']} min={6} max={96} unit="px" onSet={set('font-size', 'font size')} />
+      </Row>
+      <Row label="Colour" source={src('font-color')} onReset={reset('font-color')}>
+        <ColorControl label="Text" value={effective['font-color']} onSet={set('font-color', 'text colour')} />
+      </Row>
+      <Row label="Emphasis" source={['bold', 'italic', 'underline'].map(src).find((s) => s.from === 'inline')} onReset={() => onChange({ bold: undefined, italic: undefined, underline: undefined }, 'reset the text style')}>
+        <span className="p-toggles" role="group" aria-label="Text style">
+          <button className={`p-toggle${on('bold') ? ' on' : ''}`} aria-pressed={on('bold')} title="Bold" onClick={toggle('bold')}>
+            <b>B</b>
+          </button>
+          <button className={`p-toggle${on('italic') ? ' on' : ''}`} aria-pressed={on('italic')} title="Italic" onClick={toggle('italic')}>
+            <i>I</i>
+          </button>
+          <button className={`p-toggle${on('underline') ? ' on' : ''}`} aria-pressed={on('underline')} title="Underline" onClick={toggle('underline')}>
+            <u>U</u>
+          </button>
+        </span>
+      </Row>
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------- element
+
+const text = (v: AttrValue | undefined) => (v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v));
+
+/** A metadata value typed as text keeps the type it had: a number stays a number, true/false a boolean. */
+function typedLike(old: AttrValue | undefined, t: string): AttrValue {
+  if (typeof old === 'number' && t.trim() !== '' && Number.isFinite(Number(t))) return Number(t);
+  if (typeof old === 'boolean' && (t === 'true' || t === 'false')) return t === 'true';
+  return t;
+}
+
+export function ElementProperties({
+  info,
+  el,
+  kindStyle,
+  tagStyles,
+  choices,
+  stylePaths,
+  edit,
+  onRenamed,
+  onShowText,
+}: {
+  info: ElementInfo;
+  /** The element as written (its inline style), from the project model. */
+  el: Element;
+  kindStyle: StyleMap | undefined;
+  tagStyles: Record<string, StyleMap>;
+  choices: KindChoice[];
+  /** Elements a style change applies to: the selection (this element first). */
+  stylePaths: string[];
+  /** One DSL edit of this diagram: one undo step. */
+  edit: Edit;
+  /** The element's path changed (its id was edited). */
+  onRenamed: (path: string) => void;
+  onShowText: () => void;
+}) {
+  const path = info.path;
+  const id = path.split('.').pop()!;
+  const inherited = inheritedStyle(kindStyle, el.tags, tagStyles);
+  const attr = (key: string, what: string) => (t: string) => {
+    const v = t.trim();
+    edit([{ op: 'setAttribute', path, key, ...(v ? { value: key === 'description' ? t : v } : {}) }], `${v ? 'set' : 'cleared'} the ${what} of ${info.label}`);
+  };
+  const kinds = choices.some((c) => c.name === info.kind) ? choices : [{ name: info.kind, label: info.kindLabel, group: info.instanceOf ? 'module' : 'shape', shape: info.shape }, ...choices];
+  const groups = [...new Set(kinds.map((c) => c.group))];
+  const meta = Object.entries(el.metadata);
+  const [newKey, setNewKey] = useState('');
+
+  return (
+    <div className="p-fields">
+      <section aria-label="Properties">
+        <Row label="Label">
+          <Field label="Label" value={info.label} placeholder={id} onCommit={(t) => edit([{ op: 'setLabel', path, ...(t.trim() ? { label: t.trim() } : {}) }], `renamed to ${t.trim() || id}`)} />
+        </Row>
+        <Row label="Id">
+          <Field
+            label="Id"
+            mono
+            value={id}
+            title="The name used in the DSL; connections to it follow"
+            onCommit={(t) => {
+              const r = edit([{ op: 'rename', path, id: t.trim() }], `changed the id to ${t.trim()}`);
+              if (r.ok) onRenamed(r.idDeltas[path] ?? path);
+            }}
+          />
+        </Row>
+        <Row label="Kind">
+          <select className="p-input" aria-label="Kind" value={info.kind} onChange={(e) => edit([{ op: 'setKind', path, kind: e.target.value }], `made ${info.label} a ${kinds.find((c) => c.name === e.target.value)?.label ?? e.target.value}`)}>
+            {groups.map((g) => (
+              <optgroup key={g} label={g === 'shape' ? 'Shapes' : g === 'module' ? 'Modules' : g}>
+                {kinds
+                  .filter((c) => c.group === g)
+                  .map((c) => (
+                    <option key={c.name} value={c.name}>
+                      {c.label}
+                    </option>
+                  ))}
+              </optgroup>
+            ))}
+          </select>
+        </Row>
+        <Row label="Technology">
+          <Field label="Technology" value={el.tech ?? ''} placeholder="none" onCommit={attr('tech', 'technology')} />
+        </Row>
+        <Row label="Tags">
+          <Field
+            label="Tags"
+            value={el.tags.join(', ')}
+            placeholder="none"
+            title="Names separated by commas: tags share styles (styles { tag … })"
+            onCommit={(t) => {
+              const tags = parseTags(t);
+              edit([{ op: 'setAttribute', path, key: 'tags', ...(tags.length ? { value: tags } : {}) }], `${tags.length ? 'tagged' : 'untagged'} ${info.label}`);
+            }}
+          />
+        </Row>
+        <div className="p-row p-wide">
+          <span className="p-label">Description</span>
+          <Field label="Description" multiline value={el.description ?? ''} placeholder="none (Ctrl+Enter to save)" onCommit={attr('description', 'description')} />
+        </div>
+        <Row label="Link">
+          <Field label="Link" value={el.link ?? ''} placeholder="none" onCommit={attr('link', 'link')} />
+        </Row>
+        <Row label="Tooltip">
+          <Field label="Tooltip" value={el.tooltip ?? ''} placeholder="none" onCommit={attr('tooltip', 'tooltip')} />
+        </Row>
+      </section>
+
+      <ElementStyle
+        effective={info.style}
+        inline={el.style}
+        inherited={inherited}
+        count={stylePaths.length}
+        onChange={(change, what) => {
+          const ops = stylePaths.flatMap((p) => elementStyleOps([p], p === path ? effectiveChange(change, el.style) : change));
+          if (ops.length) edit(ops, stylePaths.length > 1 ? `${what} of ${stylePaths.length} elements` : `${what} of ${info.label}`);
+        }}
+      />
+
+      <section aria-label="Metadata">
+        <h3>Metadata</h3>
+        {meta.map(([k, v]) => (
+          <Row key={k} label={k}>
+            {typeof v === 'object' ? (
+              <code className="p-readonly">{text(v)}</code>
+            ) : (
+              <Field label={k} value={text(v)} onCommit={(t) => edit([{ op: 'setAttribute', path, key: `metadata.${k}`, value: typedLike(v, t) }], `set ${k} of ${info.label}`)} />
+            )}
+            <button className="p-remove" aria-label={`Remove ${k}`} title={`Remove ${k}`} onClick={() => edit([{ op: 'setAttribute', path, key: `metadata.${k}` }], `removed ${k} from ${info.label}`)}>
+              ✕
+            </button>
+          </Row>
+        ))}
+        <form
+          className="p-add"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const k = newKey.trim();
+            const v = String(new FormData(e.currentTarget).get('value') ?? '');
+            if (!k) return;
+            const r = edit([{ op: 'setAttribute', path, key: `metadata.${k}`, value: v }], `added ${k} to ${info.label}`);
+            if (r.ok) {
+              setNewKey('');
+              e.currentTarget.reset();
+            }
+          }}
+        >
+          <input className="p-input mono" aria-label="New metadata key" placeholder="key" value={newKey} onChange={(e) => setNewKey(e.target.value)} />
+          <input className="p-input" name="value" aria-label="New metadata value" placeholder="value" />
+          <button className="p-add-btn" type="submit" disabled={!newKey.trim()}>
+            Add
+          </button>
+        </form>
+      </section>
+
+      <button className="p-text-link" onClick={onShowText}>
+        Edit in the DSL text
+      </button>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- connection
+
+export function ConnectionProperties({ conn, style, tagStyles, fromLabel, toLabel, edit, onClose }: { conn: Connection; style: StyleMap; tagStyles: Record<string, StyleMap>; fromLabel: string; toLabel: string; edit: Edit; onClose: () => void }) {
+  const id = conn.id;
+  const inherited = inheritedStyle(undefined, conn.tags, tagStyles);
+  const src = (k: string) => sourceOf(k, conn.style, inherited);
+  const change = (c: StyleChange, what: string) => {
+    const real = effectiveChange(c, conn.style);
+    const ops = connectionStyleOps([id], real);
+    if (ops.length) edit(ops, `${what} of the connection`);
+  };
+  const attr = (key: string, what: string) => (t: string) => edit([{ op: 'setConnectionAttribute', id, key, ...(t.trim() ? { value: key === 'description' ? t : t.trim() } : {}) }], `${t.trim() ? 'set' : 'cleared'} the ${what} of the connection`);
+  const dash = DASHES.find((d) => d.value === style['stroke-dash']);
+  const arrow = conn.direction === 'both' ? '↔' : conn.direction === 'none' ? '—' : '→';
+  return (
+    <aside className="details" aria-label="Connection">
+      <div className="d-head">
+        <div>
+          <div className="d-kind">Connection</div>
+          <h2 className="d-title p-conn-title">
+            {fromLabel} {arrow} {toLabel}
+          </h2>
+          <code className="d-path">{id}</code>
+        </div>
+        <button className="text-btn" onClick={onClose} aria-label="Close details">
+          ✕
+        </button>
+      </div>
+      <div className="p-fields">
+        <section aria-label="Properties">
+          <Row label="Label">
+            <Field label="Label" value={conn.label ?? ''} placeholder="none" onCommit={(t) => edit([{ op: 'setConnectionLabel', id, ...(t.trim() ? { label: t.trim() } : {}) }], t.trim() ? `labelled the connection ${t.trim()}` : 'cleared the label of the connection')} />
+          </Row>
+          <Row label="Type">
+            <Field label="Type" value={conn.type ?? ''} placeholder="none" title="A free-form type, such as a protocol" onCommit={attr('type', 'type')} />
+          </Row>
+          <Row label="Tags">
+            <Field
+              label="Tags"
+              value={conn.tags.join(', ')}
+              placeholder="none"
+              onCommit={(t) => {
+                const tags = parseTags(t);
+                edit([{ op: 'setConnectionAttribute', id, key: 'tags', ...(tags.length ? { value: tags } : {}) }], `${tags.length ? 'tagged' : 'untagged'} the connection`);
+              }}
+            />
+          </Row>
+          <div className="p-row p-wide">
+            <span className="p-label">Description</span>
+            <Field label="Description" multiline value={conn.description ?? ''} placeholder="none (Ctrl+Enter to save)" onCommit={attr('description', 'description')} />
+          </div>
+        </section>
+        <section className="p-style" aria-label="Style">
+          <h3>Style</h3>
+          <Row label="Line" source={src('stroke')} onReset={() => change({ stroke: undefined }, 'reset the line colour')}>
+            <ColorControl label="Line" value={style.stroke} onSet={(v) => change({ stroke: v }, v ? 'set the line colour' : 'cleared the line colour')} />
+          </Row>
+          <Row label="Width" source={src('stroke-width')} onReset={() => change({ 'stroke-width': undefined }, 'reset the line width')}>
+            <NumberControl label="Line width" value={style['stroke-width']} min={0} max={20} unit="px" onSet={(v) => change({ 'stroke-width': v }, 'set the line width')} />
+          </Row>
+          <Row label="Pattern" source={src('stroke-dash')} onReset={() => change({ 'stroke-dash': undefined }, 'reset the line pattern')}>
+            <select className="p-input" aria-label="Line pattern" value={dash ? String(dash.value ?? '') : 'custom'} onChange={(e) => change({ 'stroke-dash': e.target.value ? Number(e.target.value) : undefined }, 'set the line pattern')}>
+              {DASHES.map((d) => (
+                <option key={d.label} value={d.value ?? ''}>
+                  {d.label}
+                </option>
+              ))}
+              {!dash && <option value="custom">Dash {String(style['stroke-dash'])}</option>}
+            </select>
+          </Row>
+        </section>
+      </div>
+      <p className="d-source">
+        Defined in <code>{conn.span.file}:{conn.span.line}</code>
+      </p>
+    </aside>
+  );
+}
+
+// ---------------------------------------------------------------- diagram
+
+export function DiagramProperties({ title, file, edit }: { title: string; file: string; edit: Edit }) {
+  return (
+    <div className="details empty-props">
+      <div className="d-kind">Diagram</div>
+      <h2 className="d-title">{title || file}</h2>
+      <code className="d-path">{file}</code>
+      <div className="p-fields">
+        <section aria-label="Properties">
+          <Row label="Title">
+            <Field label="Title" value={title} placeholder={file} onCommit={(t) => edit([{ op: 'setAttribute', path: '', key: 'title', ...(t.trim() ? { value: t.trim() } : {}) }], t.trim() ? `titled the diagram ${t.trim()}` : 'cleared the title')} />
+          </Row>
+        </section>
+      </div>
+      <p className="muted">Select an element or a connection to see its properties and style.</p>
+    </div>
+  );
+}

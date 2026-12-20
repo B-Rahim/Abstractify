@@ -387,6 +387,8 @@ function valueText(v: AttrValue): string {
 }
 
 function attrText(key: string, v: AttrValue): string {
+  // Tags are names, written bare as in the docs (`tags: [critical]`) when they can be.
+  if (key === 'tags' && Array.isArray(v) && v.every((t) => typeof t === 'string' && ID.test(t))) return `tags: [${v.join(', ')}]`;
   return v !== null && typeof v === 'object' && !Array.isArray(v) ? `${key} ${valueText(v)}` : `${key}: ${valueText(v)}`;
 }
 
@@ -529,8 +531,22 @@ function rangeOfEntry(_idx: Index, a: AstNode): { start: number; end: number } {
   return { start: cst.offset, end: cst.end };
 }
 
+/**
+ * Removing the last key of a block (`style.fill` from `style { fill: "#eef" }`)
+ * removes the whole attribute: an empty `style { }` would be noise. Returns the
+ * key to remove instead, unless a comment inside would go with it.
+ */
+function emptiedKey(idx: Index, entries: ast.Attribute[], key: string, value: AttrValue | undefined): string {
+  const [k1, k2] = splitKey(key);
+  if (value !== undefined || !k2) return key;
+  const same = entries.filter((x) => x.key === k1);
+  const block = same.length === 1 && ast.isBlock(same[0]!.value) ? same[0]!.value : undefined;
+  if (!block || !block.entries.every((x) => x.key === k2)) return key;
+  const cst = same[0]!.$cstNode!;
+  return idx.commentsIn(cst.offset, cst.end).length ? key : k1;
+}
+
 function setAttribute(idx: Index, path: string, key: string, value: AttrValue | undefined): Plan {
-  const none = { idDeltas: {}, dropped: [] };
   const isBlock = (a: ast.Attribute) => (ast.isBlock(a.value) ? a.value : undefined);
   if (!path) {
     const entries = idx.doc.items.filter(ast.isAttribute);
@@ -539,6 +555,7 @@ function setAttribute(idx: Index, path: string, key: string, value: AttrValue | 
   }
   const e = idx.element(path);
   const entries = (e.node.body?.items ?? []).filter(ast.isAttribute);
+  key = emptiedKey(idx, entries, key, value);
   // Removing the only thing in a body removes the body: `x = k "X" {}` would be noise.
   const body = e.node.body;
   if (value === undefined && body && body.items.length === 1 && entries[0]?.key === key) {
@@ -556,6 +573,17 @@ function setAttribute(idx: Index, path: string, key: string, value: AttrValue | 
 function setConnectionAttribute(idx: Index, id: string, key: string, value: AttrValue | undefined): Plan {
   const c = idx.connection(id);
   const entries = c.node.body?.entries ?? [];
+  key = emptiedKey(idx, entries, key, value);
+  // Removing the only thing in a connection's body removes the body.
+  const body = c.node.body;
+  if (value === undefined && body && entries.length === 1 && entries[0]!.key === key) {
+    const cst = body.$cstNode!;
+    if (!idx.commentsIn(cst.offset, cst.end).length) {
+      let start = cst.offset;
+      while (start > 0 && /[ \t]/.test(idx.text[start - 1]!)) start--;
+      return { text: splice(idx.text, [{ start, end: cst.end, text: '' }]), idDeltas: {}, dropped: [], expect: { kind: 'connection', id, field: key, value } };
+    }
+  }
   const insert = (stmt: string): Splice[] => {
     if (c.node.body) {
       const close = c.node.body.$cstNode!.end - 1;
