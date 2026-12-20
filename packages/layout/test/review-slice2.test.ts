@@ -239,15 +239,17 @@ describe('moveNodes', () => {
     expect(violations(sc.views[vid]!.view)).toEqual([]);
   });
 
-  it('dragging into negative space is clamped', async () => {
+  it('dragging into negative space: a top-level node is clamped, a frame grows to hold its part', async () => {
     const L = irrigation();
     let sc = (await layoutDiagram(L.diagram(L.text))).sidecar;
     sc = moveNodes(sc, '', [{ id: 'farmer', x: -500, y: -500 }, { id: 'backend.db', x: -500, y: -500 }]);
     const v = sc.views['']!.view;
     expect([node(v, 'farmer').x, node(v, 'farmer').y]).toEqual([0, 0]);
+    expect([node(v, 'backend.db').x, node(v, 'backend.db').y]).toEqual([-500, -500]);
     const b = node(v, 'backend');
     expect([node(v, 'backend.db').x, node(v, 'backend.db').y]).toEqual([b.x + 22, b.y + 46]);
-    expect(violations(v).filter((s) => !s.includes('overlaps') && !crossesEndOverlap(v, s))).toEqual([]);
+    // Dragged there by hand: the frame reaches into negative space (draw.io), the rest holds.
+    expect(violations(v).filter((s) => !s.includes('overlaps') && !s.includes('negative') && !crossesEndOverlap(v, s))).toEqual([]);
   });
 
   it('fixed: moving a frame and its child in one call depends on the order of the moves', async () => {

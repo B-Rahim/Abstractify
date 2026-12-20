@@ -748,7 +748,12 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
           if (editing && (tool === 'hand' || (n.data as NodeData).node.role !== 'stub')) return (editing.selectEdge(undefined), editing.selectArrow(undefined));
           if (!e.shiftKey) actions?.select(n.id);
         }}
-        onNodeDoubleClick={(_, n) => ((n.data as NodeData).node.drillable ? actions?.open(n.id) : (n.data as NodeData).node.role !== 'stub' && editing?.startRename(n.id))}
+        onNodeDoubleClick={(e, n) => {
+          // Inside the frame this view shows (a module's, a container's): add a shape there, as on the canvas.
+          if (editing && n.id === view.id) return editing.paneDoubleClick(pointer(e), view.id, { x: e.clientX, y: e.clientY });
+          if ((n.data as NodeData).node.drillable) actions?.open(n.id);
+          else if ((n.data as NodeData).node.role !== 'stub') editing?.startRename(n.id);
+        }}
         onNodeMouseEnter={(_, n) => !editing && (n.data as NodeData).node.role !== 'frame' && actions?.hover(n.id)}
         onNodeMouseLeave={() => !editing && actions?.hover(undefined)}
       >
@@ -889,12 +894,15 @@ function AbsNode({ id, data, width: liveW, height: liveH }: NodeProps<Node<NodeD
           {collapse}
           {label(node.label, 'frame-label', textLook(style))}
           {kindText(info) && <span className="frame-kind">{kindText(info)}</span>}
-          {interactive && node.drillable && (
+          {interactive && node.drillable && node.id !== viewId && (
             <button className="icon-btn" title="Open this level" onClick={(e) => (e.stopPropagation(), actions?.open(node.id))}>
               <OpenIcon />
             </button>
           )}
         </div>
+        {editing && node.id === viewId && info?.definition && !info.children.length && (
+          <div className="frame-empty">Drop shapes here, or double-click to add one</div>
+        )}
         <Ports node={node} outside />
       </div>
     );
