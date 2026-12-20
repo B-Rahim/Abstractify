@@ -16,7 +16,7 @@ function server(opts: { corpus?: string; files?: Record<string, string>; root?: 
   const disk = new Map<string, string>();
   const sidecars: Record<string, unknown> = {};
   if (opts.corpus) {
-    const dir = join(repo, 'scratch', 'review4', opts.corpus); // a copy of the committed corpus
+    const dir = join(repo, 'corpus', opts.corpus); // read only: edits stay in memory
     const config = readConfig(dir);
     const files = readSources(dir);
     for (const f of files) {
