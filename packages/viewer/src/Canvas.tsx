@@ -27,7 +27,7 @@ import { segmentHandles, slideSegment, type Pt } from './bends';
 import { GRID, snapBox, snapResize, type Box, type Gap, type Guide } from './snap';
 import { dropParent, key, type Anchor, type Arrow, type ConnectionInfo, type ElementInfo, type View, type ViewNode, type ViewerBundle } from './data';
 import { labelInsets, ShapeOutline, SILENT_SHAPES } from './shapes';
-import { IconGlyph } from './icons';
+import { IconGlyph, ImageGlyph, imageSrc, isImagePath } from './icons';
 
 interface CanvasActions {
   open(nodeId: string): void;
@@ -79,6 +79,8 @@ export interface CanvasEditing {
   rewire(edgeId: string, end: 'source' | 'target', node: string, anchor: Anchor | undefined, port?: string): void;
   /** A kind was dropped from the library (drag data `application/x-abstractify-kind`). */
   dropKind(kind: string, at: { x: number; y: number }, parent: string): void;
+  /** Picture files dragged in from the computer (draw.io): each becomes an Icon showing it. */
+  dropFiles?(files: File[], at: { x: number; y: number }, parent: string): void;
   /** A loose arrow was dropped from the library (drag data `application/x-abstractify-arrow`), starting here. */
   dropArrow(at: { x: number; y: number }): void;
   /** An end of a loose arrow was dragged: onto a node (at a connection point, or floating), or to a point. */
@@ -220,6 +222,8 @@ const Editing = createContext<{
 type NodeData = {
   node: ViewNode;
   info?: ElementInfo;
+  /** The URL of the picture its `icon:` names, when that is a picture of the project. */
+  image?: string | undefined;
   /** Reading: focus highlight around the focused node. Editing: `selected` marks the selection, nothing dims. */
   state: 'normal' | 'dim' | 'lit' | 'focus' | 'selected';
   interactive: boolean;
@@ -336,6 +340,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
         if (over?.node === n.id) data.over = over.handle ?? true;
         const info = n.element ? bundle.elements[key(view.diagram, n.element)] : undefined;
         if (info) data.info = info;
+        if (info && isImagePath(info.icon)) data.image = imageSrc(bundle.images, info.icon);
         // A participant's activation bars, in its own coordinates (ADR-0027).
         if (n.lifeline && view.sequence) data.bars = view.sequence.activations.filter((a) => a.participant === n.id).map((a) => ({ x: a.x - n.x, y: a.y - n.y, width: a.width, height: a.height }));
         return {
@@ -627,7 +632,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
             e.dataTransfer.dropEffect = 'copy';
             return;
           }
-          if (editing && e.dataTransfer.types.includes(KIND_MIME)) {
+          if (editing && (e.dataTransfer.types.includes(KIND_MIME) || (editing.dropFiles && e.dataTransfer.types.includes('Files')))) {
             e.preventDefault();
             e.dataTransfer.dropEffect = 'copy';
             const t = dropParent(view, pointer(e), undefined, accepts);
@@ -640,6 +645,13 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
             e.preventDefault();
             const at = pointer(e);
             return editing.dropArrow({ x: Math.round(at.x), y: Math.round(at.y) });
+          }
+          const files = [...e.dataTransfer.files].filter((f) => f.type.startsWith('image/'));
+          if (editing?.dropFiles && files.length) {
+            e.preventDefault();
+            setDropTarget(undefined);
+            const at = pointer(e);
+            return editing.dropFiles(files, at, dropParent(view, at, undefined, accepts));
           }
           const kind = e.dataTransfer.getData(KIND_MIME);
           setDropTarget(undefined);
@@ -1031,7 +1043,13 @@ function AbsNode({ id, data, width: liveW, height: liveH }: NodeProps<Node<NodeD
         <ShapeOutline shape={shape} w={node.width} h={node.height} fill="var(--tint)" stroke={stroke} strokeWidth={strokeWidth} dash={dash} radius={radius} parts={box} />
         {/* An icon (D2's `icon`): the whole picture of an Icon, else a small one in the top-left corner. */}
         {shape === 'icon' ? (
-          <IconGlyph name={info?.icon ?? ''} x={(node.width - Math.min(56, node.height - 22)) / 2} y={2} size={Math.min(56, node.height - 22)} color={String(style.stroke ?? 'var(--ink)')} />
+          isImagePath(info?.icon) ? (
+            <ImageGlyph src={data.image} y={2} w={node.width} h={Math.max(10, node.height - 24)} color={stroke} />
+          ) : (
+            <IconGlyph name={info?.icon ?? ''} x={(node.width - Math.min(56, node.height - 22)) / 2} y={2} size={Math.min(56, node.height - 22)} color={String(style.stroke ?? 'var(--ink)')} />
+          )
+        ) : isImagePath(info?.icon) ? (
+          <ImageGlyph src={data.image} x={6} y={6} w={18} h={18} color={stroke} />
         ) : (
           info?.icon && <IconGlyph name={info.icon} x={6} y={6} size={18} color={stroke} />
         )}

@@ -1,4 +1,4 @@
-import { classBox, CLASS_SHAPES, parseMember, type ClassBox, type Element, type Member } from '@abstractify/core';
+import { classBox, CLASS_SHAPES, isImagePath, parseMember, type ClassBox, type Element, type Member } from '@abstractify/core';
 
 /**
  * Text measurement without a DOM. The renderer uses the same font stack and
@@ -65,7 +65,8 @@ export function elementSize(el: Element): { width: number; height: number } {
     case 'lifeline':
       return { width: clamp(label + 24, 110, 240), height: 280 };
     case 'icon':
-      // The picture (56) over its name, as draw.io's and D2's icons.
+      // A picture of the project is shown larger than a built-in icon (56); either has its name under it.
+      if (isImagePath(el.icon)) return { width: clamp(label + 8, 160, 240), height: 142 };
       return { width: clamp(label + 8, 72, 200), height: 80 };
     case 'initial':
       return { width: 30, height: 30 };

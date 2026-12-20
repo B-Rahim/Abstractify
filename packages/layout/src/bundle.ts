@@ -15,6 +15,8 @@ export interface ViewerBundle {
   elements: Record<string, ElementInfo>;
   connections: Record<string, ConnectionInfo>;
   diagnostics: Diagnostic[];
+  /** Pictures the diagrams name in `icon:` (`images/plan.png`), as URLs or data URIs. Set by the export and the editor. */
+  images?: Record<string, string>;
 }
 
 export interface ElementInfo {

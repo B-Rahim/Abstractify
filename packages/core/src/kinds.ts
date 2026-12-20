@@ -148,6 +148,9 @@ export const SHAPE_CATEGORIES: readonly { name: string; items: readonly PaletteI
   },
 ];
 
+/** An `icon` that names a picture of the project (`images/plan.png`) rather than a built-in icon. */
+export const isImagePath = (icon: string | undefined): icon is string => !!icon && /\.(png|jpe?g|gif|webp|svg)$/i.test(icon);
+
 /** The kinds of the Advanced palette. */
 export const ADVANCED_SHAPES: readonly string[] = SHAPE_CATEGORIES.find((c) => c.name === 'Advanced')!.items.map((i) => i.kind);
 

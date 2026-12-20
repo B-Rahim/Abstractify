@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { formatDiagnostic, formatText, walkElements, type Project } from '@abstractify/core';
+import { formatDiagnostic, formatText, isImagePath, walkElements, type Project } from '@abstractify/core';
 import { loadProject, readSources } from '@abstractify/core/node';
 import { buildBundle, type Sidecar, type ViewerBundle } from '@abstractify/layout';
 
@@ -75,6 +75,16 @@ export async function bundleProject(root: string): Promise<{ project: Project; b
     }
   }
   const { bundle, sidecars } = await buildBundle(project, previous);
+  // Pictures go inside the page, so an exported diagram stands alone.
+  const images: Record<string, string> = {};
+  for (const el of Object.values(bundle.elements)) {
+    if (!isImagePath(el.icon) || images[el.icon]) continue;
+    const p = resolve(root, el.icon);
+    if (!p.startsWith(root + sep) || !existsSync(p)) continue;
+    const ext = el.icon.split('.').pop()!.toLowerCase();
+    images[el.icon] = `data:${ext === 'svg' ? 'image/svg+xml' : ext === 'jpg' ? 'image/jpeg' : `image/${ext}`};base64,${readFileSync(p).toString('base64')}`;
+  }
+  if (Object.keys(images).length) bundle.images = images;
   for (const [file, sc] of Object.entries(sidecars)) {
     const text = JSON.stringify(sc, null, 1) + '\n';
     const p = sidecarPath(root, file);

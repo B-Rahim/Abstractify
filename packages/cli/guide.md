@@ -62,7 +62,7 @@ library lab "Lab" {
 | `metadata` | block, any keys | `metadata { owner: "team-a" }` |
 | `fields`, `methods` | list of strings (class boxes only) | `fields: ["-id: int"]`, `methods: ["+total(): Money"]` |
 | `stereotype` | string | `stereotype: "abstract"` shows «abstract» and sets the name in italics |
-| `icon` | string: a built-in icon's name | `icon: "database"`: the picture of an `icon` element, or a small one in the corner of any other shape. Names: generic icons such as `user`, `server`, `database`, `lock`, `cloud`, and logos such as `aws`, `linux`, `github`, `docker`, `kubernetes`. A kind can set one for all its elements |
+| `icon` | string: a built-in icon's name | `icon: "database"`: the picture of an `icon` element, or a small one in the corner of any other shape. Names: generic icons such as `user`, `server`, `database`, `lock`, `cloud`, and logos such as `aws`, `linux`, `github`, `docker`, `kubernetes`; or a picture of the project, by its path: `icon: "images/plan.png"` (png, jpg, gif, webp, svg). A kind can set one for all its elements |
 
 Any other key is an error. Put your own keys in `metadata { }`.
 

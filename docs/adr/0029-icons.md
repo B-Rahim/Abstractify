@@ -19,3 +19,12 @@ Neither states a licence for its icon files, so none are copied.
 - **Technologies**: Devicon logos in their own colours, in 8 groups (Cloud, Operating systems, Code hosting, DevOps, Databases, Messaging, Monitoring, Hardware), about 30 in all. A logo heavier than 25 kB is taken in its plain variant (Linux's coloured one is 190 kB). Logos are drawn as images, so their own ids and colours do not clash with the page.
 
 **In the editor** both are folded sections under Basic, each with a search box over its groups. A tile dropped on the canvas adds `id = icon "Name" { icon: "name" }` in one edit (one undo step). The Details tab has an Icon field, with the names offered as you type, to change the picture or put one on any shape.
+
+## Pictures of the project (2026-12-21)
+
+The user then asked to import images. **A picture is a file of the project, named by its path in `icon:`** (`icon: "images/plan.png"`), as D2 names a picture by URL, rather than embedded in the text as draw.io embeds it in its XML: the DSL stays readable and the picture can be changed with any program.
+
+- **In the editor** a picture is added by dropping a file from the computer on the canvas, by pasting one (a screenshot), or with the Image tile in Basic (a file picker; the picture goes where the pointer last was on the canvas). Each becomes an Icon named after the file, sized 160 x 142 and resizable; the Icon field of the Details tab also takes a path.
+- **The server** saves it in `images/` (`PUT /api/image`, a name made safe, up to 12 MB; the same bytes reuse the file, another picture of the same name gets `-2`) and shows it (`GET /api/image?file=…`, with the token, only picture types inside the project; an SVG with a sandboxing policy).
+- **An export** puts each picture it shows inside the page as a data URI (`bundle.images`), so it stands alone.
+- A path that leads nowhere is drawn as a dashed box.

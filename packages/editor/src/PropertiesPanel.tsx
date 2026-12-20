@@ -397,7 +397,7 @@ export function ElementProperties({
           </>
         )}
         <Row label="Icon">
-          <Field label="Icon" mono value={el.icon ?? ''} placeholder="none" title="A built-in icon's name (database, aws…), drawn on the shape" list="abs-icons" valid={(t) => !t.trim() || t.trim() in ICONS} onCommit={attr('icon', 'icon')} />
+          <Field label="Icon" mono value={el.icon ?? ''} placeholder="none" title="A built-in icon's name (database, aws…) or a picture of the project (images/plan.png), drawn on the shape" list="abs-icons" valid={(t) => !t.trim() || t.trim() in ICONS || /\.(png|jpe?g|gif|webp|svg)$/i.test(t.trim())} onCommit={attr('icon', 'icon')} />
           <datalist id="abs-icons">
             {Object.entries(ICONS).map(([name, d]) => (
               <option key={name} value={name}>
