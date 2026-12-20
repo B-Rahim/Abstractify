@@ -168,14 +168,14 @@ Rules:
 
 ### Domain neutrality
 
-The core offers neutral shapes only (rectangle, rounded rectangle, circle/oval, diamond, hexagon, cylinder, parallelogram, document, cloud, person, package, queue). Domain kinds come from data-defined libraries ([ADR-0008](./adr/0008-domain-neutral-core.md)). Connections stay generic.
+The core offers neutral shapes only, in draw.io's two palettes. General: rectangle, rounded rectangle, circle/oval, diamond, hexagon, cylinder, parallelogram, document, cloud, person, package, queue. Advanced (added 2026-12-20): manual input, loop limit, off-page connector, delay, display, tape data, arrows (left, right, up, down, double, vertical double), cross, corner, tee, or, sum, sort, collate, switch. Domain kinds come from data-defined libraries ([ADR-0008](./adr/0008-domain-neutral-core.md)). Connections stay generic.
 
 ### Editor
 
 Screen layout, borrowing from draw.io, Figma, Vivado and VS Code:
 
-- **Top bar:** breadcrumbs, validation status, Re-layout, Export, and a Ctrl+K command palette.
-- **Left:** a files and hierarchy tree (Vivado hierarchy pane, Figma layers) and a searchable library.
+- **Top bar:** breadcrumbs, validation status, Re-layout, Export, a theme switch (System, Light, Dark, as draw.io's Appearance; kept in the browser), and a Ctrl+K command palette.
+- **Left:** a files and hierarchy tree (Vivado hierarchy pane, Figma layers) and a library of the core shapes: the General palette, then a folded Advanced one (draw.io). The properties panel's Kind list offers the same two groups; a domain kind or module shows there only as the element's current kind, since it repeats a shape's look.
 - **Center:** the canvas.
 - **Right:** a properties panel with label, kind, tags, description, metadata, and a full Style section visible by default (draw.io).
 - **Bottom:** a closable, resizable panel (Ctrl+J) with the DSL text (Monaco) and the Problems list, as in VS Code. The text is parsed by `core` in the page (ADR-0022); a language server (completion, go to definition) is later.

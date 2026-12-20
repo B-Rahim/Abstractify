@@ -5,6 +5,7 @@ import { Details, Search } from '@abstractify/viewer/app';
 import { ARROW_MIME, Canvas, KIND_MIME, type CanvasEditing, type ContextTarget } from '@abstractify/viewer/canvas';
 import { key, readHash, writeHash, type ArrowEnd, type Place } from '@abstractify/viewer/data';
 import { ShapeOutline } from '@abstractify/viewer/shapes';
+import { getTheme, nextTheme, setTheme, type Theme } from '@abstractify/viewer/theme';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BottomPanel, type PanelTab } from './BottomPanel';
 import type { TextFocus } from './DslEditor';
@@ -674,6 +675,7 @@ export function App({ ws }: { ws: Workspace }) {
             <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M10.5 3.5l3 3-3 3M13 6.5H6.5a3.5 3.5 0 0 0 0 7H9" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
           </button>
         </span>
+        <ThemeButton />
         <button className={`dsl-btn ${panel === 'dsl' ? 'on' : ''}`} title="Show the DSL text (Ctrl+J)" aria-pressed={panel === 'dsl'} onClick={() => setPanel((t) => (t === 'dsl' ? undefined : 'dsl'))}>
           DSL
         </button>
@@ -729,7 +731,7 @@ export function App({ ws }: { ws: Workspace }) {
             <div className="canvas-wrap">{view && <Canvas key={key(current.file, current.view)} bundle={bundle} view={view} selected={current.selected} hovered={hovered} actions={actions} centerOn={centerOn} editing={editing} />}</div>
             {quick && editing && (
               <QuickPicker
-                shapes={shapeChoices(choices)}
+                shapes={shapeChoices(choices, 'general')}
                 same={elementOf(nodeOf(quick.node)?.element)}
                 at={quick}
                 onPick={(kind) => quickAdd(quick.node, quick.side, { kind })}
@@ -851,33 +853,80 @@ function innermostAt(elements: Element[], offset: number): Element | undefined {
 const countInside = (el: Element): number => (el.instanceOf ? 0 : el.children.reduce((n, c) => n + 1 + countInside(c), 0));
 
 /** Tile size per shape, so a circle reads as a circle and a person stands upright. */
-const TILE: Record<string, [number, number]> = { circle: [34, 34], person: [26, 36], diamond: [40, 34], cylinder: [30, 36], document: [34, 38] };
+const TILE: Record<string, [number, number]> = {
+  circle: [34, 34], person: [26, 36], diamond: [40, 34], cylinder: [30, 36], document: [34, 38],
+  or: [32, 32], sum: [32, 32], tape: [34, 32], cross: [32, 32], collate: [30, 34], switch: [34, 34], sort: [40, 34], corner: [32, 32], tee: [34, 32],
+  'arrow-up': [26, 38], 'arrow-down': [26, 38], 'double-arrow-v': [26, 38], 'off-page': [32, 36], 'loop-limit': [40, 30],
+};
 
-/** The shapes to drag onto the canvas (draw.io's General palette), drawn as they look. */
+/** draw.io's Appearance switch: follows the computer, or light, or dark (kept in the browser). */
+function ThemeButton() {
+  const [theme, setThemeState] = useState<Theme>(getTheme);
+  const next = nextTheme(theme);
+  const name = { system: 'System', light: 'Light', dark: 'Dark' };
+  return (
+    <span className="history-btns">
+      <button
+        className="icon-btn theme-btn"
+        aria-label={`Theme: ${name[theme]}`}
+        title={`Theme: ${name[theme]} (click for ${name[next]})`}
+        onClick={() => {
+          setTheme(next);
+          setThemeState(next);
+        }}
+      >
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+          {theme === 'light' ? (
+            <>
+              <circle cx="8" cy="8" r="3" />
+              <path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1" />
+            </>
+          ) : theme === 'dark' ? (
+            <path d="M13.5 9.6A5.8 5.8 0 0 1 6.4 2.5a5.8 5.8 0 1 0 7.1 7.1z" />
+          ) : (
+            <>
+              <circle cx="8" cy="8" r="5.8" />
+              <path d="M8 2.2v11.6A5.8 5.8 0 0 0 8 2.2z" fill="currentColor" />
+            </>
+          )}
+        </svg>
+      </button>
+    </span>
+  );
+}
+
+/** One shape to drag onto the canvas, drawn as it looks. */
+function ShapeTile({ c }: { c: KindChoice }) {
+  const [w, h] = TILE[c.name] ?? [44, 30];
+  return (
+    <li draggable title={`${c.label}: drag onto the canvas`} aria-label={c.label} onDragStart={(e) => (e.dataTransfer.setData(KIND_MIME, c.name), (e.dataTransfer.effectAllowed = 'copy'))}>
+      <svg width={48} height={40} viewBox={`${-(48 - w) / 2} ${-(40 - h) / 2} 48 40`} aria-hidden="true">
+        {c.name === 'container' ? (
+          <>
+            <rect x={0.75} y={0.75} width={w - 1.5} height={h - 1.5} rx={4} fill="none" stroke="currentColor" strokeWidth={1.3} strokeDasharray="3 2" />
+            <line x1={0.75} y1={8} x2={w - 0.75} y2={8} stroke="currentColor" strokeWidth={1} />
+          </>
+        ) : (
+          <ShapeOutline shape={c.shape} w={w} h={h} fill="none" stroke="currentColor" strokeWidth={1.3} />
+        )}
+      </svg>
+      <span>{c.label}</span>
+    </li>
+  );
+}
+
+/** The shapes to drag onto the canvas: draw.io's General palette, then its Advanced one (folded, as draw.io keeps it). */
 function Library({ choices }: { choices: KindChoice[] }) {
-  const shapes = shapeChoices(choices);
+  const [advanced, setAdvanced] = useState(() => localStorage.getItem('abstractify.advanced') === 'open');
+  useEffect(() => localStorage.setItem('abstractify.advanced', advanced ? 'open' : 'closed'), [advanced]);
+  const more = shapeChoices(choices, 'advanced');
   return (
     <section className="library">
       <h3>Shapes</h3>
       <ul className="shape-grid">
-        {shapes.map((c) => {
-          const [w, h] = TILE[c.name] ?? [44, 30];
-          return (
-            <li key={c.name} draggable title={`${c.label}: drag onto the canvas`} aria-label={c.label} onDragStart={(e) => (e.dataTransfer.setData(KIND_MIME, c.name), (e.dataTransfer.effectAllowed = 'copy'))}>
-              <svg width={48} height={40} viewBox={`${-(48 - w) / 2} ${-(40 - h) / 2} 48 40`} aria-hidden="true">
-                {c.name === 'container' ? (
-                  <>
-                    <rect x={0.75} y={0.75} width={w - 1.5} height={h - 1.5} rx={4} fill="none" stroke="currentColor" strokeWidth={1.3} strokeDasharray="3 2" />
-                    <line x1={0.75} y1={8} x2={w - 0.75} y2={8} stroke="currentColor" strokeWidth={1} />
-                  </>
-                ) : (
-                  <ShapeOutline shape={c.shape} w={w} h={h} fill="none" stroke="currentColor" strokeWidth={1.3} />
-                )}
-              </svg>
-              <span>{c.label}</span>
-            </li>
-          );
-        })}
+        {shapeChoices(choices, 'general').map((c) => (
+          <ShapeTile key={c.name} c={c} />
+        ))}
         <li className="arrow-tile" draggable title="Arrow: drag onto the canvas. It becomes a connection once both ends are on shapes" aria-label="Arrow" onDragStart={(e) => (e.dataTransfer.setData(ARROW_MIME, 'arrow'), (e.dataTransfer.effectAllowed = 'copy'))}>
           <svg width={48} height={40} viewBox="0 0 48 40" aria-hidden="true">
             <line x1={6} y1={20} x2={38} y2={20} stroke="currentColor" strokeWidth={1.4} />
@@ -886,6 +935,23 @@ function Library({ choices }: { choices: KindChoice[] }) {
           <span>Arrow</span>
         </li>
       </ul>
+      {more.length > 0 && (
+        <div className={`library-more${advanced ? ' open' : ''}`}>
+          <h3>
+            <button className="section-toggle" aria-expanded={advanced} onClick={() => setAdvanced((o) => !o)}>
+              <span className="chevron" aria-hidden="true">›</span>
+              Advanced
+            </button>
+          </h3>
+          {advanced && (
+            <ul className="shape-grid">
+              {more.map((c) => (
+                <ShapeTile key={c.name} c={c} />
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
     </section>
   );
 }

@@ -1,4 +1,5 @@
 import type { Diagnostic, SourceSpan } from '@abstractify/core';
+import { isDark, onThemeChange } from '@abstractify/viewer/theme';
 import { useEffect, useRef } from 'react';
 import { monaco } from './monaco';
 
@@ -90,8 +91,7 @@ function register(): void {
   monaco.editor.defineTheme('abs-dark', { base: 'vs-dark', inherit: true, rules: rules(true), colors: { 'editor.background': '#070f26', 'editorGutter.background': '#070f26' } });
 }
 
-const dark = matchMedia('(prefers-color-scheme: dark)');
-const themeName = () => (dark.matches ? 'abs-dark' : 'abs-light');
+const themeName = () => (isDark() ? 'abs-dark' : 'abs-light');
 
 /**
  * The DSL panel's text editor (Monaco). It shows the model's text and sends
@@ -138,10 +138,10 @@ export default function DslEditor({ file, text, diagnostics, focus, onType, onUn
     ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyZ, () => handlers.current.onUndo());
     ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyY, () => handlers.current.onRedo());
     ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyZ, () => handlers.current.onRedo());
-    const onScheme = () => monaco.editor.setTheme(themeName());
-    dark.addEventListener('change', onScheme);
+    // The editor's theme follows the page's: the user's choice, or the computer's.
+    const stop = onThemeChange(() => monaco.editor.setTheme(themeName()));
     return () => {
-      dark.removeEventListener('change', onScheme);
+      stop();
       ed.getModel()?.dispose();
       ed.dispose();
     };

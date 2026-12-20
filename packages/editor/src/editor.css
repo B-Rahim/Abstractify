@@ -259,3 +259,5 @@ select.p-input { padding: 0 4px; }
 .p-add-btn:disabled { opacity: 0.45; cursor: default; }
 .p-text-link { margin-top: 14px; padding: 0; border: 0; background: none; color: var(--accent); cursor: pointer; font: inherit; font-size: 12.5px; text-decoration: underline; text-underline-offset: 3px; }
 .p-conn-title { font-size: 18px; }
+.library-more { border-top: 1px solid var(--line); padding-top: 6px; }
+.library-more.open .section-toggle .chevron { transform: rotate(90deg); }
