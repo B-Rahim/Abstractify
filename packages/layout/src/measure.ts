@@ -36,6 +36,25 @@ export function elementSize(el: Element): { width: number; height: number } {
       return { width: clamp(content + 56, 130, 300), height: 26 + lines * 15 };
     case 'cloud':
       return { width: clamp(content + 60, 140, 300), height: 40 + lines * 15 };
+    // Symbols (draw.io's Advanced palette): about square, the label inside or across them.
+    case 'or':
+    case 'sum':
+    case 'tape':
+    case 'cross':
+    case 'collate':
+    case 'switch':
+    case 'sort': {
+      const d = clamp(content * 0.7 + 30, 72, 140);
+      return { width: d, height: d };
+    }
+    case 'arrow-left':
+    case 'arrow-right':
+    case 'double-arrow':
+      return { width: clamp(content + 70, 140, 300), height: 70 };
+    case 'arrow-up':
+    case 'arrow-down':
+    case 'double-arrow-v':
+      return { width: clamp(content + 20, 90, 200), height: 120 };
     default:
       return { width: clamp(content + 36, 120, 280), height: 24 + lines * 15 };
   }

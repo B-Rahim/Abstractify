@@ -1,7 +1,7 @@
 import type { AttrValue, Connection, EditOp, EditResult, Element, Scalar, StyleMap } from '@abstractify/core';
 import type { ElementInfo } from '@abstractify/viewer/data';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { KindChoice } from './edits';
+import { kindGroups, type KindChoice } from './edits';
 import { DASHES, FONTS, STYLE_PRESETS, connectionStyleOps, effectiveChange, elementStyleOps, hexOf, inheritedStyle, numberOf, parseTags, presetChange, sourceOf, toggleValue, TOGGLE_DEFAULTS, type StyleChange, type StyleSource } from './properties';
 
 /**
@@ -283,8 +283,10 @@ export function ElementProperties({
     const v = t.trim();
     edit([{ op: 'setAttribute', path, key, ...(v ? { value: key === 'description' ? t : v } : {}) }], `${v ? 'set' : 'cleared'} the ${what} of ${info.label}`);
   };
-  const kinds = choices.some((c) => c.name === info.kind) ? choices : [{ name: info.kind, label: info.kindLabel, group: info.instanceOf ? 'module' : 'shape', shape: info.shape }, ...choices];
-  const groups = [...new Set(kinds.map((c) => c.group))];
+  // The shapes of the palette (draw.io's General and Advanced), not the domain kinds and modules,
+  // which repeat those looks; an element of another kind keeps it as the first choice.
+  const groups = kindGroups(choices, { name: info.kind, label: info.kindLabel });
+  const kinds = groups.flatMap((g) => g.kinds);
   const meta = Object.entries(el.metadata);
   const [newKey, setNewKey] = useState('');
 
@@ -309,14 +311,12 @@ export function ElementProperties({
         <Row label="Kind">
           <select className="p-input" aria-label="Kind" value={info.kind} onChange={(e) => edit([{ op: 'setKind', path, kind: e.target.value }], `made ${info.label} a ${kinds.find((c) => c.name === e.target.value)?.label ?? e.target.value}`)}>
             {groups.map((g) => (
-              <optgroup key={g} label={g === 'shape' ? 'Shapes' : g === 'module' ? 'Modules' : g}>
-                {kinds
-                  .filter((c) => c.group === g)
-                  .map((c) => (
-                    <option key={c.name} value={c.name}>
-                      {c.label}
-                    </option>
-                  ))}
+              <optgroup key={g.label} label={g.label}>
+                {g.kinds.map((c) => (
+                  <option key={c.name} value={c.name}>
+                    {c.label}
+                  </option>
+                ))}
               </optgroup>
             ))}
           </select>

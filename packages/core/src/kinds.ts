@@ -19,7 +19,31 @@ export const CORE_SHAPES: Record<string, string> = {
   package: 'Package',
   queue: 'Queue',
   container: 'Container',
+  // draw.io's Advanced palette: neutral symbols, offered after the general shapes.
+  'manual-input': 'Manual input',
+  'loop-limit': 'Loop limit',
+  'off-page': 'Off-page connector',
+  delay: 'Delay',
+  display: 'Display',
+  tape: 'Tape data',
+  'arrow-left': 'Arrow left',
+  'arrow-right': 'Arrow right',
+  'arrow-up': 'Arrow up',
+  'arrow-down': 'Arrow down',
+  'double-arrow': 'Double arrow',
+  'double-arrow-v': 'Vertical double arrow',
+  cross: 'Cross',
+  corner: 'Corner',
+  tee: 'Tee',
+  or: 'Or',
+  sum: 'Sum',
+  sort: 'Sort',
+  collate: 'Collate',
+  switch: 'Switch',
 };
+
+/** The core shapes draw.io keeps in its Advanced palette; the rest are its General ones. */
+export const ADVANCED_SHAPES: readonly string[] = ['manual-input', 'loop-limit', 'off-page', 'delay', 'display', 'tape', 'arrow-left', 'arrow-right', 'arrow-up', 'arrow-down', 'double-arrow', 'double-arrow-v', 'cross', 'corner', 'tee', 'or', 'sum', 'sort', 'collate', 'switch'];
 
 export function coreKinds(): Record<string, KindInfo> {
   const kinds: Record<string, KindInfo> = Object.create(null);

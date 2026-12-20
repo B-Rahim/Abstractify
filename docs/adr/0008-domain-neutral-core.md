@@ -7,3 +7,10 @@ Users span web, backend, DevOps, embedded, FPGA/VHDL and electronics engineering
 - Connections carry a free-form `type` attribute (for example "SPI" or "REST") instead of typed connections. There's no strict type checking in the MVP.
 - The MVP ships at least two sample libraries from different domains to prove the tool is neutral.
 - Every design proposal is checked for single-domain bias.
+
+## As built: two palettes of core shapes (2026-12-20)
+
+The core shapes follow draw.io's palettes. General holds the everyday shapes. Advanced holds its neutral symbols: flowchart forms (manual input, loop limit, off-page connector, delay, display, tape data), block arrows, cross, corner, tee, and the or, sum, sort, collate and switch symbols. They are core kinds like the others (`ADVANCED_SHAPES` in `packages/core/src/kinds.ts`), written with their names (`b = arrow-right "Next"`), and a library kind may use them as its shape.
+
+The editor's palette and its Kind list offer core shapes only. Library kinds and modules repeat those looks with a domain meaning, so listing them again there was noise; they stay reachable through the double-click picker, and an element of such a kind shows it as its current kind.
+

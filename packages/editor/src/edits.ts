@@ -1,4 +1,4 @@
-import { CORE_SHAPES, findElement, type Diagram, type Project } from '@abstractify/core';
+import { ADVANCED_SHAPES, CORE_SHAPES, findElement, type Diagram, type Project } from '@abstractify/core';
 
 /**
  * Pure helpers for canvas editing: which frame a drop lands in, fresh ids,
@@ -65,13 +65,32 @@ export function kindChoices(project: Project): KindChoice[] {
 }
 
 /**
- * What the library palette offers: the neutral core shapes, each once (as
- * draw.io's General palette). Domain kinds and modules repeat these looks with
- * other colours and meanings; they are reached through the quick picker.
+ * What the library palette offers: the neutral core shapes, each once, in
+ * draw.io's two palettes: General, then Advanced (its symbols). Domain kinds
+ * and modules repeat these looks with other colours and meanings; they are
+ * reached through the quick picker.
  */
-export function shapeChoices(choices: KindChoice[]): KindChoice[] {
+export function shapeChoices(choices: KindChoice[], palette: 'general' | 'advanced' | 'all' = 'all'): KindChoice[] {
   const order = Object.keys(CORE_SHAPES);
-  return choices.filter((c) => c.group === 'shape').sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name));
+  const inPalette = (name: string) => palette === 'all' || (palette === 'advanced') === ADVANCED_SHAPES.includes(name);
+  return choices.filter((c) => c.group === 'shape' && inPalette(c.name)).sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name));
+}
+
+/**
+ * The Kind list of the properties panel: draw.io's General shapes, then its
+ * Advanced ones. A domain kind or module is offered only when it is the
+ * element's own kind ("Current"), so changing it away stays possible but the
+ * list holds no look twice.
+ */
+export function kindGroups(choices: KindChoice[], current: { name: string; label: string }): { label: string; kinds: { name: string; label: string }[] }[] {
+  const general = shapeChoices(choices, 'general');
+  const advanced = shapeChoices(choices, 'advanced');
+  const isShape = [...general, ...advanced].some((c) => c.name === current.name);
+  return [
+    ...(isShape ? [] : [{ label: 'Current', kinds: [current] }]),
+    { label: 'General', kinds: general },
+    { label: 'Advanced', kinds: advanced },
+  ];
 }
 
 /** Picker search: every word must appear in the label, name or group. */

@@ -1,6 +1,7 @@
 import '@xyflow/react/dist/base.css';
 import '@abstractify/viewer/styles.css';
 import './editor.css';
+import { applyTheme } from '@abstractify/viewer/theme';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { useWorkspace } from './workspace';
@@ -13,4 +14,6 @@ function Root() {
   return <App ws={ws} />;
 }
 
+// The chosen theme, before the first paint.
+applyTheme();
 createRoot(document.getElementById('root')!).render(<Root />);
