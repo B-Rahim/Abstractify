@@ -191,7 +191,10 @@ Behavior:
   - Done (#23 part 1, 2026-12-20): while shapes are dragged, their box snaps to other shapes' edges and centres within 6 screen px, and guide lines show what it lines up with (`snapBox` in the viewer). Frames around the dragged shapes are not lined up with.
   - The grid (22 px, the background's spacing) is optional: a toolbar button or Ctrl+Shift+G (draw.io) turns it on, and the background shows lines while it is on. A guide wins over the grid on its axis. The setting is kept in the browser.
   - Holding Alt while dragging places freely (draw.io).
-  - Still to do: spacing hints, align/distribute, Tidy up, and snapping while resizing.
+  - Done (#23 part 2, 2026-12-20):
+    - Spacing hints: a dragged shape also snaps to an even spacing with the shapes level with it, halfway between its neighbours or repeating the gap its neighbour already has. The gaps are drawn as measures.
+    - Resizing snaps the edge being dragged to other shapes' lines or the grid (`snapResize`), never below the minimum size.
+    - Align (left, centres, right, tops, middles, bottoms), distribute (equal space between, the ends staying) and Tidy up (Figma: even rows and columns at the median gap the selection already has, or 40 px) for two or more shapes: an Arrange bar in the properties panel, the right-click menu, Alt+Shift+L/C/R/T/M/B (draw.io), Alt+Shift+H/V and Ctrl+Alt+T (Figma). Each is one layout edit, so one undo step (`arrangeMoves` in the layout package). A shape inside another selected shape goes with it.
 - **Consistency helpers:** copy/paste style, create tag style from this, override indicators with reset, select all of a kind or tag.
 - **Sync:** every canvas edit is a text change, and the undo history is shared. While the DSL is invalid, the canvas shows the last valid state with a banner and canvas editing pauses. The editor watches files and reloads external changes, and saves on every change.
 - **Problems panel:** `check` errors, each linked to the canvas element and the DSL line. Clicking one selects it in the text and selects its element on the canvas; the element selected on the canvas is marked in the text.

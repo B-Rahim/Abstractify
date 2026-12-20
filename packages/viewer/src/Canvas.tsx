@@ -23,7 +23,7 @@ import {
   type NodeProps,
 } from '@xyflow/react';
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { GRID, snapBox, type Box, type Guide } from './snap';
+import { GRID, snapBox, snapResize, type Box, type Gap, type Guide } from './snap';
 import { dropParent, key, type Anchor, type Arrow, type ConnectionInfo, type ElementInfo, type View, type ViewNode, type ViewerBundle } from './data';
 import { labelInsets, ShapeOutline } from './shapes';
 
@@ -175,6 +175,8 @@ const Editing = createContext<{
   dropTarget: string | undefined;
   viewId: string;
   startRewire?: StartRewire;
+  /** The box a resize ended at, as snapping left it (view coordinates); read once. */
+  resized?: (id: string) => Box | undefined;
 }>({ editing: undefined, dropTarget: undefined, viewId: '' });
 
 type NodeData = {
@@ -319,7 +321,10 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
   // Snapping (draw.io, Figma): smart guides always, the grid when it is on; Alt held while dragging turns both off.
   const [grid, setGrid] = useState(() => typeof localStorage !== 'undefined' && localStorage.getItem('abstractify.grid') === 'on');
   const toggleGrid = useCallback(() => setGrid((g) => (localStorage.setItem('abstractify.grid', g ? 'off' : 'on'), !g)), []);
-  const [guides, setGuides] = useState<Guide[]>([]);
+  const [hints, setHints] = useState<{ guides: Guide[]; gaps: Gap[] }>({ guides: [], gaps: [] });
+  const noHints = useCallback(() => setHints((h) => (h.guides.length || h.gaps.length ? { guides: [], gaps: [] } : h)), []);
+  /** A resize: the node, its box when it started, the boxes around, and the box snapping last gave it. */
+  const resizing = useRef<{ id: string; start: Box; others: Box[]; last?: Box } | undefined>(undefined);
   const alt = useRef(false);
   useEffect(() => {
     const track = (e: KeyboardEvent | PointerEvent) => (alt.current = e.altKey);
@@ -362,7 +367,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
     const d = drag.current!;
     const moves = [...c].filter((x): x is Extract<typeof x, { type: 'position' }> => x.type === 'position' && !!x.position && d.start.has(x.id));
     const first = moves[0];
-    if (!first || alt.current) return setGuides((g) => (g.length ? [] : g));
+    if (!first || alt.current) return noHints();
     const parent = view.nodes.find((n) => n.id === first.id)?.parent;
     const base = parent ? absolute(parent) : undefined;
     const s0 = d.start.get(first.id)!;
@@ -374,8 +379,62 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
       m.position = { x: m.position!.x + snap.dx, y: m.position!.y + snap.dy };
       if (m.positionAbsolute) m.positionAbsolute = { x: m.positionAbsolute.x + snap.dx, y: m.positionAbsolute.y + snap.dy };
     }
-    setGuides(snap.guides);
+    setHints({ guides: snap.guides, gaps: snap.gaps });
   };
+  /** The boxes a drag or resize of these nodes may line up with: all shown but them, what they hold, and the frames they sit in. */
+  const boxesAround = (ids: string[]): Box[] => {
+    const skip = new Set(ids.flatMap((id) => subtree(id)));
+    for (const id of ids) for (let p = view.nodes.find((n) => n.id === id)?.parent; p; p = view.nodes.find((n) => n.id === p)?.parent) skip.add(p);
+    return view.nodes.filter((n) => !skip.has(n.id) && n.role !== 'stub').flatMap((n) => rectOf(n.id) ?? []);
+  };
+  const rectOf = (id: string): Box | undefined => {
+    const n = flow.getInternalNode(id);
+    const p = n?.internals.positionAbsolute;
+    const w = n?.measured.width ?? n?.width;
+    const h = n?.measured.height ?? n?.height;
+    return p && w && h ? { x: p.x, y: p.y, width: w, height: h } : undefined;
+  };
+  /**
+   * Snaps a resize as React Flow reports it: the edge being dragged goes to
+   * other shapes' lines or the grid. The box is kept for the resize's end,
+   * which React Flow reports unsnapped.
+   */
+  const snapResizing = (c: NodeChangeset<Node<NodeData>>) => {
+    const dims = [...c].find((x): x is Extract<typeof x, { type: 'dimensions' }> => x.type === 'dimensions' && !!x.resizing && !!x.dimensions);
+    if (!dims) {
+      if ([...c].some((x) => x.type === 'dimensions' && x.resizing === false)) noHints();
+      return;
+    }
+    const id = dims.id;
+    if (resizing.current?.id !== id || !resizing.current.start) {
+      const start = rectOf(id);
+      if (!start) return;
+      resizing.current = { id, start, others: boxesAround([id]) };
+    }
+    const r = resizing.current;
+    const pos = [...c].find((x): x is Extract<typeof x, { type: 'position' }> => x.type === 'position' && x.id === id && !!x.position);
+    const parent = view.nodes.find((n) => n.id === id)?.parent;
+    const base = (parent ? absolute(parent) : undefined) ?? { x: 0, y: 0 };
+    const now = absolute(id) ?? r.start;
+    const box = { x: pos ? pos.position!.x + base.x : now.x, y: pos ? pos.position!.y + base.y : now.y, width: dims.dimensions!.width, height: dims.dimensions!.height };
+    if (alt.current) {
+      r.last = box;
+      return noHints();
+    }
+    const snap = snapResize(box, r.start, r.others, 6 / flow.getZoom(), grid ? GRID : undefined, { width: 40, height: 24 });
+    dims.dimensions = { width: snap.box.width, height: snap.box.height };
+    const rel = { x: snap.box.x - base.x, y: snap.box.y - base.y };
+    if (pos) pos.position = rel;
+    else if (snap.box.x !== box.x || snap.box.y !== box.y) c.add({ id, type: 'position', position: rel });
+    r.last = snap.box;
+    setHints({ guides: snap.guides, gaps: [] });
+  };
+  const resized = useCallback((id: string) => {
+    const r = resizing.current;
+    resizing.current = undefined;
+    noHints();
+    return r?.id === id ? r.last : undefined;
+  }, [noHints]);
   const pointer = (e: { clientX: number; clientY: number }) => flow.screenToFlowPosition({ x: e.clientX, y: e.clientY });
   /** Module instances (and what is inside them) take no new contents. */
   const accepts = (element: string) => {
@@ -449,7 +508,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
     addEventListener('keydown', key, true);
     endRewire.current = stop;
   }, []);
-  const editingCtx = useMemo(() => ({ editing, dropTarget, viewId: view.id, startRewire }), [editing, dropTarget, view.id, startRewire]);
+  const editingCtx = useMemo(() => ({ editing, dropTarget, viewId: view.id, startRewire, resized }), [editing, dropTarget, view.id, startRewire, resized]);
 
   const edges: Edge<EdgeData>[] = useMemo(
     () =>
@@ -564,24 +623,16 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
             }
           }
           if (drag.current?.box) snapDrag(c);
+          else if (editing) snapResizing(c);
           if (!c.isEmpty()) setLive((ns) => c.applyTo(ns));
         }}
         onNodeDragStart={(_, node, dragging) => {
           const ids = new Set(dragging.flatMap((d) => subtree(d.id)));
           const start = new Map(dragging.map((d) => [d.id, absolute(d.id) ?? { x: 0, y: 0 }]));
-          const rect = (id: string): Box | undefined => {
-            const n = flow.getInternalNode(id);
-            const p = n?.internals.positionAbsolute;
-            const w = n?.measured.width ?? n?.width;
-            const h = n?.measured.height ?? n?.height;
-            return p && w && h ? { x: p.x, y: p.y, width: w, height: h } : undefined;
-          };
-          const boxes = dragging.flatMap((d) => rect(d.id) ?? []);
+          const boxes = dragging.flatMap((d) => rectOf(d.id) ?? []);
           const box = boxes.length === dragging.length && boxes.length ? union(boxes) : undefined;
           // Line up with anything shown but what moves and the frames it sits in (their padding is not a line to keep).
-          const around = new Set<string>();
-          for (const d of dragging) for (let p = view.nodes.find((n) => n.id === d.id)?.parent; p; p = view.nodes.find((n) => n.id === p)?.parent) around.add(p);
-          const others = view.nodes.filter((n) => !ids.has(n.id) && !around.has(n.id) && n.role !== 'stub').flatMap((n) => rect(n.id) ?? []);
+          const others = boxesAround(dragging.map((d) => d.id));
           drag.current = { ids, start, box, others };
           actions?.hover(undefined);
           void node;
@@ -606,7 +657,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
         onNodeDragStop={(e, node, dragging) => {
           const d = drag.current;
           drag.current = undefined;
-          setGuides([]);
+          noHints();
           setDropTarget(undefined);
           cancelAnimationFrame(previewFrame.current);
           previewFrame.current = 0;
@@ -691,7 +742,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
         {interactive && (editing && grid ? <Background variant={BackgroundVariant.Lines} gap={GRID} lineWidth={0.5} color="color-mix(in srgb, var(--grid) 60%, transparent)" bgColor="var(--bg)" /> : <Background variant={BackgroundVariant.Dots} gap={GRID} size={1.2} color="var(--grid)" bgColor="var(--bg)" />)}
         {interactive && <Controls showInteractive={false} position="bottom-left" />}
         {editing && <ToolBar tool={tool} onTool={setTool} grid={grid} onGrid={toggleGrid} />}
-        {guides.length > 0 && <Guides guides={guides} />}
+        {(hints.guides.length > 0 || hints.gaps.length > 0) && <Guides guides={hints.guides} gaps={hints.gaps} />}
         {/* Stays mounted while an end is dragged: the handle holds the pointer capture. */}
         {editing?.selectedEdge && <EdgeEnds edge={shown.edges.find((e) => e.id === editing.selectedEdge)} start={startRewire} dragging={rewire?.edge === editing.selectedEdge ? rewire.end : undefined} />}
         {shown.arrows?.length ? <Arrows arrows={shown.arrows} editing={selecting ? editing : undefined} rewire={rewire?.kind === 'arrow' ? rewire : undefined} start={startRewire} pointer={pointer} /> : null}
@@ -739,7 +790,7 @@ function AbsNode({ id, data, width: liveW, height: liveH }: NodeProps<Node<NodeD
   const node = liveW && liveH && (liveW !== data.node.width || liveH !== data.node.height) ? { ...data.node, width: liveW, height: liveH } : data.node;
   const flow = useReactFlow();
   const actions = useContext(Actions);
-  const { editing, dropTarget, viewId } = useContext(Editing);
+  const { editing, dropTarget, viewId, resized } = useContext(Editing);
   const cls = `abs-node role-${node.role} state-${state}${dropTarget === node.id ? ' drop-target' : ''}${data.over ? ` drop-over${data.over === true ? ' drop-float' : ''}` : ''}`;
   const style = info?.style ?? {};
   const shape = node.role === 'block' ? 'rectangle' : node.role === 'frame' ? 'rectangle' : (info?.shape ?? 'rectangle');
@@ -788,10 +839,10 @@ function AbsNode({ id, data, width: liveW, height: liveH }: NodeProps<Node<NodeD
           handleClassName="abs-resize-handle"
           lineClassName="abs-resize-line"
           onResizeEnd={(_, p) => {
-            // p is relative to the parent; the parent did not move during the resize.
+            // Where snapping left it; else p, relative to the parent (which did not move during the resize).
             const parent = node.parent ? flow.getInternalNode(node.parent)?.internals.positionAbsolute : undefined;
-            const abs = { x: (parent?.x ?? 0) + p.x, y: (parent?.y ?? 0) + p.y };
-            editing!.resize(id, { x: Math.round(abs.x), y: Math.round(abs.y), width: Math.round(p.width), height: Math.round(p.height) });
+            const b = resized?.(id) ?? { x: (parent?.x ?? 0) + p.x, y: (parent?.y ?? 0) + p.y, width: p.width, height: p.height };
+            editing!.resize(id, { x: Math.round(b.x), y: Math.round(b.y), width: Math.round(b.width), height: Math.round(b.height) });
           }}
         />
       )}
@@ -1033,13 +1084,22 @@ function ToolBar({ tool, onTool, grid, onGrid }: { tool: CanvasTool; onTool: (t:
 }
 
 /** Smart guides while dragging: thin lines in view coordinates, the same width on screen at any zoom. */
-function Guides({ guides }: { guides: Guide[] }) {
+function Guides({ guides, gaps }: { guides: Guide[]; gaps: Gap[] }) {
   const { zoom } = useViewport();
   const pad = 12 / zoom;
+  const tick = 5 / zoom;
   return (
     <ViewportPortal>
       <svg className="snap-guides" style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible', pointerEvents: 'none' }} strokeWidth={1 / zoom}>
         {guides.map((g, i) => (g.axis === 'x' ? <line key={i} x1={g.at} x2={g.at} y1={g.from - pad} y2={g.to + pad} /> : <line key={i} y1={g.at} y2={g.at} x1={g.from - pad} x2={g.to + pad} />))}
+        {/* Spacing hints: each even gap as a measure with end ticks. */}
+        {gaps.map((g, i) =>
+          g.axis === 'x' ? (
+            <path key={`g${i}`} className="snap-gap" d={`M${g.from} ${g.at}H${g.to}M${g.from} ${g.at - tick}v${2 * tick}M${g.to} ${g.at - tick}v${2 * tick}`} />
+          ) : (
+            <path key={`g${i}`} className="snap-gap" d={`M${g.at} ${g.from}V${g.to}M${g.at - tick} ${g.from}h${2 * tick}M${g.at - tick} ${g.to}h${2 * tick}`} />
+          ),
+        )}
       </svg>
     </ViewportPortal>
   );

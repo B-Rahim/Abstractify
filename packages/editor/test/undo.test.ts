@@ -293,5 +293,18 @@ describe('undo and redo', () => {
     expect(t.disk.get('main.abs')).toBe(TEXT);
     expect(t.layout().views['']!.view.nodes.some((n) => n.id === 'rectangle')).toBe(false);
   });
+
+  it('align and Tidy up are layout edits, one undo step each', async () => {
+    const t = await ready();
+    const before = t.layout();
+    const web = t.node('web')!;
+    t.m.arrange('main.abs', '', ['web', 'api'], 'top');
+    await settle(t.m);
+    expect(t.node('api')!.y).toBe(Math.min(web.y, before.views['']!.view.nodes.find((n) => n.id === 'api')!.y));
+    expect(t.m.state.history.undo).toBe('aligned tops');
+    t.m.undo();
+    await settle(t.m);
+    expect(t.layout().views['']!.view.nodes.find((n) => n.id === 'api')).toEqual(before.views['']!.view.nodes.find((n) => n.id === 'api'));
+  });
 });
 
