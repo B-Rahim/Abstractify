@@ -186,3 +186,14 @@ describe('review regressions', () => {
     expect(out).toContain('error[unknown-reference]');
   });
 });
+
+describe('shape palettes', async () => {
+  const { SHAPE_CATEGORIES, CORE_SHAPES } = await import('../src/index.js');
+  it('offer only core shapes, each palette without repeats', () => {
+    for (const c of SHAPE_CATEGORIES) {
+      const kinds = c.items.map((i) => i.kind);
+      expect(kinds.filter((k) => !(k in CORE_SHAPES))).toEqual([]);
+      expect(new Set(kinds).size).toBe(kinds.length);
+    }
+  });
+});

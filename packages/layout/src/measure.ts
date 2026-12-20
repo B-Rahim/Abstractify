@@ -51,6 +51,37 @@ export function elementSize(el: Element): { width: number; height: number } {
     case 'arrow-right':
     case 'double-arrow':
       return { width: clamp(content + 70, 140, 300), height: 70 };
+    // UML and sequence notation.
+    case 'class':
+    case 'interface':
+      return { width: clamp(label + 48, 140, 300), height: 110 };
+    case 'actor':
+      return { width: clamp(label + 8, 60, 200), height: 92 };
+    case 'actor-lifeline':
+      return { width: clamp(label + 8, 70, 200), height: 280 };
+    case 'lifeline':
+      return { width: clamp(label + 24, 110, 240), height: 280 };
+    case 'initial':
+      return { width: 30, height: 30 };
+    case 'final':
+      return { width: 34, height: 34 };
+    case 'destroy':
+      return { width: 26, height: 26 };
+    case 'bar':
+      return { width: 120, height: 8 };
+    case 'activation':
+      return { width: 16, height: 90 };
+    case 'fragment':
+      return { width: clamp(label + 200, 260, 420), height: 160 };
+    case 'component':
+    case 'box3d':
+      return { width: clamp(content + 64, 140, 300), height: 30 + lines * 15 };
+    case 'note':
+    case 'callout':
+      return { width: clamp(content + 40, 120, 280), height: 30 + lines * 15 };
+    case 'step':
+    case 'stored-data':
+      return { width: clamp(content + 56, 130, 300), height: 26 + lines * 15 };
     case 'arrow-up':
     case 'arrow-down':
     case 'double-arrow-v':

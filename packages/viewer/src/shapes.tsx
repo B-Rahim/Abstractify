@@ -145,10 +145,127 @@ export function ShapeOutline({ shape, w, h, fill, stroke, strokeWidth, dash, rad
       return <path d={`M${i},${i} H${w - i} L${i},${h - i} H${w - i} Z`} {...common} />;
     case 'switch':
       return <path d={`M${i},${i} Q${w / 2},${h * 0.28} ${w - i},${i} Q${w * 0.72},${h / 2} ${w - i},${h - i} Q${w / 2},${h * 0.72} ${i},${h - i} Q${w * 0.28},${h / 2} ${i},${i} Z`} {...common} />;
+    // ------------------------------------------------ D2's extra shapes
+    case 'note': {
+      const k = Math.min(14, w / 4, h / 3);
+      return (
+        <g {...common}>
+          <path d={`M${i},${i} H${w - k} L${w - i},${k} V${h - i} H${i} Z`} />
+          <path d={`M${w - k},${i} V${k} H${w - i}`} fill="none" />
+        </g>
+      );
+    }
+    case 'text':
+      // Only the words: an outline shows while it is selected or hovered (CSS), so it can be found.
+      return <rect x={i} y={i} width={W} height={H} rx={3} {...common} fill="transparent" stroke="transparent" className="text-box" />;
+    case 'step': {
+      const k = Math.min(18, w / 5);
+      return <polygon points={`${i},${i} ${w - k},${i} ${w - i},${h / 2} ${w - k},${h - i} ${i},${h - i} ${k},${h / 2}`} {...common} />;
+    }
+    case 'callout': {
+      const t = Math.min(14, h / 4);
+      const body = h - t;
+      return <path d={`M${i},${i} H${w - i} V${body} H${w * 0.45} L${w * 0.3},${h - i} L${w * 0.32},${body} H${i} Z`} {...common} />;
+    }
+    case 'stored-data': {
+      const k = Math.min(14, w / 6);
+      return <path d={`M${k},${i} H${w - i} Q${w - k * 2},${h / 2} ${w - i},${h - i} H${k} Q${i - k * 0.6},${h / 2} ${k},${i} Z`} {...common} />;
+    }
+    // ------------------------------------------------ UML
+    case 'class':
+    case 'interface': {
+      const head = Math.min(36, h / 3);
+      const mid = head + (h - head) / 2;
+      return (
+        <g {...common}>
+          <rect x={i} y={i} width={W} height={H} />
+          <path d={`M${i},${head} H${w - i} M${i},${mid} H${w - i}`} fill="none" />
+          {/* An interface: the lollipop of a provided interface in its corner. */}
+          {shape === 'interface' && <circle cx={w - 9} cy={Math.min(9, head / 2)} r={Math.min(4.5, head / 4)} fill="none" />}
+        </g>
+      );
+    }
+    case 'actor':
+    case 'actor-lifeline': {
+      // A stick figure over its name; a lifeline drops from it.
+      const fig = shape === 'actor' ? h - 18 : Math.min(54, h * 0.6);
+      const r = fig * 0.13;
+      const cx = w / 2;
+      const neck = r * 2 + i;
+      const hip = fig * 0.62;
+      const arm = Math.min(w / 2 - i, fig * 0.3);
+      return (
+        <g {...common} fill="none">
+          <circle cx={cx} cy={r + i} r={r} fill={fill} />
+          <path d={`M${cx},${neck} V${hip} M${cx - arm},${fig * 0.38} H${cx + arm} M${cx},${hip} L${cx - arm * 0.8},${fig} M${cx},${hip} L${cx + arm * 0.8},${fig}`} />
+          {shape === 'actor-lifeline' && <path d={`M${cx},${fig + 20} V${h - i}`} strokeDasharray="6 4" />}
+        </g>
+      );
+    }
+    case 'component': {
+      // UML's component icon in the top right corner.
+      const x = w - 24;
+      return (
+        <g {...common}>
+          <rect x={i} y={i} width={W} height={H} />
+          <rect x={x} y={7} width={14} height={16} fill="none" />
+          <rect x={x - 3} y={10} width={6} height={3} />
+          <rect x={x - 3} y={17} width={6} height={3} />
+        </g>
+      );
+    }
+    case 'initial':
+      return <ellipse cx={w / 2} cy={h / 2} rx={W / 2} ry={H / 2} {...common} fill={stroke} />;
+    case 'final':
+      return (
+        <g {...common}>
+          <ellipse cx={w / 2} cy={h / 2} rx={W / 2} ry={H / 2} />
+          <ellipse cx={w / 2} cy={h / 2} rx={W / 2 - 5} ry={H / 2 - 5} fill={stroke} />
+        </g>
+      );
+    case 'bar':
+      return <rect x={i} y={i} width={W} height={H} rx={1.5} {...common} fill={stroke} />;
+    case 'box3d': {
+      const d = Math.min(12, w / 6, h / 4);
+      return (
+        <g {...common}>
+          <path d={`M${i},${d} L${d},${i} H${w - i} V${h - d} L${w - d},${h - i} H${i} Z`} />
+          <path d={`M${i},${d} H${w - d} L${w - i},${i} M${w - d},${d} V${h - i}`} fill="none" />
+        </g>
+      );
+    }
+    // ------------------------------------------------ sequence diagrams
+    case 'lifeline': {
+      const head = Math.min(40, h / 3);
+      return (
+        <g {...common}>
+          <rect x={i} y={i} width={W} height={head - i} rx={3} />
+          <path d={`M${w / 2},${head} V${h - i}`} fill="none" strokeDasharray="6 4" />
+        </g>
+      );
+    }
+    case 'activation':
+      return <rect x={i} y={i} width={W} height={H} {...common} />;
+    case 'fragment': {
+      // A frame with its operator (loop, alt, opt) in a tab at the top left.
+      const tw = Math.min(70, w * 0.4);
+      const th = Math.min(22, h / 3);
+      return (
+        <g {...common}>
+          <rect x={i} y={i} width={W} height={H} fill="none" />
+          <path d={`M${i},${th} H${tw - 8} L${tw},${th - 8} V${i}`} fill="none" />
+        </g>
+      );
+    }
+    case 'destroy':
+      return <path d={`M${i},${i} L${w - i},${h - i} M${w - i},${i} L${i},${h - i}`} {...common} fill="none" />;
     default:
       return <rect x={i} y={i} width={W} height={H} rx={radius ?? 5} {...common} />;
   }
 }
+
+/** Shapes too small to hold their name: it shows as a tooltip instead. */
+export const SILENT_SHAPES: ReadonlySet<string> = new Set(['initial', 'final', 'bar', 'activation', 'destroy'])
 
 /**
  * A block arrow (draw.io's single and double arrows) filling a w×h box: a shaft
@@ -177,8 +294,30 @@ function blockArrow(shape: string, w: number, h: number, i: number): string {
 }
 
 /** Where the label sits inside a shape, as padding of the text box. */
-export function labelInsets(shape: string): { top: number; bottom: number; side: number } {
+export function labelInsets(shape: string, h = 60): { top: number; bottom: number; side: number; start?: boolean } {
   switch (shape) {
+    // The name sits in the top compartment, the head, or under the figure.
+    case 'class':
+    case 'interface':
+      return { top: 3, bottom: Math.max(3, h - Math.min(36, h / 3)), side: 18 };
+    case 'lifeline':
+      return { top: 2, bottom: Math.max(4, h - Math.min(40, h / 3)), side: 8 };
+    case 'actor':
+      return { top: Math.max(4, h - 18), bottom: 0, side: 2 };
+    case 'actor-lifeline': {
+      const fig = Math.min(54, h * 0.6);
+      return { top: fig + 2, bottom: Math.max(0, h - fig - 20), side: 2 };
+    }
+    case 'fragment':
+      return { top: 3, bottom: Math.max(4, h - Math.min(22, h / 3)), side: 8, start: true };
+    case 'note':
+      return { top: 4, bottom: 4, side: 12 };
+    case 'step':
+      return { top: 4, bottom: 4, side: 22 };
+    case 'callout':
+      return { top: 4, bottom: 16, side: 10 };
+    case 'component':
+      return { top: 4, bottom: 4, side: 30 };
     case 'person':
       return { top: 34, bottom: 4, side: 8 };
     case 'cylinder':

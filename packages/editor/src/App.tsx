@@ -1,5 +1,5 @@
 import type { Diagnostic, EditOp, Element } from '@abstractify/core';
-import { ADVANCED_SHAPES, withDefinitions } from '@abstractify/core';
+import { CORE_SHAPES, withDefinitions } from '@abstractify/core';
 import type { ElementInfo } from '@abstractify/viewer/data';
 import type { Arrange, OrderChange } from '@abstractify/layout';
 import { Details, Search } from '@abstractify/viewer/app';
@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BottomPanel, type PanelTab } from './BottomPanel';
 import type { TextFocus } from './DslEditor';
 import { clipOf, pasteMoves, type Clip } from './clipboard';
-import { childIds, dropParent, kindChoices, matchKinds, moduleName, parentOf, quickSpot, shapeChoices, slug, uniqueId, type KindChoice } from './edits';
+import { childIds, dropParent, kindChoices, matchKinds, moduleName, palettes, parentOf, quickSpot, shapeChoices, slug, uniqueId, type KindChoice } from './edits';
 import { ContextMenu, type MenuItem } from './ContextMenu';
 import { ArrowProperties, ConnectionProperties, DiagramProperties, ElementProperties } from './PropertiesPanel';
 import type { AnchorSet } from './model';
@@ -186,10 +186,12 @@ export function App({ ws }: { ws: Workspace }) {
   );
 
   const create = useCallback(
-    (kind: string, parent: string, at: { x: number; y: number }) => {
+    (dragged: string, parent: string, at: { x: number; y: number }, named?: string) => {
       if (!diagramModel) return;
+      // A palette may name a shape its own way (UML's "Use case" is an oval): `kind::name`.
+      const [kind, paletteName] = dragged.split('::') as [string, string | undefined];
       const choice = choices.find((c) => c.name === kind);
-      const label = choice?.label ?? kind;
+      const label = named ?? paletteName ?? choice?.label ?? kind;
       const { id, path } = freshPath(parent, label);
       const r = ws.edit(file, [{ op: 'addElement', parent, id, kind, label }], {
         status: `added ${label}`,
@@ -936,7 +938,7 @@ export function App({ ws }: { ws: Workspace }) {
             <div className="canvas-wrap">{view && <Canvas key={key(current.file, current.view)} bundle={bundle} view={view} selected={current.selected} hovered={hovered} actions={actions} centerOn={centerOn} editing={editing} />}</div>
             {quick && editing && (
               <QuickPicker
-                shapes={shapeChoices(choices, 'general')}
+                shapes={shapeChoices(choices, 'Basic')}
                 same={elementOf(nodeOf(quick.node)?.element)}
                 at={quick}
                 onPick={(kind) => quickAdd(quick.node, quick.side, { kind })}
@@ -947,11 +949,11 @@ export function App({ ws }: { ws: Workspace }) {
             {menu && menuItems.length > 0 && <ContextMenu items={menuItems} screen={menu.screen} onClose={() => setMenu(undefined)} />}
             {picker && (
               <Picker
-                choices={shapeChoices(choices)}
+                choices={choices}
                 screen={picker.screen}
                 onPick={(c) => {
                   setPicker(undefined);
-                  create(c.name, picker.parent, picker.at);
+                  create(c.name, picker.parent, picker.at, c.label);
                 }}
                 onClose={() => setPicker(undefined)}
               />
@@ -1070,6 +1072,9 @@ const TILE: Record<string, [number, number]> = {
   circle: [34, 34], person: [26, 36], diamond: [40, 34], cylinder: [30, 36], document: [34, 38],
   or: [32, 32], sum: [32, 32], tape: [34, 32], cross: [32, 32], collate: [30, 34], switch: [34, 34], sort: [40, 34], corner: [32, 32], tee: [34, 32],
   'arrow-up': [26, 38], 'arrow-down': [26, 38], 'double-arrow-v': [26, 38], 'off-page': [32, 36], 'loop-limit': [40, 30],
+  note: [32, 36], text: [40, 20], class: [36, 38], interface: [36, 38], actor: [28, 40], component: [40, 30], box3d: [40, 32],
+  initial: [18, 18], final: [20, 20], bar: [40, 6], destroy: [18, 18],
+  lifeline: [26, 40], 'actor-lifeline': [22, 40], activation: [10, 36], fragment: [42, 32],
 };
 
 /** draw.io's Appearance switch: follows the computer, or light, or dark (kept in the browser). */
@@ -1109,63 +1114,87 @@ function ThemeButton() {
 }
 
 /** One shape to drag onto the canvas, drawn as it looks. */
+/** Bare text has no outline: its icon is a letter. */
+function TextGlyph({ w, h }: { w: number; h: number }) {
+  return (
+    <text x={w / 2} y={h / 2} textAnchor="middle" dominantBaseline="central" fill="currentColor" fontSize={Math.min(22, h * 1.1)} fontWeight={600} fontFamily="Georgia, serif">
+      T
+    </text>
+  );
+}
+
 function ShapeTile({ c }: { c: KindChoice }) {
   const [w, h] = TILE[c.name] ?? [44, 30];
   return (
-    <li draggable title={`${c.label}: drag onto the canvas`} aria-label={c.label} onDragStart={(e) => (e.dataTransfer.setData(KIND_MIME, c.name), (e.dataTransfer.effectAllowed = 'copy'))}>
+    <li draggable title={c.label} aria-label={c.label} onDragStart={(e) => (e.dataTransfer.setData(KIND_MIME, c.label === CORE_SHAPES[c.name] ? c.name : `${c.name}::${c.label}`), (e.dataTransfer.effectAllowed = 'copy'))}>
       <svg width={48} height={40} viewBox={`${-(48 - w) / 2} ${-(40 - h) / 2} 48 40`} aria-hidden="true">
         {c.name === 'container' ? (
           <>
             <rect x={0.75} y={0.75} width={w - 1.5} height={h - 1.5} rx={4} fill="none" stroke="currentColor" strokeWidth={1.3} strokeDasharray="3 2" />
             <line x1={0.75} y1={8} x2={w - 0.75} y2={8} stroke="currentColor" strokeWidth={1} />
           </>
+        ) : c.name === 'text' ? (
+          <TextGlyph w={w} h={h} />
         ) : (
           <ShapeOutline shape={c.shape} w={w} h={h} fill="none" stroke="currentColor" strokeWidth={1.3} />
         )}
       </svg>
-      <span>{c.label}</span>
     </li>
   );
 }
 
-/** The shapes to drag onto the canvas: draw.io's General palette, then its Advanced one (folded, as draw.io keeps it). */
+/**
+ * The shapes to drag onto the canvas, in palettes (draw.io's libraries): Basic
+ * open, the others folded until opened (remembered). Pictures only: the name
+ * shows on hover, and the search finds shapes by it.
+ */
 function Library({ choices }: { choices: KindChoice[] }) {
-  const [advanced, setAdvanced] = useState(() => localStorage.getItem('abstractify.advanced') === 'open');
-  useEffect(() => localStorage.setItem('abstractify.advanced', advanced ? 'open' : 'closed'), [advanced]);
-  const more = shapeChoices(choices, 'advanced');
+  const [open, setOpen] = useState<Record<string, boolean>>(() => {
+    try {
+      const kept = JSON.parse(localStorage.getItem('abstractify.palettes') ?? 'null');
+      if (kept && typeof kept === 'object') return kept;
+    } catch {
+      /* not kept yet */
+    }
+    return { Basic: true, Advanced: localStorage.getItem('abstractify.advanced') === 'open' };
+  });
+  useEffect(() => localStorage.setItem('abstractify.palettes', JSON.stringify(open)), [open]);
   return (
     <section className="library">
-      <h3>Shapes</h3>
-      <ul className="shape-grid">
-        {shapeChoices(choices, 'general').map((c) => (
-          <ShapeTile key={c.name} c={c} />
-        ))}
-        <li className="arrow-tile" draggable title="Arrow: drag onto the canvas. It becomes a connection once both ends are on shapes" aria-label="Arrow" onDragStart={(e) => (e.dataTransfer.setData(ARROW_MIME, 'arrow'), (e.dataTransfer.effectAllowed = 'copy'))}>
-          <svg width={48} height={40} viewBox="0 0 48 40" aria-hidden="true">
-            <line x1={6} y1={20} x2={38} y2={20} stroke="currentColor" strokeWidth={1.4} />
-            <path d="M36,15 L44,20 L36,25 z" fill="currentColor" />
-          </svg>
-          <span>Arrow</span>
-        </li>
-      </ul>
-      {more.length > 0 && (
-        <div className={`library-more${advanced ? ' open' : ''}`}>
-          <h3>
-            <button className="section-toggle" aria-expanded={advanced} onClick={() => setAdvanced((o) => !o)}>
-              <span className="chevron" aria-hidden="true">›</span>
-              Advanced
-            </button>
-          </h3>
-          {advanced && (
-            <ul className="shape-grid">
-              {more.map((c) => (
-                <ShapeTile key={c.name} c={c} />
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
+      {palettes(choices).map((p) => {
+        const shown = open[p.name] ?? p.name === 'Basic';
+        return (
+          <div key={p.name} className={`library-group${shown ? ' open' : ''}`}>
+            <h3>
+              <button className="section-toggle" aria-expanded={shown} onClick={() => setOpen((o) => ({ ...o, [p.name]: !shown }))}>
+                <span className="chevron" aria-hidden="true">›</span>
+                {p.name}
+              </button>
+            </h3>
+            {shown && (
+              <ul className="shape-grid" aria-label={`${p.name} shapes`}>
+                {p.items.map((c) => (
+                  <ShapeTile key={`${c.name}:${c.label}`} c={c} />
+                ))}
+                {(p.name === 'Basic' || p.name === 'Sequence') && <ArrowTile label={p.name === 'Sequence' ? 'Message' : 'Arrow'} />}
+              </ul>
+            )}
+          </div>
+        );
+      })}
     </section>
+  );
+}
+
+/** The palette's arrow: dropped, a loose arrow that becomes a connection once both ends are on shapes. */
+function ArrowTile({ label }: { label: string }) {
+  return (
+    <li className="arrow-tile" draggable title={`${label}: drag onto the canvas. It becomes a connection once both ends are on shapes`} aria-label={label} onDragStart={(e) => (e.dataTransfer.setData(ARROW_MIME, 'arrow'), (e.dataTransfer.effectAllowed = 'copy'))}>
+      <svg width={40} height={34} viewBox="0 0 48 40" aria-hidden="true">
+        <line x1={6} y1={20} x2={38} y2={20} stroke="currentColor" strokeWidth={1.4} />
+        <path d="M36,15 L44,20 L36,25 z" fill="currentColor" />
+      </svg>
+    </li>
   );
 }
 
@@ -1187,7 +1216,7 @@ function QuickPicker({ shapes, same, at, onPick, onStay, onLeave }: { shapes: Ki
         return (
           <button key={c.name} role="menuitem" className={i === 0 && same ? 'same' : ''} title={`${c.label}, connected`} onClick={() => onPick(c.name)}>
             <svg width={32} height={28} viewBox={`${-(32 - tw * 0.62) / 2} ${-(28 - th * 0.62) / 2} 32 28`} aria-hidden="true">
-              <ShapeOutline shape={c.name === 'container' ? 'rectangle' : c.shape} w={tw * 0.62} h={th * 0.62} fill="none" stroke="currentColor" strokeWidth={1.3} />
+              {c.name === 'text' ? <TextGlyph w={tw * 0.62} h={th * 0.62} /> : <ShapeOutline shape={c.name === 'container' ? 'rectangle' : c.shape} w={tw * 0.62} h={th * 0.62} fill="none" stroke="currentColor" strokeWidth={1.3} />}
             </svg>
           </button>
         );
@@ -1243,13 +1272,10 @@ const PICKER_COLS = 6;
 function Picker({ choices, screen, onPick, onClose }: { choices: KindChoice[]; screen: { x: number; y: number }; onPick: (c: KindChoice) => void; onClose: () => void }) {
   const [q, setQ] = useState('');
   const [i, setI] = useState(0);
-  const shown = q.trim() ? matchKinds(choices, q) : choices;
-  const groups = q.trim()
-    ? [{ title: '', items: shown }]
-    : [
-        { title: 'General', items: shown.filter((c) => !ADVANCED_SHAPES.includes(c.name)) },
-        { title: 'Advanced', items: shown.filter((c) => ADVANCED_SHAPES.includes(c.name)) },
-      ].filter((g) => g.items.length);
+  const all = palettes(choices);
+  // Searching: every palette's shapes once each (a shape may have another name in another palette).
+  const flat = all.flatMap((p) => p.items).filter((c, n, list) => list.findIndex((x) => x.name === c.name && x.label === c.label) === n);
+  const groups = q.trim() ? [{ title: '', items: matchKinds(flat, q) }] : all.map((p) => ({ title: p.name, items: p.items }));
   const order = groups.flatMap((g) => g.items);
   const w = PICKER_COLS * 44 + 30; // the grid, the padding and a scrollbar
   const left = Math.max(4, Math.min(screen.x, innerWidth - w - 4));
@@ -1280,9 +1306,9 @@ function Picker({ choices, screen, onPick, onClose }: { choices: KindChoice[]; s
                 const n = order.indexOf(c);
                 const [tw, th] = TILE[c.shape] ?? [44, 30];
                 return (
-                  <button key={c.name} role="option" aria-selected={n === i} aria-label={c.label} title={c.label} className={n === i ? 'active' : ''} onMouseDown={(e) => e.preventDefault()} onMouseEnter={() => setI(n)} onClick={() => onPick(c)}>
+                  <button key={`${c.name}:${c.label}`} role="option" aria-selected={n === i} aria-label={c.label} title={c.label} className={n === i ? 'active' : ''} onMouseDown={(e) => e.preventDefault()} onMouseEnter={() => setI(n)} onClick={() => onPick(c)}>
                     <svg width={36} height={30} viewBox={`${-(36 - tw * 0.7) / 2} ${-(30 - th * 0.7) / 2} 36 30`} aria-hidden="true">
-                      <ShapeOutline shape={c.name === 'container' ? 'rectangle' : c.shape} w={tw * 0.7} h={th * 0.7} fill="none" stroke="currentColor" strokeWidth={1.3} />
+                      {c.name === 'text' ? <TextGlyph w={tw * 0.7} h={th * 0.7} /> : <ShapeOutline shape={c.name === 'container' ? 'rectangle' : c.shape} w={tw * 0.7} h={th * 0.7} fill="none" stroke="currentColor" strokeWidth={1.3} />}
                     </svg>
                   </button>
                 );

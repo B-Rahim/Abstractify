@@ -207,3 +207,11 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
 .abs-arrow .arrow-line { stroke: var(--edge); stroke-width: 1.6; fill: none; }
 .abs-arrow.selected .arrow-line { stroke: var(--accent); stroke-width: 2.4; }
 .abs-arrow .arrow-label { font-size: 12px; fill: var(--ink); paint-order: stroke; stroke: var(--bg); stroke-width: 3px; stroke-linejoin: round; }
+
+/* A sequence fragment holding parts: its operator (loop, alt, opt) in a tab at the top left. */
+.frame-fragment { border-radius: 0; }
+.frame-fragment > .frame-title { left: 0; top: 0; right: auto; padding: 3px 14px 3px 10px; border-right: 1.2px solid var(--frame-line); border-bottom: 1.2px solid var(--frame-line); border-bottom-right-radius: 9px; }
+/* Bare text: its box shows only while hovered or selected, so it can be found. */
+.shape-text .text-box { stroke: transparent; }
+.shape-text:hover .text-box, .shape-text.state-selected .text-box { stroke: var(--accent); stroke-dasharray: 3 3; }
+.node-text[hidden] { display: none; }

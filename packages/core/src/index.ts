@@ -1,6 +1,6 @@
 export * from './diagnostics.js';
 export * from './model.js';
-export { ADVANCED_SHAPES, CORE_SHAPES, STYLE_KEYS } from './kinds.js';
+export { ADVANCED_SHAPES, CORE_SHAPES, SHAPE_CATEGORIES, STYLE_KEYS, type PaletteItem } from './kinds.js';
 export { parseFile, type ParsedFile } from './parse.js';
 export { formatText, type FormatResult } from './format.js';
 export { buildProject, type ProjectInput, type SourceFile } from './build.js';

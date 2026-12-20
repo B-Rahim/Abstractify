@@ -23,20 +23,26 @@ describe('palettes and the Kind list', () => {
   const project = buildProject({ name: 't', root: 'main.abs', libraries: ['hardware', 'software'], files: [{ file: 'main.abs', text: 'a = rectangle\nb = arrow-right "Next"\nc = or\n' }, LIBS] } as unknown as ProjectInput);
   const all = kindChoices(project);
 
-  it("splits the core shapes into draw.io's General and Advanced palettes", () => {
-    const general = shapeChoices(all, 'general').map((c) => c.name);
-    const advanced = shapeChoices(all, 'advanced').map((c) => c.name);
-    expect(general).toContain('rectangle');
-    expect(general).toContain('container');
-    expect(general).not.toContain('or');
+  it('offers the palettes in order, Basic first, with UML names for shared shapes', () => {
+    const basic = shapeChoices(all, 'Basic').map((c) => c.name);
+    const advanced = shapeChoices(all, 'Advanced').map((c) => c.name);
+    expect(basic).toContain('rectangle');
+    expect(basic).toContain('container');
+    expect(basic).not.toContain('or');
     expect(advanced).toEqual([...ADVANCED_SHAPES]);
-    expect([...general, ...advanced].sort()).toEqual(shapeChoices(all).map((c) => c.name).sort());
+    const uml = shapeChoices(all, 'UML');
+    expect(uml.find((c) => c.name === 'oval')!.label).toBe('Use case');
+    expect(shapeChoices(all, 'Basic').find((c) => c.name === 'oval')!.label).toBe('Oval');
+    // Every core shape is in some palette.
+    const inPalettes = new Set(['Basic', 'Advanced', 'UML', 'Sequence'].flatMap((p) => shapeChoices(all, p).map((c) => c.name)));
+    expect([...inPalettes].sort()).toEqual(shapeChoices(all).map((c) => c.name).sort());
   });
 
-  it('offers only shapes for a kind, and the current kind when it is something else', () => {
+  it('offers only shapes for a kind, each once, and the current kind when it is something else', () => {
     const shapesOnly = kindGroups(all, { name: 'rectangle', label: 'Rectangle' });
-    expect(shapesOnly.map((g) => g.label)).toEqual(['General', 'Advanced']);
+    expect(shapesOnly.map((g) => g.label)).toEqual(['Basic', 'Advanced', 'UML', 'Sequence']);
     const names = shapesOnly.flatMap((g) => g.kinds.map((k) => k.name));
+    expect(new Set(names).size).toBe(names.length);
     expect(names.some((n) => all.find((c) => c.name === n)?.group !== 'shape')).toBe(false);
     const mcu = kindGroups(all, { name: 'mcu', label: 'Microcontroller' });
     expect(mcu[0]).toEqual({ label: 'Current', kinds: [{ name: 'mcu', label: 'Microcontroller' }] });
