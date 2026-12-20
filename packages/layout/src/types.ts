@@ -5,6 +5,12 @@ export interface View {
   /** File of the diagram the view belongs to. */
   diagram: string;
   title: string;
+  /**
+   * Where the view's content starts, when a part was dragged left of or above
+   * 0 (draw.io's endless canvas); absent means 0. `width` and `height` run from here.
+   */
+  x?: number;
+  y?: number;
   width: number;
   height: number;
   /** Parents before children, so renderers can draw frames first. */

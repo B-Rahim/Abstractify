@@ -47,7 +47,7 @@ Otherwise `measureView` gives the sizes ELK would. That makes a reconcile take 2
 
 **Geometry rules:**
 - Whole pixels everywhere, so positions relative to a frame add up exactly.
-- No negative coordinates: a top-level node that a frame pushed past the margin is moved back.
+- No negative coordinates from the layout itself: a top-level node that a frame pushed past the margin is moved back, and new nodes are placed inside the margin. *Changed 2026-12-20:* a node a human drags left of or above 0 stays there (draw.io's endless canvas). The view then records where its content starts (`View.x`, `View.y`), and its size runs from there, so nothing is left out of it. This was the reason for the old clamp: the size used to be measured from 0 only.
 - Ports of a kept node stay on their side.
 - Up to 2 px short of a frame's padding counts as rounding, not a reason to grow.
 - The view's size covers label boxes. It keeps its previous size while that fits with no more than the margin to spare.

@@ -421,10 +421,16 @@ export function withRoutes(input: View, prev: View | undefined, force: ReadonlyS
   });
   const xs = [...view.nodes.map((n) => n.x + n.width), ...edges.flatMap((e) => [...e.points.map((p) => p.x), ...(e.labelBox ? [e.labelBox.x + e.labelBox.width] : [])])];
   const ys = [...view.nodes.map((n) => n.y + n.height), ...edges.flatMap((e) => [...e.points.map((p) => p.y), ...(e.labelBox ? [e.labelBox.y + e.labelBox.height] : [])])];
-  const need = { w: Math.ceil(Math.max(0, ...xs)), h: Math.ceil(Math.max(0, ...ys)) };
+  // The view starts at 0, or further left and up where a part was dragged there, with the margin around it.
+  const lefts = [...view.nodes.map((n) => n.x), ...edges.flatMap((e) => [...e.points.map((p) => p.x), ...(e.labelBox ? [e.labelBox.x] : [])])];
+  const tops = [...view.nodes.map((n) => n.y), ...edges.flatMap((e) => [...e.points.map((p) => p.y), ...(e.labelBox ? [e.labelBox.y] : [])])];
+  const ox = Math.min(0, Math.floor(Math.min(...lefts, MARGIN) - MARGIN));
+  const oy = Math.min(0, Math.floor(Math.min(...tops, MARGIN) - MARGIN));
+  const need = { w: Math.ceil(Math.max(0, ...xs)) - ox, h: Math.ceil(Math.max(0, ...ys)) - oy };
   // The previous size stays while it covers everything with no more than the margin to spare.
   const size = (want: number, was: number | undefined) => (was !== undefined && was >= want && was <= want + MARGIN ? was : want + MARGIN);
-  return { ...view, edges, width: size(need.w, prev?.width), height: size(need.h, prev?.height) };
+  const { x: _x, y: _y, ...rest } = view;
+  return { ...rest, ...(ox ? { x: ox } : {}), ...(oy ? { y: oy } : {}), edges, width: size(need.w, (prev?.x ?? 0) === ox ? prev?.width : undefined), height: size(need.h, (prev?.y ?? 0) === oy ? prev?.height : undefined) };
 }
 
 const rectOf = (n: { x: number; y: number; width: number; height: number }): Rect => ({ x: n.x, y: n.y, width: n.width, height: n.height });
