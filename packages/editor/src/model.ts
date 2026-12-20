@@ -1,5 +1,5 @@
 import { applyEdits, buildProject, type Diagnostic, type EditOp, type EditResult, type Project, type SourceFile } from '@abstractify/core';
-import { addArrow, applyIdDeltas, arrangeMoves, type Arrange, buildBundle, moveArrow, moveNodes, removeArrows, reorderNodes, resizeNode, setAnchor, setBends, type OrderChange, setArrowEnd, upgradeSidecar, type Anchor, type ArrowEnd, type NodeMove, type Sidecar, type View, type ViewerBundle } from '@abstractify/layout';
+import { addArrow, applyIdDeltas, arrangeMoves, type Arrange, buildBundle, moveArrow, moveNodes, removeArrows, reorderNodes, resizeNode, setAnchor, setBends, type OrderChange, setArrowEnd, setArrowLook, upgradeSidecar, type Anchor, type ArrowEnd, type ArrowLook, type NodeMove, type Sidecar, type View, type ViewerBundle } from '@abstractify/layout';
 import type { Change, LayoutFor, Snapshot, WriteResult } from './api';
 
 /** Layout sidecar of a diagram file: `system.abs` → `system.layout.json` (as the CLI names it). */
@@ -70,6 +70,7 @@ export type ArrowChange =
   | { op: 'add'; source: ArrowEnd; target: ArrowEnd }
   | { op: 'end'; id: string; end: 'source' | 'target'; to: ArrowEnd }
   | { op: 'move'; id: string; dx: number; dy: number }
+  | { op: 'look'; id: string; look: ArrowLook; label: string }
   | { op: 'remove'; ids: string[] };
 
 /** Applies a placement to a laid-out sidecar; what is not in the view is skipped. */
@@ -493,8 +494,9 @@ export class EditorModel {
     if (c.op === 'add') ({ sidecar: next, id } = addArrow(sc, view, c.source, c.target));
     else if (c.op === 'end') next = setArrowEnd(sc, view, c.id, c.end, c.to);
     else if (c.op === 'move') next = moveArrow(sc, view, c.id, c.dx, c.dy);
+    else if (c.op === 'look') next = setArrowLook(sc, view, c.id, c.look);
     else next = removeArrows(sc, view, c.ids);
-    this.changeLayout(file, c.op === 'add' ? 'added an arrow' : c.op === 'remove' ? 'deleted an arrow' : 'moved an arrow', next);
+    this.changeLayout(file, c.op === 'add' ? 'added an arrow' : c.op === 'remove' ? 'deleted an arrow' : c.op === 'look' ? c.label : 'moved an arrow', next);
     return id;
   }
 

@@ -12,7 +12,7 @@ import { BottomPanel, type PanelTab } from './BottomPanel';
 import type { TextFocus } from './DslEditor';
 import { childIds, kindChoices, matchKinds, moduleName, parentOf, quickSpot, shapeChoices, slug, uniqueId, type KindChoice } from './edits';
 import { ContextMenu, type MenuItem } from './ContextMenu';
-import { ConnectionProperties, DiagramProperties, ElementProperties } from './PropertiesPanel';
+import { ArrowProperties, ConnectionProperties, DiagramProperties, ElementProperties } from './PropertiesPanel';
 import type { AnchorSet } from './model';
 import type { Workspace } from './workspace';
 
@@ -369,14 +369,22 @@ export function App({ ws }: { ws: Workspace }) {
         const from = s.node !== undefined ? elementAt(s.node) : undefined;
         const toEl = t.node !== undefined ? elementAt(t.node) : undefined;
         if (from && toEl && from !== toEl) {
-          const r = ws.edit(file, [{ op: 'connect', from: endpoint(from, s.port), to: endpoint(toEl, t.port) }], {
+          // Its label, arrowheads and line style go with it into the connection.
+          const connect: EditOp = { op: 'connect', from: endpoint(from, s.port), to: endpoint(toEl, t.port), ...(a.label ? { label: a.label } : {}), ...(a.direction ? { direction: a.direction } : {}) };
+          const look = Object.entries(a.style ?? {});
+          const at = (p: string, port: string | undefined) => (port ? `${p}.${port}` : p);
+          const id = `${at(from, s.port)}${a.direction === 'both' ? '<->' : a.direction === 'none' ? '--' : '->'}${at(toEl, t.port)}`;
+          const styled: EditOp[] = look.map(([k, v]) => ({ op: 'setConnectionAttribute', id, key: `style.${k}`, value: v }));
+          const tryEdit = (ops: EditOp[]) => ws.edit(file, ops, {
             status: `the arrow is now a connection: ${endLabel(from, s.port)} → ${endLabel(toEl, t.port)}`,
             place: (res) => {
               const connection = res.created.connections[0];
               const anchors: AnchorSet[] = connection ? [...(s.anchor ? [{ connection, end: 'source' as const, anchor: s.anchor }] : []), ...(t.anchor ? [{ connection, end: 'target' as const, anchor: t.anchor }] : [])] : [];
-              return { view: current.view, anchors, removeArrows: [id] };
+              return { view: current.view, anchors, removeArrows: [a.id] };
             },
           });
+          // The style needs the new connection's id: if it is not the expected one, the connection is made plain.
+          const r = (look.length && tryEdit([connect, ...styled]).ok ? { ok: true } : undefined) ?? tryEdit([connect]);
           if (r.ok) return setSelectedArrow(undefined);
         }
         ws.arrows(file, current.view, { op: 'end', id, end, to: next });
@@ -690,6 +698,7 @@ export function App({ ws }: { ws: Workspace }) {
   }, [bundle, current, elementOf]);
 
   const diagram = project.diagrams.find((d) => d.file === current.file);
+  const selectedArrowInfo = selectedArrow ? view?.arrows?.find((x) => x.id === selectedArrow) : undefined;
   const selectedInfo = elementOf(nodeOf(current.selected)?.element ?? current.selected);
   // ------------------------------------------------------------ properties panel
   /** The selected element as written (inline style, tech…), for the properties panel. */
@@ -840,7 +849,15 @@ export function App({ ws }: { ws: Workspace }) {
             </div>
           )}
           {editing && editableSelection.length > 1 && <ArrangeBar count={editableSelection.length} onArrange={arrange} />}
-          {selectedConn && diagramModel ? (
+          {selectedArrowInfo && editing ? (
+            <ArrowProperties
+              key={selectedArrowInfo.id}
+              arrow={selectedArrowInfo}
+              onLook={(look, what) => ws.arrows(file, current.view, { op: 'look', id: selectedArrowInfo.id, look, label: what })}
+              onDelete={remove}
+              onClose={() => setSelectedArrow(undefined)}
+            />
+          ) : selectedConn && diagramModel ? (
             <ConnectionProperties
               key={selectedConn.id}
               conn={selectedConn}
@@ -1081,39 +1098,64 @@ function ArrangeBar({ count, onArrange }: { count: number; onArrange: (how: Arra
   );
 }
 
-/** Quick picker on double-click: type to filter, Enter to add. */
+/**
+ * The shape picker on double-click (draw.io): a search box over pictures of
+ * the shapes, General then Advanced. Type to filter, arrows to move, Enter to add.
+ */
+const PICKER_COLS = 6;
 function Picker({ choices, screen, onPick, onClose }: { choices: KindChoice[]; screen: { x: number; y: number }; onPick: (c: KindChoice) => void; onClose: () => void }) {
   const [q, setQ] = useState('');
   const [i, setI] = useState(0);
-  const shown = matchKinds(choices, q).slice(0, 40);
-  const left = Math.min(screen.x, innerWidth - 270);
-  const top = Math.min(screen.y, innerHeight - 320);
+  const shown = q.trim() ? matchKinds(choices, q) : choices;
+  const groups = q.trim()
+    ? [{ title: '', items: shown }]
+    : [
+        { title: 'General', items: shown.filter((c) => !ADVANCED_SHAPES.includes(c.name)) },
+        { title: 'Advanced', items: shown.filter((c) => ADVANCED_SHAPES.includes(c.name)) },
+      ].filter((g) => g.items.length);
+  const order = groups.flatMap((g) => g.items);
+  const w = PICKER_COLS * 44 + 30; // the grid, the padding and a scrollbar
+  const left = Math.max(4, Math.min(screen.x, innerWidth - w - 4));
+  const top = Math.max(4, Math.min(screen.y, innerHeight - 380));
+  const current = order[i];
   return (
-    <div className="picker" style={{ left, top }} role="dialog" aria-label="Add an element">
+    <div className="picker" style={{ left, top, width: w }} role="dialog" aria-label="Add a shape">
       <input
         autoFocus
-        placeholder="Add… (type a kind)"
-        aria-label="Kind"
+        placeholder="Search shapes"
+        aria-label="Search shapes"
         value={q}
         onChange={(e) => (setQ(e.target.value), setI(0))}
         onBlur={(e) => !e.currentTarget.parentElement?.contains(e.relatedTarget) && onClose()}
         onKeyDown={(e) => {
-          if (e.key === 'ArrowDown') (e.preventDefault(), setI((v) => Math.min(v + 1, shown.length - 1)));
-          else if (e.key === 'ArrowUp') (e.preventDefault(), setI((v) => Math.max(v - 1, 0)));
-          else if (e.key === 'Enter' && shown[i]) onPick(shown[i]);
+          const move = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: PICKER_COLS, ArrowUp: -PICKER_COLS }[e.key];
+          if (move) (e.preventDefault(), setI((v) => Math.max(0, Math.min(order.length - 1, v + move))));
+          else if (e.key === 'Enter' && current) onPick(current);
           else if (e.key === 'Escape') onClose();
         }}
       />
-      <ul>
-        {shown.map((c, n) => (
-          <li key={c.name}>
-            <button className={n === i ? 'active' : ''} onMouseDown={(e) => e.preventDefault()} onClick={() => onPick(c)}>
-              {c.label}
-              {ADVANCED_SHAPES.includes(c.name) && <span className="k-group">advanced</span>}
-            </button>
-          </li>
+      <div className="picker-body">
+        {groups.map((g) => (
+          <section key={g.title || 'found'}>
+            {g.title && <h4>{g.title}</h4>}
+            <div className="picker-grid" role="listbox" aria-label={g.title || 'Shapes found'}>
+              {g.items.map((c) => {
+                const n = order.indexOf(c);
+                const [tw, th] = TILE[c.shape] ?? [44, 30];
+                return (
+                  <button key={c.name} role="option" aria-selected={n === i} aria-label={c.label} title={c.label} className={n === i ? 'active' : ''} onMouseDown={(e) => e.preventDefault()} onMouseEnter={() => setI(n)} onClick={() => onPick(c)}>
+                    <svg width={36} height={30} viewBox={`${-(36 - tw * 0.7) / 2} ${-(30 - th * 0.7) / 2} 36 30`} aria-hidden="true">
+                      <ShapeOutline shape={c.name === 'container' ? 'rectangle' : c.shape} w={tw * 0.7} h={th * 0.7} fill="none" stroke="currentColor" strokeWidth={1.3} />
+                    </svg>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
         ))}
-      </ul>
+        {!order.length && <p className="picker-none">No shape matches “{q}”</p>}
+      </div>
+      <div className="picker-name">{current?.label ?? '\u00a0'}</div>
     </div>
   );
 }

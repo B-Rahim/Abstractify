@@ -481,6 +481,76 @@ export function ConnectionProperties({ conn, style, tagStyles, fromLabel, toLabe
   );
 }
 
+// ---------------------------------------------------------------- loose arrow
+
+type ArrowLookChange = { label?: string | undefined; direction?: 'forward' | 'both' | 'none' | undefined; style?: Record<string, Scalar | undefined> };
+
+/**
+ * A loose arrow (a drawing, not yet a connection): its label, arrowheads and
+ * line style, as draw.io's edge style. Kept in the layout; carried into the
+ * connection it becomes once both ends are on shapes.
+ */
+export function ArrowProperties({ arrow, onLook, onDelete, onClose }: { arrow: { id: string; label?: string; direction?: 'forward' | 'both' | 'none'; style?: Record<string, Scalar> }; onLook: (look: ArrowLookChange, what: string) => void; onDelete: () => void; onClose: () => void }) {
+  const style = arrow.style ?? {};
+  const set = (k: string, v: Scalar | undefined, what: string) => style[k] !== v && onLook({ style: { [k]: v } }, what);
+  const dash = DASHES.find((d) => d.value === style['stroke-dash']);
+  const dir = arrow.direction ?? 'forward';
+  return (
+    <aside className="details" aria-label="Arrow">
+      <div className="d-head">
+        <div>
+          <div className="d-kind">Arrow</div>
+          <h2 className="d-title">{arrow.label || 'Arrow'}</h2>
+          <code className="d-path">{arrow.id}</code>
+        </div>
+        <button className="text-btn" onClick={onClose} aria-label="Close details">
+          ✕
+        </button>
+      </div>
+      <p className="p-note">A drawing: attach both ends to shapes to make it a connection. What is set here goes with it.</p>
+      <div className="p-fields">
+        <section aria-label="Properties">
+          <Row label="Label">
+            <Field label="Label" value={arrow.label ?? ''} placeholder="none" onCommit={(t) => (t.trim() || '') !== (arrow.label ?? '') && onLook({ label: t.trim() || undefined }, t.trim() ? `labelled the arrow ${t.trim()}` : 'cleared the label of the arrow')} />
+          </Row>
+        </section>
+        <section className="p-style" aria-label="Style">
+          <h3>Style</h3>
+          <Row label="Line">
+            <ColorControl label="Line" value={style.stroke} onSet={(v) => set('stroke', v, v ? 'set the arrow colour' : 'cleared the arrow colour')} />
+          </Row>
+          <Row label="Width">
+            <NumberControl label="Line width" value={style['stroke-width']} min={0} max={20} unit="px" onSet={(v) => set('stroke-width', v, 'set the arrow width')} />
+          </Row>
+          <Row label="Pattern">
+            <select className="p-input" aria-label="Line pattern" value={dash ? String(dash.value ?? '') : 'custom'} onChange={(e) => set('stroke-dash', e.target.value ? Number(e.target.value) : undefined, 'set the arrow pattern')}>
+              {DASHES.map((d) => (
+                <option key={d.label} value={d.value ?? ''}>
+                  {d.label}
+                </option>
+              ))}
+              {!dash && <option value="custom">Dash {String(style['stroke-dash'])}</option>}
+            </select>
+          </Row>
+          <Row label="Arrows">
+            <select className="p-input" aria-label="Arrowheads" value={dir} onChange={(e) => onLook({ direction: e.target.value as 'forward' | 'both' | 'none' }, 'set the arrowheads')}>
+              <option value="forward">At the end →</option>
+              <option value="both">Both ends ↔</option>
+              <option value="none">None —</option>
+            </select>
+          </Row>
+          <Row label="Opacity">
+            <NumberControl label="Opacity" value={style.opacity} min={0} max={100} unit="%" scale={100} onSet={(v) => set('opacity', v, 'set the arrow opacity')} />
+          </Row>
+        </section>
+        <button className="text-btn p-delete" onClick={onDelete}>
+          Delete arrow
+        </button>
+      </div>
+    </aside>
+  );
+}
+
 // ---------------------------------------------------------------- diagram
 
 export function DiagramProperties({ title, file, edit }: { title: string; file: string; edit: Edit }) {

@@ -114,7 +114,7 @@ export async function relayoutView(diagram: Diagram, sidecar: Sidecar, viewId: s
 
 export { moveNodes, resizeNode, setAnchor, setBends, applyIdDeltas, type NodeMove } from './edit.js';
 export { anchorPoint, anchorable } from './reconcile.js';
-export { addArrow, fitArrows, moveArrow, removeArrows, setArrowEnd } from './arrows.js';
+export { addArrow, fitArrows, moveArrow, removeArrows, setArrowEnd, setArrowLook } from './arrows.js';
 export { paintOrder, reorderNodes, type OrderChange } from './order.js';
 export { arrangeMoves, TIDY_GAP, type Arrange } from './arrange.js';
 

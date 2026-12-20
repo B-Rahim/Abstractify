@@ -115,4 +115,17 @@ export interface Arrow {
   id: string;
   source: ArrowEnd;
   target: ArrowEnd;
+  /** How it looks (draw.io's edge style): kept with the drawing, and carried into the connection it becomes. */
+  label?: string;
+  /** Arrowheads: at the target (default), at both ends, or none. */
+  direction?: 'forward' | 'both' | 'none';
+  /** Line style, with the DSL's keys: `stroke`, `stroke-width`, `stroke-dash`, `opacity`. */
+  style?: Record<string, string | number | boolean>;
+}
+
+/** A change to how a loose arrow looks; `undefined` clears a value. */
+export interface ArrowLook {
+  label?: string | undefined;
+  direction?: 'forward' | 'both' | 'none' | undefined;
+  style?: Record<string, string | number | boolean | undefined>;
 }

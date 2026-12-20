@@ -1304,9 +1304,23 @@ function Arrows({ arrows, editing, rewire, start, pointer }: { arrows: Arrow[]; 
         {arrows.map((a) => {
           const { source: p, target: q } = ends(a);
           const on = a.id === editing?.selectedArrow;
+          // Its own look (draw.io's edge style); selected, it is drawn in the accent colour.
+          const st = a.style ?? {};
+          const line = {
+            ...(st.stroke !== undefined && !on ? { stroke: String(st.stroke) } : {}),
+            ...(st['stroke-width'] !== undefined ? { strokeWidth: Number(st['stroke-width']) + (on ? 0.8 : 0) } : {}),
+            ...(st['stroke-dash'] !== undefined && Number(st['stroke-dash']) > 0 ? { strokeDasharray: `${Number(st['stroke-dash'])} ${Number(st['stroke-dash'])}` } : {}),
+            ...(st.opacity !== undefined ? { opacity: Number(st.opacity) } : {}),
+          };
+          const dir = a.direction ?? 'forward';
           return (
             <g key={a.id} className={`abs-arrow${on ? ' selected' : ''}`} data-arrow={a.id}>
-              <line className="arrow-line" x1={p.x} y1={p.y} x2={q.x} y2={q.y} markerEnd="url(#abs-arrowhead)" />
+              <line className="arrow-line" x1={p.x} y1={p.y} x2={q.x} y2={q.y} style={line} {...(dir !== 'none' ? { markerEnd: 'url(#abs-arrowhead)' } : {})} {...(dir === 'both' ? { markerStart: 'url(#abs-arrowhead)' } : {})} />
+              {a.label && (
+                <text className="arrow-label" x={(p.x + q.x) / 2} y={(p.y + q.y) / 2 - 6} textAnchor="middle">
+                  {a.label}
+                </text>
+              )}
               {editing && (
                 <line
                   className="arrow-hit nodrag nopan"
