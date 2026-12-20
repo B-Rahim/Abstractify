@@ -76,12 +76,15 @@
 .shape-grid li:hover svg { color: var(--accent); }
 
 /* Quick picker (double-click on the canvas). */
-.picker { position: fixed; z-index: 40; width: 260px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 10px 30px rgb(0 0 0 / 25%); padding: 6px; }
+.picker { position: fixed; z-index: 40; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 10px 30px rgb(0 0 0 / 25%); padding: 6px; box-sizing: border-box; }
 .picker input { width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: inherit; }
-.picker ul { list-style: none; margin: 6px 0 0; padding: 0; max-height: 260px; overflow-y: auto; }
-.picker li button { display: flex; width: 100%; gap: 8px; background: none; border: 0; padding: 5px 8px; border-radius: 5px; text-align: left; cursor: pointer; color: inherit; font-size: 13px; }
-.picker li button.active, .picker li button:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); }
-.picker .k-group { color: var(--muted); font-size: 11px; margin-left: auto; }
+.picker-body { max-height: 300px; overflow-y: auto; overflow-x: hidden; margin-top: 4px; }
+.picker h4 { margin: 6px 2px 2px; font-size: 10px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.picker-grid { display: grid; grid-template-columns: repeat(6, 42px); gap: 2px; }
+.picker-grid button { display: grid; place-items: center; width: 42px; height: 38px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--muted); cursor: pointer; }
+.picker-grid button.active { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.picker-name { margin-top: 4px; padding: 3px 4px 0; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.picker-none { margin: 8px 4px; font-size: 12px; color: var(--muted); }
 
 /* Connection points (draw.io's blue crosses): shown on the hovered shape; drag one to connect. */
 .editing .abs-point { width: 9px !important; height: 9px !important; min-width: 0; border: 0 !important; border-radius: 0; background: transparent; opacity: 0; cursor: crosshair; z-index: 5; }
@@ -263,3 +266,6 @@ select.p-input { padding: 0 4px; }
 .p-conn-title { font-size: 18px; }
 .library-more { border-top: 1px solid var(--line); padding-top: 6px; }
 .library-more.open .section-toggle .chevron { transform: rotate(90deg); }
+/* The loose arrow's panel: what it is, and its delete button. */
+.p-note { margin: 0 14px 6px; font-size: 12px; color: var(--muted); line-height: 1.4; }
+.p-delete { align-self: flex-start; margin: 10px 0 4px; color: var(--accent); }

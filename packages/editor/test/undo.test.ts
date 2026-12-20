@@ -329,5 +329,24 @@ describe('undo and redo', () => {
     await settle(t.m);
     expect(t.layout().views['']!.view.edges[0]!.points).toEqual(e0.points);
   });
-});
 
+  it("changes a loose arrow's look (label, arrowheads, line), one undo step each", async () => {
+    const t = await ready();
+    const id = t.m.arrows('main.abs', '', { op: 'add', source: { x: 10, y: 500 }, target: { x: 120, y: 500 } })!;
+    await settle(t.m);
+    t.m.arrows('main.abs', '', { op: 'look', id, look: { label: 'idea', direction: 'both' }, label: 'labelled the arrow idea' });
+    t.m.arrows('main.abs', '', { op: 'look', id, look: { style: { stroke: '#ff0000', 'stroke-dash': 4 } }, label: 'set the arrow colour' });
+    await settle(t.m);
+    expect(t.layout().views['']!.view.arrows![0]).toMatchObject({ id, label: 'idea', direction: 'both', style: { stroke: '#ff0000', 'stroke-dash': 4 } });
+    t.m.arrows('main.abs', '', { op: 'look', id, look: { direction: 'forward', style: { stroke: undefined } }, label: 'reset' });
+    await settle(t.m);
+    const a = t.layout().views['']!.view.arrows![0]!;
+    expect(a.direction).toBeUndefined();
+    expect(a.style).toEqual({ 'stroke-dash': 4 });
+    t.m.undo();
+    t.m.undo();
+    await settle(t.m);
+    expect(t.layout().views['']!.view.arrows![0]).toMatchObject({ label: 'idea', direction: 'both' });
+    expect(t.layout().views['']!.view.arrows![0]!.style).toBeUndefined();
+  });
+});

@@ -4,7 +4,7 @@
  */
 import type { Sidecar } from './index.js';
 import { anchorPoint } from './reconcile.js';
-import type { Arrow, ArrowEnd, View, ViewNode } from './types.js';
+import type { Arrow, ArrowEnd, ArrowLook, View, ViewNode } from './types.js';
 
 type P = { x: number; y: number };
 const center = (n: { x: number; y: number; width: number; height: number }): P => ({ x: Math.round(n.x + n.width / 2), y: Math.round(n.y + n.height / 2) });
@@ -83,6 +83,34 @@ export function setArrowEnd(sidecar: Sidecar, viewId: string, id: string, end: '
 export function moveArrow(sidecar: Sidecar, viewId: string, id: string, dx: number, dy: number): Sidecar {
   const by = (e: ArrowEnd): ArrowEnd => ({ x: Math.round(e.x + dx), y: Math.round(e.y + dy) });
   return withArrows(sidecar, viewId, (as) => as.map((a) => (a.id === id ? { ...a, source: by(a.source), target: by(a.target) } : a)));
+}
+
+/** Changes how an arrow looks: its label, arrowheads or line style. */
+export function setArrowLook(sidecar: Sidecar, viewId: string, id: string, look: ArrowLook): Sidecar {
+  return withArrows(sidecar, viewId, (as) =>
+    as.map((a) => {
+      if (a.id !== id) return a;
+      const out: Arrow = { ...a };
+      if ('label' in look) {
+        if (look.label) out.label = look.label;
+        else delete out.label;
+      }
+      if ('direction' in look) {
+        if (look.direction && look.direction !== 'forward') out.direction = look.direction;
+        else delete out.direction;
+      }
+      if (look.style) {
+        const style: Record<string, string | number | boolean> = { ...(a.style ?? {}) };
+        for (const [k, v] of Object.entries(look.style)) {
+          if (v === undefined) delete style[k];
+          else style[k] = v;
+        }
+        if (Object.keys(style).length) out.style = style;
+        else delete out.style;
+      }
+      return out;
+    }),
+  );
 }
 
 export function removeArrows(sidecar: Sidecar, viewId: string, ids: readonly string[]): Sidecar {

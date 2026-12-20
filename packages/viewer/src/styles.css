@@ -206,3 +206,4 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
 /* Loose arrows: drawings kept in the layout, above the shapes. */
 .abs-arrow .arrow-line { stroke: var(--edge); stroke-width: 1.6; fill: none; }
 .abs-arrow.selected .arrow-line { stroke: var(--accent); stroke-width: 2.4; }
+.abs-arrow .arrow-label { font-size: 12px; fill: var(--ink); paint-order: stroke; stroke: var(--bg); stroke-width: 3px; stroke-linejoin: round; }
