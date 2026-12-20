@@ -43,10 +43,10 @@ export interface ViewGraph {
   edges: GraphEdge[];
 }
 
-/** Every container of the diagram gets a view, plus the top level (''). */
+/** Every container of the diagram gets a view, plus the top level (''). So does each module defined in it, even an empty one. */
 export function viewIds(diagram: Diagram): string[] {
   const ids = [''];
-  for (const el of walkElements(diagram.elements)) if (el.children.length) ids.push(el.path);
+  for (const el of walkElements(diagram.elements)) if (el.children.length || el.definition) ids.push(el.path);
   return ids;
 }
 
@@ -56,7 +56,8 @@ export function buildViewGraph(diagram: Diagram, viewId: string): ViewGraph {
   if (viewId && !container) throw new Error(`no container \`${viewId}\` in ${diagram.file}`);
 
   const toNode = (el: Element, parent: GraphNode | undefined, forceOpen: boolean): GraphNode => {
-    const open = el.children.length > 0 && (forceOpen || !el.collapsed);
+    // A module's own view shows it as a frame even while it is empty, to put parts in.
+    const open = (el.children.length > 0 || (forceOpen && !!el.definition)) && (forceOpen || !el.collapsed);
     const node: GraphNode = {
       id: el.path,
       role: open ? 'frame' : el.children.length || el.instanceOf ? 'block' : 'element',
@@ -64,7 +65,7 @@ export function buildViewGraph(diagram: Diagram, viewId: string): ViewGraph {
       label: el.label,
       children: [],
       ports: new Map(),
-      drillable: el.children.length > 0,
+      drillable: el.children.length > 0 || !!el.definition,
     };
     if (parent) node.parent = parent;
     for (const p of el.ports) node.ports.set(p.id, { id: p.id, label: p.label, explicit: true });
@@ -73,7 +74,11 @@ export function buildViewGraph(diagram: Diagram, viewId: string): ViewGraph {
     return node;
   };
 
-  const roots = container ? [toNode(container, undefined, true)] : diagram.elements.map((e) => toNode(e, undefined, false));
+  // The top level shows the diagram, not the modules defined beside it (each has its own view);
+  // a file of modules only shows its modules.
+  const own = diagram.elements.filter((e) => !e.definition);
+  const top = own.length ? own : diagram.elements;
+  const roots = container ? [toNode(container, undefined, true)] : top.map((e) => toNode(e, undefined, false));
   const edges: GraphEdge[] = [];
   const stubs = new Map<string, GraphNode>();
 

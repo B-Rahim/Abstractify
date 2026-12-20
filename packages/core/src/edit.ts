@@ -2,7 +2,7 @@ import { AstUtils, CstUtils, GrammarUtils, isLeafCstNode, type AstNode } from 'l
 import { buildProject, type ProjectInput } from './build.js';
 import { formatText } from './format.js';
 import * as ast from './generated/ast.js';
-import { walkElements, type AttrValue, type Connection, type Element, type Endpoint, type Project } from './model.js';
+import { walkElements, withDefinitions, type AttrValue, type Connection, type Diagram, type Element, type Endpoint, type Project } from './model.js';
 import { parseFile } from './parse.js';
 
 /**
@@ -25,7 +25,13 @@ export type EditOp =
   | { op: 'reconnect'; id: string; from?: Endpoint; to?: Endpoint }
   | { op: 'setConnectionLabel'; id: string; label?: string }
   | { op: 'setConnectionAttribute'; id: string; key: string; value?: AttrValue }
-  | { op: 'deleteConnection'; id: string };
+  | { op: 'deleteConnection'; id: string }
+  /**
+   * Turns an element into an instance of a new module `name` (defined at the
+   * end of the file) holding its parts. Connections that cross its border go
+   * through new ports of the module.
+   */
+  | { op: 'makeModule'; path: string; name: string };
 
 export interface EditSuccess {
   ok: true;
@@ -87,18 +93,22 @@ export function applyEdits(project: ProjectInput, file: string, ops: EditOp[]): 
     changed ||= r.changed;
   }
   // Report only what changed for things that existed before the batch.
-  const before = (first ?? build(project, file, src.text)).diagrams.find((d) => d.file === file);
+  const found = (first ?? build(project, file, src.text)).diagrams.find((d) => d.file === file);
+  const before = found && withDefinitions(found);
   const paths = new Set(before ? [...walkElements(before.elements)].map((e) => e.path) : []);
   const ids = new Set(before?.connections.map((c) => c.id) ?? []);
   const keep = <T>(d: Record<string, T>, known: Set<string>) => Object.fromEntries(Object.entries(d).filter(([k, v]) => known.has(k) && v !== k));
   const outIds = keep(idDeltas, paths);
   const outConns = keep(connectionDeltas, ids);
-  const after = last ? last.diagrams.find((d) => d.file === file) : before;
+  const lastDiagram = last?.diagrams.find((d) => d.file === file);
+  const after = last ? lastDiagram && withDefinitions(lastDiagram) : before;
   const movedTo = new Set(Object.values(outIds));
   const renamedTo = new Set(Object.values(outConns));
+  // Parts of instances mirror their module: they are not what the edit added.
+  const mirror = after ? mirrored(after) : undefined;
   const created = {
-    elements: after ? [...walkElements(after.elements)].map((e) => e.path).filter((p) => !paths.has(p) && !movedTo.has(p)) : [],
-    connections: after ? after.connections.map((c) => c.id).filter((c) => !ids.has(c) && !renamedTo.has(c)) : [],
+    elements: after ? [...walkElements(after.elements)].map((e) => e.path).filter((p) => !paths.has(p) && !movedTo.has(p) && !mirror!.path(p)) : [],
+    connections: after ? after.connections.filter((c) => !ids.has(c.id) && !renamedTo.has(c.id) && !mirror!.connection(c)).map((c) => c.id) : [],
   };
   return { ok: true, text, changed, idDeltas: outIds, connectionDeltas: outConns, droppedComments: dropped, created };
 }
@@ -116,6 +126,16 @@ function compose<T extends string | null>(a: Record<string, T>, b: Record<string
   for (const [k, v] of Object.entries(a)) out[k] = v !== null && v in b ? b[v]! : v;
   for (const [k, v] of Object.entries(b)) if (!Object.values(a).includes(k as T) && !(k in out)) out[k] = v;
   return out;
+}
+
+/**
+ * The parts of module instances and the connections between them: copies of
+ * the module, written in its definition, so never edited through an instance.
+ */
+function mirrored(d: Diagram): { path: (p: string) => boolean; connection: (c: Connection) => boolean } {
+  const instances = [...walkElements(d.elements)].filter((e) => e.instanceOf).map((e) => e.path);
+  const under = (p: string) => instances.some((i) => p.startsWith(i + '.'));
+  return { path: under, connection: (c) => instances.some((i) => c.owner === i) || under(c.owner) };
 }
 
 class EditError extends Error {}
@@ -177,7 +197,12 @@ class Index {
   elems = new Map<string, ElemInfo>();
   conns: ConnInfo[] = [];
   modules: Set<string>;
+  /** Modules defined in this file: edited as top-level elements named after the module. */
+  defs = new Set<string>();
+  /** The elements the file's text defines (instance parts left out: they mirror their module). */
   diagramElements: Element[];
+  /** Every element, instance parts included: their paths follow a move or rename too (layout ids). */
+  allElements: Element[];
   diagramConnections: Connection[];
 
   constructor(
@@ -189,17 +214,21 @@ class Index {
     if (pf.diagnostics.length) throw new EditError(`internal: ${file} does not parse after formatting`);
     this.doc = pf.ast;
     this.modules = new Set(project.modules);
-    const diagram = project.diagrams.find((d) => d.file === file);
-    if (!diagram) throw new EditError(`\`${file}\` is not a diagram file; edit diagrams only`);
-    this.diagramElements = [...walkElements(diagram.elements)];
-    this.diagramConnections = diagram.connections;
+    const found = project.diagrams.find((d) => d.file === file);
+    if (!found) throw new EditError(`\`${file}\` is not a diagram file; edit diagrams only`);
+    const diagram = withDefinitions(found);
+    const mirror = mirrored(diagram);
+    this.allElements = [...walkElements(diagram.elements)];
+    this.diagramElements = this.allElements.filter((e) => !mirror.path(e.path));
+    this.diagramConnections = diagram.connections.filter((c) => !mirror.connection(c));
+    for (const d of found.definitions ?? []) this.defs.add(d.path);
     this.walk(this.doc.items, '');
     const byOffset = new Map<number, ast.Connection>();
     for (const n of CstUtils.streamCst(this.doc.$cstNode!)) {
-      // Connections inside a module definition belong to the module, which is shared: never edited here.
-      if (ast.isConnection(n.astNode) && n.astNode.$cstNode === n && !AstUtils.getContainerOfType(n.astNode, ast.isModule)) byOffset.set(n.offset, n.astNode);
+      if (ast.isConnection(n.astNode) && n.astNode.$cstNode === n) byOffset.set(n.offset, n.astNode);
     }
-    for (const c of diagram.connections) {
+    // A connection inside a module definition is the definition's (an instance only mirrors it).
+    for (const c of this.diagramConnections) {
       if (c.span.file !== file) continue;
       const node = byOffset.get(c.span.offset);
       if (!node || node.steps.length !== 1) continue;
@@ -210,6 +239,12 @@ class Index {
 
   private walk(items: (ast.TopItem | ast.BodyItem)[], parent: string): void {
     for (const it of items) {
+      if (!parent && ast.isModule(it) && this.defs.has(it.name)) {
+        // The module's own body, under its name: `RadioLink.tx`.
+        this.elems.set(it.name, { node: it as unknown as ast.Element, path: it.name, parent: '' });
+        this.walk(it.body.items, it.name);
+        continue;
+      }
       if (!ast.isElement(it)) continue;
       const path = join(parent, it.name);
       this.elems.set(path, { node: it, path, parent });
@@ -233,7 +268,18 @@ class Index {
   }
 
   isInstance(e: ElemInfo): boolean {
-    return this.modules.has(e.node.kind);
+    return !this.defs.has(e.path) && this.modules.has(e.node.kind);
+  }
+
+  /** The module definition a path is in (or is), if any. */
+  defOf(path: string): string | undefined {
+    const first = path.split('.')[0]!;
+    return this.defs.has(first) ? first : undefined;
+  }
+
+  /** The container a connection between two ends belongs in. */
+  ownerOf(ends: [Endpoint, Endpoint]): string {
+    return commonOwner(ends, this.defs);
   }
 
   /** A statement's span with the comments that belong to it (see the formatter's rule). */
@@ -402,6 +448,7 @@ function splitKey(key: string): [string, string | undefined] {
 
 function planEdit(idx: Index, op: EditOp): Plan {
   const none = { idDeltas: {}, dropped: [] };
+  if ('path' in op && idx.defs.has(op.path)) throw new EditError(`\`${op.path}\` is the module itself; change its parts, or its name in the text`);
   switch (op.op) {
     case 'addElement': {
       checkId(op.id);
@@ -449,10 +496,14 @@ function planEdit(idx: Index, op: EditOp): Plan {
       return deleteElement(idx, op.path);
     case 'connect': {
       for (const ep of [op.from, op.to]) idx.element(ep.path);
+      if (idx.defOf(op.from.path) !== idx.defOf(op.to.path)) throw new EditError('a module is self-contained: connect its parts to each other or to its ports');
       const arrow = op.direction === 'both' ? '<->' : op.direction === 'none' ? '--' : '->';
-      const stmt = `${endText(op.from)} ${arrow} ${endText(op.to)}${op.label !== undefined ? ' ' + quote(op.label) : ''}`;
+      // Inside a module the connection goes in its body, its ends written from there.
+      const owner = idx.defOf(op.from.path) ? idx.ownerOf([op.from, op.to]) : '';
+      const rel = (e: Endpoint) => (owner ? endText(e).slice(owner.length + 1) : endText(e));
+      const stmt = `${rel(op.from)} ${arrow} ${rel(op.to)}${op.label !== undefined ? ' ' + quote(op.label) : ''}`;
       return {
-        text: splice(idx.text, insertInto(idx, '', stmt, 'connection')),
+        text: splice(idx.text, insertInto(idx, owner, stmt, 'connection')),
         ...none,
         expect: { kind: 'connect', sig: { from: op.from, to: op.to, direction: op.direction ?? 'forward', label: op.label } },
       };
@@ -480,6 +531,8 @@ function planEdit(idx: Index, op: EditOp): Plan {
       const r = idx.stmtRange(c.node);
       return { text: splice(idx.text, [{ start: r.start, end: r.end, text: '' }]), idDeltas: {}, dropped: idx.commentsIn(r.start, r.end), expect: { kind: 'deleteConnection', id: op.id } };
     }
+    case 'makeModule':
+      return makeModule(idx, op);
   }
 }
 
@@ -610,7 +663,7 @@ function deleteElement(idx: Index, path: string): Plan {
     dropped.push(...idx.commentsIn(cr.start, cr.end));
   }
   const idDeltas: Record<string, null> = {};
-  for (const e of idx.diagramElements) if (inside(e.path)) idDeltas[e.path] = null;
+  for (const e of idx.allElements) if (inside(e.path)) idDeltas[e.path] = null;
   return { text: splice(idx.text, edits), idDeltas, dropped, expect: { kind: 'deleteElement', path } };
 }
 
@@ -629,6 +682,7 @@ function relocate(idx: Index, op: Extract<EditOp, { op: 'rename' } | { op: 'move
   if (newParent === op.path || newParent.startsWith(op.path + '.')) throw new EditError(`cannot move \`${op.path}\` into itself`);
   const newPath = join(newParent, newId);
   if (newPath === op.path) return { text: idx.text, idDeltas: {}, dropped: [], expect: { kind: 'none' } };
+  if (idx.defOf(op.path) !== idx.defOf(newPath)) throw new EditError('a module is self-contained: its parts stay inside it');
   if (idx.elems.has(newPath)) throw new EditError(`\`${newPath}\` already exists`);
   if (op.op === 'move' && newParent && idx.isInstance(idx.element(newParent))) {
     throw new EditError(`\`${newParent}\` is an instance of module \`${idx.element(newParent).node.kind}\`; it cannot contain other elements`);
@@ -636,7 +690,7 @@ function relocate(idx: Index, op: Extract<EditOp, { op: 'rename' } | { op: 'move
 
   const map = (p: string) => (p === op.path ? newPath : p.startsWith(op.path + '.') ? newPath + p.slice(op.path.length) : p);
   const idDeltas: Record<string, string> = {};
-  for (const e of idx.diagramElements) if (map(e.path) !== e.path) idDeltas[e.path] = map(e.path);
+  for (const e of idx.allElements) if (map(e.path) !== e.path) idDeltas[e.path] = map(e.path);
 
   return rewriteConnections(idx, map, (text) => {
     // The structural change itself, on the text with connections already rewritten.
@@ -661,6 +715,7 @@ function reconnect(idx: Index, op: Extract<EditOp, { op: 'reconnect' }>): Plan {
   for (const ep of [op.from, op.to]) if (ep) idx.element(ep.path);
   const from = op.from ?? c.model.from;
   const to = op.to ?? c.model.to;
+  if (idx.defOf(from.path) !== idx.defOf(to.path)) throw new EditError('a module is self-contained: connect its parts to each other or to its ports');
   return rewriteConnections(
     idx,
     (p) => p,
@@ -671,6 +726,114 @@ function reconnect(idx: Index, op: Extract<EditOp, { op: 'reconnect' }>): Plan {
 }
 
 const MARK = ['\u0001A\u0001', '\u0001B\u0001'] as const;
+
+/**
+ * Make module: the element's parts and the connections between them move into
+ * `module name "Label" { }` at the end of the file, and the element becomes its
+ * instance (keeping its id, label and attributes). A connection crossing the
+ * border is split at a new port: the inside half goes in the module, the
+ * outside half ends on the instance's port.
+ */
+function makeModule(idx: Index, op: Extract<EditOp, { op: 'makeModule' }>): Plan {
+  const el = idx.element(op.path);
+  checkId(op.name);
+  if (idx.isInstance(el)) throw new EditError(`\`${op.path}\` is already an instance of module \`${el.node.kind}\``);
+  if (idx.project.kinds[op.name] || idx.modules.has(op.name)) throw new EditError(`\`${op.name}\` is already a kind or module name`);
+  const path = op.path;
+  const inside = (p: string) => p.startsWith(path + '.');
+  const rel = (e: Endpoint) => endText(e).slice(path.length + 1);
+  const range = idx.stmtRange(el.node);
+  const info = new Map(idx.diagramElements.map((e) => [e.path, e]));
+
+  // Module-wide names: the parts at its top level and the ports added so far.
+  const taken = new Set(idx.diagramElements.filter((e) => e.path.startsWith(path + '.') && !e.path.slice(path.length + 1).includes('.')).map((e) => e.id));
+  const ports = new Map<string, string>(); // key (inner end + arrow side) -> port id
+  const portStmts: string[] = [];
+  const portOf = (inner: Endpoint, side: string): string => {
+    const key = `${endText(inner)}|${side}`;
+    let id = ports.get(key);
+    if (!id) {
+      const base = `${(inner.port ?? inner.path.split('.').pop()!).replace(/-/g, '_')}_${side}`;
+      id = base;
+      for (let i = 2; taken.has(id); i++) id = `${base}${i}`;
+      taken.add(id);
+      ports.set(key, id);
+      const label = inner.port ? info.get(inner.path)?.ports.find((p) => p.id === inner.port)?.label : info.get(inner.path)?.label;
+      portStmts.push(`port ${id}${label ? ' ' + quote(label) : ''}`);
+    }
+    return id;
+  };
+
+  const cuts: Splice[] = [];
+  const innerStmts: string[] = [];
+  const outer: { piece: string; ends: [Endpoint, Endpoint] }[] = [];
+  const inner = new Set<string>();
+  const rewired = new Map<string, [Endpoint, Endpoint]>();
+  for (const c of idx.conns) {
+    const ins = c.written.map((e) => inside(e.path));
+    const r = idx.stmtRange(c.node);
+    const textInside = r.start >= range.start && r.end <= range.end;
+    if (!ins[0] && !ins[1] && !textInside) continue;
+    cuts.push({ start: r.start, end: r.end, text: '' });
+    const refNodes = [GrammarUtils.findNodeForProperty(c.node.$cstNode, 'from')!, GrammarUtils.findNodeForProperty(c.node.steps[0]!.$cstNode, 'to')!];
+    const local = refNodes.map((n, i) => ({ start: n.offset - r.start, end: n.end - r.start, text: MARK[i]! }));
+    const piece = splice(idx.text.slice(r.start, r.end), local).trim();
+    if (ins[0] && ins[1]) {
+      // Between two parts: into the module, as written.
+      inner.add(c.model.id);
+      innerStmts.push(piece.replace(MARK[0], rel(c.written[0])).replace(MARK[1], rel(c.written[1])));
+    } else if (ins[0] || ins[1]) {
+      // Across the border: split at a port.
+      const i = ins[0] ? 0 : 1;
+      const arrow = c.node.steps[0]!.op;
+      const into = (arrow === '->' && i === 1) || (arrow === '<-' && i === 0);
+      const outOf = (arrow === '->' && i === 0) || (arrow === '<-' && i === 1);
+      const port = portOf(c.written[i]!, into ? 'in' : outOf ? 'out' : 'io');
+      const halves = [port, port];
+      halves[i] = rel(c.written[i]!);
+      innerStmts.push(`${halves[0]} ${arrow} ${halves[1]}`);
+      const ends = [...c.written] as [Endpoint, Endpoint];
+      ends[i] = { path, port };
+      outer.push({ piece, ends });
+      const m: [Endpoint, Endpoint] = arrow === '<-' ? [ends[1], ends[0]] : ends;
+      rewired.set(c.model.id, m);
+    } else {
+      // Written inside but between outside elements: to where both ends are.
+      outer.push({ piece, ends: [...c.written] as [Endpoint, Endpoint] });
+    }
+  }
+  let text = splice(idx.text, cuts);
+
+  // The element's parts leave its body; its kind becomes the module.
+  const idx2 = new Index(idx.file, text, idx.project);
+  const el2 = idx2.element(path);
+  const parts = (el2.node.body?.items ?? []).filter((it) => ast.isElement(it) || ast.isPort(it));
+  const partEdits: Splice[] = parts.map((it) => ({ ...idx2.stmtRange(it), text: '' }));
+  const partText = parts.map((it) => {
+    const r = idx2.stmtRange(it);
+    return text.slice(r.start, r.end).trim();
+  });
+  const kindNode = GrammarUtils.findNodeForProperty(el2.node.$cstNode, 'kind')!;
+  partEdits.push({ start: kindNode.offset, end: kindNode.end, text: op.name });
+  text = splice(text, partEdits);
+
+  // The outside halves, where both their ends are.
+  if (outer.length) {
+    const idx3 = new Index(idx.file, text, idx.project);
+    const edits: Splice[] = [];
+    for (const { piece, ends } of outer) {
+      const owner = idx3.ownerOf(ends);
+      const r = ends.map((e) => endText(e)).map((a) => (owner ? a.slice(owner.length + 1) : a));
+      edits.push(...insertInto(idx3, owner, piece.replace(MARK[0], r[0]!).replace(MARK[1], r[1]!), 'connection'));
+    }
+    text = splice(text, edits);
+  }
+
+  const label = el.node.label !== undefined ? ' ' + quote(el.node.label) : ` ${quote(el.node.name)}`;
+  const body = [...portStmts, ...partText, ...innerStmts].join('\n');
+  text = `${text.trimEnd()}\n\nmodule ${op.name}${label} {${body ? `\n${body}\n` : ' '}}\n`;
+  return { text, idDeltas: {}, dropped: [], expect: { kind: 'makeModule', path, name: op.name, inner, rewired } };
+}
 
 /**
  * Phase 1 rewrites connections affected by `map` (or by `override`); phase 2
@@ -707,7 +870,7 @@ function rewriteConnections(
     const blocked = !!c.node.name && abs.some((a) => !under(a) && shadowed(a, owner));
     const same = ends.every((e, i) => endText(e) === endText(c.written[i]!)) && owner === c.model.owner;
     if (same && !blocked) continue;
-    if (!blocked && (c.node.name || owner === commonOwner(ends))) {
+    if (!blocked && (c.node.name || owner === idx.ownerOf(ends))) {
       const rel = abs.map((a) => (under(a) ? a.slice(owner.length + 1) : a));
       refNodes.forEach((n, i) => {
         if (n.text !== rel[i]) p1.push({ start: n.offset, end: n.end, text: rel[i]! });
@@ -724,7 +887,7 @@ function rewriteConnections(
     const idx3 = new Index(idx.file, text, idx.project);
     const edits: Splice[] = [];
     for (const { piece, ends } of pending) {
-      const owner = commonOwner(ends);
+      const owner = idx.ownerOf(ends);
       const rel = ends.map((e) => endText(e)).map((a) => (owner ? a.slice(owner.length + 1) : a));
       edits.push(...insertInto(idx3, owner, piece.replace(MARK[0], rel[0]!).replace(MARK[1], rel[1]!), 'connection'));
     }
@@ -733,9 +896,12 @@ function rewriteConnections(
   return { text, idDeltas: rest.idDeltas, dropped: [], expect: rest.expect };
 }
 
-/** The container a connection between two ends belongs in (the formatter's rule). */
-function commonOwner(ends: [Endpoint, Endpoint]): string {
-  const parent = (e: Endpoint) => (e.path.includes('.') ? e.path.slice(0, e.path.lastIndexOf('.')) : '');
+/**
+ * The container a connection between two ends belongs in (the formatter's
+ * rule). A port of a module definition is inside the module (`RadioLink.uart`).
+ */
+function commonOwner(ends: [Endpoint, Endpoint], defs: Set<string> = new Set()): string {
+  const parent = (e: Endpoint) => (e.port && defs.has(e.path) ? e.path : e.path.includes('.') ? e.path.slice(0, e.path.lastIndexOf('.')) : '');
   const a = parent(ends[0]).split('.');
   const b = parent(ends[1]).split('.');
   const out: string[] = [];
@@ -755,7 +921,8 @@ type Expectation =
   | { kind: 'connect'; sig: { from: Endpoint; to: Endpoint; direction: Connection['direction']; label: string | undefined } }
   | { kind: 'reconnect'; id: string; from: Endpoint; to: Endpoint }
   | { kind: 'connection'; id: string; field: string; value: AttrValue | undefined }
-  | { kind: 'deleteConnection'; id: string };
+  | { kind: 'deleteConnection'; id: string }
+  | { kind: 'makeModule'; path: string; name: string; inner: Set<string>; rewired: Map<string, [Endpoint, Endpoint]> };
 
 type Sig = Record<string, unknown>;
 
@@ -837,14 +1004,15 @@ function verify(idx: Index, plan: Plan, file: string, text: string, after: Proje
     if (n > (cb.get(code) ?? 0)) refuse(`it would cause an error: ${after.diagnostics.find((d) => d.code === code && d.severity === 'error')!.message}`);
   }
 
-  const diagram = after.diagrams.find((d) => d.file === file)!;
+  const diagram = withDefinitions(after.diagrams.find((d) => d.file === file)!);
+  const mirror = mirrored(diagram);
   const ex = plan.expect;
 
   if (ex.kind === 'diagram' && ex.field === 'title' && diagram.title !== (ex.value ?? diagram.title)) refuse('the title would not come out as written');
 
   // Elements.
   const map = ex.kind === 'remap' ? ex.map : (p: string) => p;
-  const gone = (p: string) => ex.kind === 'deleteElement' && (p === ex.path || p.startsWith(ex.path + '.'));
+  const gone = (p: string) => (ex.kind === 'deleteElement' && (p === ex.path || p.startsWith(ex.path + '.'))) || (ex.kind === 'makeModule' && p.startsWith(ex.path + '.'));
   const wantEls = new Map<string, Sig>();
   for (const e of idx.diagramElements) {
     if (gone(e.path)) continue;
@@ -853,7 +1021,15 @@ function verify(idx: Index, plan: Plan, file: string, text: string, after: Proje
     if (ex.kind === 'remap' && ex.relabel?.path === map(e.path)) sig = { ...sig, label: ex.relabel.label };
     wantEls.set(map(e.path), sig);
   }
-  const gotEls = new Map([...walkElements(diagram.elements)].map((e) => [e.path, elementSig(e)]));
+  const gotEls = new Map([...walkElements(diagram.elements)].filter((e) => !mirror.path(e.path)).map((e) => [e.path, elementSig(e)]));
+  if (ex.kind === 'makeModule') {
+    const inst = gotEls.get(ex.path);
+    if (!inst || inst.instanceOf !== ex.name) refuse(`\`${ex.path}\` would not become an instance of \`${ex.name}\``);
+    if (!gotEls.has(ex.name)) refuse(`the module \`${ex.name}\` would not be defined`);
+    // The element becomes the instance; the module and its parts are new.
+    wantEls.set(ex.path, inst!);
+    for (const p of [...gotEls.keys()]) if (p === ex.name || p.startsWith(ex.name + '.')) gotEls.delete(p);
+  }
   if (ex.kind === 'addElement') {
     const n = gotEls.get(ex.path);
     if (!n || n.kind !== ex.op.kind || n.label !== (ex.op.label ?? ex.op.id)) refuse(`\`${ex.path}\` would not come out as written`);
@@ -877,9 +1053,11 @@ function verify(idx: Index, plan: Plan, file: string, text: string, after: Proje
   const mapEnd = (e: Endpoint): Endpoint => ({ ...e, path: map(e.path) });
   const wantConns: { id: string | undefined; sig: string }[] = [];
   for (const c of idx.diagramConnections) {
-    if (gone(c.from.path) || gone(c.to.path)) continue;
+    const moved = ex.kind === 'makeModule' ? ex.rewired.get(c.id) : undefined;
+    if (ex.kind === 'makeModule' && ex.inner.has(c.id)) continue;
+    if (!moved && (gone(c.from.path) || gone(c.to.path))) continue;
     if (ex.kind === 'deleteConnection' && c.id === ex.id) continue;
-    let sig = connectionSig({ ...c, from: mapEnd(c.from), to: mapEnd(c.to) });
+    let sig = connectionSig(moved ? { ...c, from: moved[0], to: moved[1] } : { ...c, from: mapEnd(c.from), to: mapEnd(c.to) });
     if (ex.kind === 'connection' && c.id === ex.id) sig = withField(sig, ex.field, ex.value);
     if (ex.kind === 'reconnect' && c.id === ex.id) sig = { ...sig, from: endText(ex.from), to: endText(ex.to) };
     wantConns.push({ id: c.id, sig: stable(sig) });
@@ -895,7 +1073,8 @@ function verify(idx: Index, plan: Plan, file: string, text: string, after: Proje
     const c = idx.diagramConnections.find((x) => x.id === wantConns[i]!.id);
     if (c && fromModule(c)) wantConns.splice(i, 1);
   }
-  const gotConns = diagram.connections.filter((c) => !fromModule(c)).map((c) => ({ id: c.id, sig: stable(connectionSig(c)) }));
+  const inNewModule = (c: Connection) => ex.kind === 'makeModule' && (c.owner === ex.name || c.owner.startsWith(ex.name + '.'));
+  const gotConns = diagram.connections.filter((c) => !fromModule(c) && !mirror.connection(c) && !inNewModule(c)).map((c) => ({ id: c.id, sig: stable(connectionSig(c)) }));
   const deltas: Record<string, string | null> = {};
   const unmatched = [...gotConns];
   for (const w of wantConns) {
@@ -905,6 +1084,6 @@ function verify(idx: Index, plan: Plan, file: string, text: string, after: Proje
     if (w.id && w.id !== g.id) deltas[w.id] = g.id;
   }
   if (unmatched.length) refuse(`a connection would appear unexpectedly (${unmatched[0]!.id})`);
-  for (const c of idx.diagramConnections) if (!fromModule(c) && !wantConns.some((w) => w.id === c.id)) deltas[c.id] = null;
+  for (const c of idx.diagramConnections) if (!fromModule(c) && !wantConns.some((w) => w.id === c.id)) deltas[c.id] = ex.kind === 'makeModule' && ex.inner.has(c.id) ? c.id : null;
   return deltas;
 }

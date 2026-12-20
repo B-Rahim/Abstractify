@@ -58,7 +58,6 @@ class Builder {
   /** Bare kind names defined by more than one library: they must be qualified. */
   private ambiguousKinds = new Map<string, string[]>();
   private modules = new Map<string, ModuleDef>();
-  private placed = new Set<string>();
   private parsed: ParsedFile[] = [];
 
   constructor(private input: ProjectInput) {}
@@ -72,11 +71,11 @@ class Builder {
 
     const diagrams: Diagram[] = [];
     for (const pf of this.parsed) {
-      const isDiagram = pf.ast.items.some((i) => ast.isElement(i) || ast.isConnection(i)) || pf.file === this.input.root;
+      // A file of modules only is a diagram too: its modules are its pages (shown and edited there).
+      const isDiagram = pf.ast.items.some((i) => ast.isElement(i) || ast.isConnection(i) || ast.isModule(i)) || pf.file === this.input.root;
       if (isDiagram) diagrams.push(this.buildDiagram(pf));
       else this.checkNonDiagramFile(pf);
     }
-    this.checkUnplacedModules();
     if (!this.parsed.some((p) => p.file === this.input.root)) {
       this.error(this.configSpan(), 'missing-root', `the root diagram \`${this.input.root}\` does not exist`, 'Set `root:` in abstractify.yml to an existing .abs file.');
     }
@@ -84,7 +83,8 @@ class Builder {
     return {
       name: this.input.name,
       root: this.input.root,
-      diagrams,
+      // The root diagram first; files of modules are diagrams too.
+      diagrams: [...diagrams].sort((a, b) => Number(b.file === this.input.root) - Number(a.file === this.input.root)),
       kinds: this.kinds,
       modules: [...this.modules.keys()],
       diagnostics: sortDiagnostics(this.diagnostics),
@@ -184,18 +184,37 @@ class Builder {
     }
 
     const connections = this.resolveConnections(pending);
-    return { file: pf.file, title: title || pf.file.replace(/\.abs$/, ''), elements: root.children, connections, tagStyles };
+    const diagram: Diagram = { file: pf.file, title: title || pf.file.replace(/\.abs$/, ''), elements: root.children, connections, tagStyles };
+    const defs = this.buildDefinitions(pf, new Set(root.children.map((e) => e.id)));
+    if (defs.definitions.length) {
+      diagram.definitions = defs.definitions;
+      diagram.definitionConnections = defs.connections;
+    }
+    return diagram;
   }
 
-  /** A module nobody places is still checked, through a throwaway instance. */
-  private checkUnplacedModules(): void {
-    for (const mod of this.modules.values()) {
-      if (this.placed.has(mod.name)) continue;
-      const pending: PendingConnection[] = [];
-      const probe = { $type: 'Element', name: mod.name, kind: mod.name, $cstNode: mod.node.$cstNode } as unknown as ast.Element;
-      this.buildElement(probe, '', mod.pf, pending, [{ children: [] }], []);
-      this.resolveConnections(pending);
+  /**
+   * The modules defined in a file, each as an element named after the module
+   * whose children are its parts. Built like an instance (which also checks
+   * modules nobody places), outside the file's scope: nothing refers to them.
+   */
+  private buildDefinitions(pf: ParsedFile, taken: Set<string>): { definitions: Element[]; connections: Connection[] } {
+    const definitions: Element[] = [];
+    const pending: PendingConnection[] = [];
+    for (const item of pf.ast.items) {
+      if (!ast.isModule(item) || this.modules.get(item.name)?.node !== item) continue;
+      if (taken.has(item.name)) {
+        this.error(this.span(pf, item), 'module-name-taken', `module \`${item.name}\` has the same name as an element of ${pf.file}`, 'Rename the module or the element.');
+        continue;
+      }
+      const probe = { $type: 'Element', name: item.name, kind: item.name, $cstNode: item.$cstNode } as unknown as ast.Element;
+      const el = this.buildElement(probe, '', pf, pending, [{ children: [] }], []);
+      delete el.instanceOf;
+      el.definition = true;
+      el.label = el.kindLabel; // the module's label
+      definitions.push(el);
     }
+    return { definitions, connections: this.resolveConnections(pending) };
   }
 
   private checkNonDiagramFile(pf: ParsedFile): void {
@@ -243,7 +262,6 @@ class Builder {
     const scope: Scope = { element: el, children: el.children };
 
     if (mod) {
-      this.placed.add(mod.name);
       el.instanceOf = mod.name;
       el.kindLabel = mod.node.label ?? mod.name;
       el.collapsed = true;

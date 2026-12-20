@@ -327,6 +327,6 @@ describe('review slice 4: camera-pipeline corpus', () => {
     expect(t.problems()).toEqual([]);
     expect(JSON.stringify(t.layout('pipeline.abs'))).not.toContain('soc.cpu');
     const s = t.last();
-    expect(s.bundle.diagrams.map((d) => d.file)).toEqual(['pipeline.abs']);
+    expect(s.bundle.diagrams.map((d) => d.file)).toEqual(['pipeline.abs', 'modules.abs']);
   });
 });

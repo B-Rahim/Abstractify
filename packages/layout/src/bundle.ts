@@ -1,4 +1,4 @@
-import { walkElements, type AttrValue, type Diagnostic, type Project, type StyleMap } from '@abstractify/core';
+import { walkElements, withDefinitions, type AttrValue, type Diagnostic, type Project, type StyleMap } from '@abstractify/core';
 import { layoutDiagram, type Sidecar } from './index.js';
 import type { View } from './types.js';
 
@@ -32,6 +32,8 @@ export interface ElementInfo {
   style: StyleMap;
   metadata: Record<string, AttrValue>;
   instanceOf?: string;
+  /** Set on a module's definition: the element named after the module, whose view is where the module is edited. */
+  definition?: boolean;
   collapsed: boolean;
   children: string[];
   ports: { id: string; label: string; description?: string }[];
@@ -81,7 +83,8 @@ export async function buildBundle(project: Project, sidecars: Record<string, Sid
   };
   // Root diagram first.
   const diagrams = [...project.diagrams].sort((a, b) => Number(b.file === project.root) - Number(a.file === project.root));
-  for (const d of diagrams) {
+  for (const written of diagrams) {
+    const d = withDefinitions(written);
     bundle.diagrams.push({ file: d.file, title: d.title });
     const { views, sidecar } = await layoutDiagram(d, sidecars[d.file]);
     outSidecars[d.file] = sidecar;
@@ -105,7 +108,7 @@ export async function buildBundle(project: Project, sidecars: Record<string, Sid
       // Modules and containers have no kind colour: give each one its own, the
       // same for every instance of a module. Anything set explicitly wins.
       if (style.fill === undefined && style.stroke === undefined && (el.instanceOf || el.children.length)) {
-        Object.assign(style, groupColor(el.instanceOf ?? `${d.file}#${el.path}`));
+        Object.assign(style, groupColor(el.instanceOf ?? (el.definition ? el.kind : `${d.file}#${el.path}`)));
       }
       const info: ElementInfo = {
         path: el.path,
@@ -123,6 +126,7 @@ export async function buildBundle(project: Project, sidecars: Record<string, Sid
         source: { file: el.span.file, line: el.span.line },
       };
       if (kind?.library) info.library = kind.library;
+      if (el.definition) info.definition = true;
       for (const k of ['description', 'tech', 'link', 'tooltip', 'instanceOf'] as const) if (el[k] !== undefined) info[k] = el[k]!;
       bundle.elements[viewKey(d.file, el.path)] = info;
     }

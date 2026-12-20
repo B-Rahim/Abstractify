@@ -27,6 +27,11 @@ export interface Element {
   collapsed: boolean;
   /** Set when the element is an instance of a module. */
   instanceOf?: string;
+  /**
+   * Set on a module's own definition, shown and edited as an element of the file
+   * that defines it: its path is the module name, its children the module's parts.
+   */
+  definition?: boolean;
   /** Explicit ports (module instances only). Inferred ports are computed per view by the layout. */
   ports: Port[];
   children: Element[];
@@ -72,6 +77,16 @@ export interface Diagram {
   connections: Connection[];
   /** Tag style rules: project theme first, overridden by the file's own rules. */
   tagStyles: Record<string, StyleMap>;
+  /** The modules defined in this file, as elements (`definition: true`) apart from the diagram's own. */
+  definitions?: Element[];
+  /** The connections inside those modules, with absolute endpoints (`RadioLink.tx`). */
+  definitionConnections?: Connection[];
+}
+
+/** A diagram with its module definitions as top-level elements, for views and editing. */
+export function withDefinitions(d: Diagram): Diagram {
+  if (!d.definitions?.length) return d;
+  return { ...d, elements: [...d.elements, ...d.definitions], connections: [...d.connections, ...(d.definitionConnections ?? [])] };
 }
 
 export interface KindInfo {

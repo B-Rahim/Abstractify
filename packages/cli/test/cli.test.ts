@@ -23,7 +23,7 @@ describe('check', () => {
   it('passes on the corpus', () => {
     const io = capture();
     expect(check(corpus('camera-pipeline'), io)).toBe(0);
-    expect(io.lines.at(-1)).toMatch(/^ok: 1 diagram, \d+ elements, \d+ connections$/);
+    expect(io.lines.at(-1)).toMatch(/^ok: 2 diagrams, \d+ elements, \d+ connections$/);
   });
 
   it('fails with agent-oriented errors', () => {

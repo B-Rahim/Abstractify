@@ -47,6 +47,8 @@
 .empty-props .muted, .problems .empty { color: var(--muted); margin-top: 14px; }
 
 .banner { position: absolute; top: 0; left: 0; right: 0; z-index: 26; padding: 8px 14px; background: #fff4d6; color: #5c4400; border-bottom: 1px solid #f0d58a; font-size: 13px; }
+/* The module being edited: a tab at the top centre, clear of the canvas tools. */
+.module-banner { left: 50%; right: auto; transform: translateX(-50%); width: max-content; max-width: calc(100% - 120px); border: 1px solid #f0d58a; border-top: 0; border-radius: 0 0 8px 8px; background: light-dark(#fff4d6, #3a3220); color: light-dark(#5c4400, #f0d58a); }
 
 @media (max-width: 900px) {
   .workbench { grid-template-columns: 1fr; }

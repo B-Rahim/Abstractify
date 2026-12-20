@@ -154,5 +154,5 @@ The format is `file:line:column: severity[code]: message`, then an optional `hel
 | `unknown-port`, `module-internal` | wrong port, or a connection into a module's internals |
 | `duplicate-id` | two things with the same id in one container |
 | `unknown-attribute`, `unknown-style`, `invalid-value` | a wrong key or value |
-| `port-outside-module`, `instance-body`, `module-cycle` | a module rule is broken |
+| `port-outside-module`, `instance-body`, `module-cycle`, `module-name-taken` | a module rule is broken (`module-name-taken`: a module and an element of the same file share a name) |
 | `unknown-library`, `missing-root` | a problem in abstractify.yml |

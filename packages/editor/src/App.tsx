@@ -1,5 +1,5 @@
 import type { Diagnostic, EditOp, Element } from '@abstractify/core';
-import { ADVANCED_SHAPES } from '@abstractify/core';
+import { ADVANCED_SHAPES, withDefinitions } from '@abstractify/core';
 import type { ElementInfo } from '@abstractify/viewer/data';
 import type { Arrange, OrderChange } from '@abstractify/layout';
 import { Details, Search } from '@abstractify/viewer/app';
@@ -10,7 +10,7 @@ import { getTheme, nextTheme, setTheme, type Theme } from '@abstractify/viewer/t
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BottomPanel, type PanelTab } from './BottomPanel';
 import type { TextFocus } from './DslEditor';
-import { childIds, kindChoices, matchKinds, parentOf, quickSpot, shapeChoices, slug, uniqueId, type KindChoice } from './edits';
+import { childIds, kindChoices, matchKinds, moduleName, parentOf, quickSpot, shapeChoices, slug, uniqueId, type KindChoice } from './edits';
 import { ContextMenu, type MenuItem } from './ContextMenu';
 import { ConnectionProperties, DiagramProperties, ElementProperties } from './PropertiesPanel';
 import type { AnchorSet } from './model';
@@ -58,7 +58,10 @@ export function App({ ws }: { ws: Workspace }) {
   const handedOut = useRef<{ bundle: unknown; paths: Set<string> }>({ bundle: undefined, paths: new Set() });
 
   // After a change on disk the current view or selection may be gone: fall back, and remember the fallback.
-  const fallback: Place = bundle.views[key(place.file, place.view)] ? place : { file: bundle.diagrams.some((d) => d.file === place.file) ? place.file : (bundle.diagrams[0]?.file ?? ''), view: '' };
+  // A view an edit is about to create (a new module) arrives with the next bundle: wait for it.
+  const viewWith = useRef<{ key: string; bundle: typeof bundle }>(undefined);
+  const awaitedView = viewWith.current?.key === key(place.file, place.view) && viewWith.current.bundle === bundle;
+  const fallback: Place = bundle.views[key(place.file, place.view)] || awaitedView ? place : { file: bundle.diagrams.some((d) => d.file === place.file) ? place.file : (bundle.diagrams[0]?.file ?? ''), view: '' };
   const view = bundle.views[key(fallback.file, fallback.view)];
   // An element selected by an edit appears with the next bundle: don't drop it before then.
   const selectedWith = useRef<{ path: string; bundle: typeof bundle }>(undefined);
@@ -90,7 +93,25 @@ export function App({ ws }: { ws: Workspace }) {
     setPlace(p);
   }, []);
 
-  const open = useCallback((id: string) => bundle.views[key(current.file, id)] && go({ file: current.file, view: id }), [bundle, current.file, go]);
+  /** Where a module is edited: the view of its definition, in the file that defines it. */
+  const definitionOf = useCallback(
+    (module: string): Place | undefined => {
+      for (const [k, e] of Object.entries(bundle.elements)) if (e.definition && e.path === module) return { file: k.slice(0, k.length - module.length - 1), view: module };
+      return undefined;
+    },
+    [bundle],
+  );
+
+  /** Opens a container's level; an instance opens its module, where its parts are edited. */
+  const open = useCallback(
+    (id: string) => {
+      const module = elementOf(nodeOf(id)?.element ?? id)?.instanceOf;
+      const def = module ? definitionOf(module) : undefined;
+      if (def && bundle.views[key(def.file, def.view)]) return go(def);
+      if (bundle.views[key(current.file, id)]) go({ file: current.file, view: id });
+    },
+    [bundle, current.file, go, elementOf, nodeOf, definitionOf],
+  );
 
   /** Shows an element in the view it lives in, selected and centered. */
   const reveal = useCallback(
@@ -127,7 +148,11 @@ export function App({ ws }: { ws: Workspace }) {
 
   // ------------------------------------------------------------ editing
   const file = current.file;
-  const diagramModel = project.diagrams.find((d) => d.file === file);
+  // With the modules the file defines: they are edited in their own views.
+  const diagramModel = useMemo(() => {
+    const d = project.diagrams.find((x) => x.file === file);
+    return d && withDefinitions(d);
+  }, [project, file]);
   const choices = useMemo(() => kindChoices(project), [project]);
   const editable = ws.stale.length === 0 && !!diagramModel;
   /** Selects an element after an edit, under its new path. */
@@ -485,6 +510,23 @@ export function App({ ws }: { ws: Workspace }) {
     if (r.ok) follow(undefined);
   }, [editing, selectedEdge, selectedArrow, view, ws, file, nodeOf, selection, current.view, diagramModel, follow]);
 
+  /**
+   * Make module: the element becomes an instance of a new module holding its
+   * parts (defined at the end of this file), and the canvas opens the module,
+   * where parts are added and edited.
+   */
+  const makeModule = useCallback(
+    (path: string, label: string) => {
+      if (!editing) return;
+      const name = moduleName(label, new Set([...Object.keys(project.kinds), ...project.modules]));
+      const r = ws.edit(file, [{ op: 'makeModule', path, name }], { status: `made ${label} a module (${name})` });
+      if (!r.ok) return;
+      viewWith.current = { key: key(file, name), bundle };
+      go({ file, view: name });
+    },
+    [editing, project, ws, file, go, bundle],
+  );
+
   const up = useCallback(() => {
     if (!current.view) return;
     const home = elementOf(current.view)?.home ?? '';
@@ -598,7 +640,10 @@ export function App({ ws }: { ws: Workspace }) {
     const items: MenuItem[] = [];
     if (one) {
       items.push({ label: 'Edit label', shortcut: 'F2', run: () => editing?.startRename(one.id) });
-      if (one.drillable) items.push({ label: 'Open this level', shortcut: 'Enter', run: () => open(one.id) });
+      const info = elementOf(one.element);
+      if (info?.instanceOf) items.push({ label: 'Open module', shortcut: 'Enter', run: () => open(one.id) });
+      else if (one.drillable) items.push({ label: 'Open this level', shortcut: 'Enter', run: () => open(one.id) });
+      if (info && !info.instanceOf && !info.definition) items.push({ label: 'Make module', run: () => makeModule(info.path, info.label) });
       if (container) items.push({ label: one.role === 'frame' ? 'Collapse' : 'Expand here', run: () => editing?.toggleCollapse(one.id) });
       items.push('separator');
     }
@@ -621,7 +666,15 @@ export function App({ ws }: { ws: Workspace }) {
     }
     items.push(del);
     return items;
-  }, [menu, remove, ws, travel, selectAll, editableSelection, nodeOf, current.view, editing, open, reorder, arrange, view, file]);
+  }, [menu, remove, ws, travel, selectAll, editableSelection, nodeOf, current.view, editing, open, reorder, arrange, view, file, elementOf, makeModule]);
+
+  /** The module the canvas shows, when it shows one's definition: edits there change every instance. */
+  const shownModule = useMemo(() => {
+    const name = current.view.split('.')[0]!;
+    if (!name || !elementOf(name)?.definition) return undefined;
+    const uses = Object.values(bundle.elements).filter((e) => e.instanceOf === name).length;
+    return { name, label: elementOf(name)!.label, uses };
+  }, [bundle, current.view, elementOf]);
 
   const crumbs = useMemo(() => {
     const out = [{ label: bundle.diagrams.find((d) => d.file === current.file)?.title || current.file, view: '' }];
@@ -727,6 +780,11 @@ export function App({ ws }: { ws: Workspace }) {
             {ws.stale.length > 0 && (
               <div className="banner" role="status">
                 {ws.stale.join(', ')} has a syntax error: the canvas may be out of date until it is fixed.
+              </div>
+            )}
+            {shownModule && ws.stale.length === 0 && (
+              <div className="banner module-banner" role="status">
+                Module <b>{shownModule.label}</b> ({shownModule.name}): {shownModule.uses === 0 ? 'not placed anywhere yet.' : `changes here apply to ${shownModule.uses === 1 ? 'its instance' : `all ${shownModule.uses} instances`}.`}
               </div>
             )}
             <div className="canvas-wrap">{view && <Canvas key={key(current.file, current.view)} bundle={bundle} view={view} selected={current.selected} hovered={hovered} actions={actions} centerOn={centerOn} editing={editing} />}</div>
