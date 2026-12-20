@@ -71,6 +71,8 @@ export interface CanvasEditing {
   paneDoubleClick(at: { x: number; y: number }, parent: string, screen: { x: number; y: number }): void;
   /** Node whose label is being edited in place. */
   renaming?: string | undefined;
+  /** The text editing started with, when it started by typing on the shape (it replaces the label, as in draw.io). */
+  renameText?: string | undefined;
   /** The new label, or undefined when editing was cancelled. */
   rename(nodeId: string, label: string | undefined): void;
   startRename(nodeId: string): void;
@@ -81,7 +83,11 @@ export interface CanvasEditing {
   /** The canvas changed the selection: a click, a shift-click, or a selection box. */
   setSelection(nodeIds: string[]): void;
   toggleCollapse(nodeId: string): void;
+  /** Right-click: on a node, a connection, a loose arrow, or empty canvas (`at` in view coordinates, inside `parent`). */
+  contextMenu(target: ContextTarget, screen: { x: number; y: number }): void;
 }
+
+export type ContextTarget = { kind: 'node'; id: string } | { kind: 'edge'; id: string } | { kind: 'arrow'; id: string } | { kind: 'pane'; at: { x: number; y: number }; parent: string };
 
 export const KIND_MIME = 'application/x-abstractify-kind';
 export const ARROW_MIME = 'application/x-abstractify-arrow';
@@ -218,11 +224,15 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
   // Tools (draw.io, Figma): select draws a box over empty space, hand pans. The
   // wheel button pans in both, Space+drag pans while held, V and H switch.
   const [tool, setTool] = useState<CanvasTool>('select');
+  const soleSelected = useRef(false);
+  soleSelected.current = editing?.selection.length === 1;
   useEffect(() => {
     if (!editing) return;
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       if (e.ctrlKey || e.metaKey || e.altKey || t?.tagName === 'INPUT' || t?.tagName === 'TEXTAREA' || t?.isContentEditable) return;
+      // Typing on a selected shape edits its label (draw.io): V and H are letters then.
+      if (soleSelected.current) return;
       if (e.key === 'v' || e.key === 'V') setTool('select');
       if (e.key === 'h' || e.key === 'H') setTool('hand');
     };
@@ -246,10 +256,19 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
   const selectionKey = editing?.selection.join('\n') ?? '';
   const chosen = useMemo(() => new Set(selectionKey ? selectionKey.split('\n') : []), [selectionKey]);
 
+  // Draw order: the view's `order` (the user's, kept by the layout) or else the
+  // nodes' own order, both a container before its contents. Containers stay below
+  // the lines and parts above them, each in that order.
+  const zOf = useMemo(() => {
+    const rank = new Map((view.order ?? []).map((id, i) => [id, i]));
+    const ordered = view.nodes.map((n, i) => ({ n, r: rank.get(n.id) ?? view.nodes.length + i })).sort((a, b) => a.r - b.r).map((x) => x.n);
+    const frames = ordered.filter((n) => n.role === 'frame');
+    return new Map([...frames.map((n, i) => [n.id, Math.min(i, 49)] as const), ...ordered.filter((n) => n.role !== 'frame').map((n, i) => [n.id, 100 + i] as const)]);
+  }, [view, byId]);
+
   const nodes: Node<NodeData>[] = useMemo(
     () =>
       view.nodes.map((n) => {
-        const depth = depthOf(view, n);
         // Sub-flows: a node inside a frame is positioned relative to it, so moving a frame moves its contents.
         const parent = n.parent ? byId.get(n.parent) : undefined;
         const picked = !!editing && chosen.has(n.id);
@@ -267,7 +286,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
           width: n.width,
           height: n.height,
           data,
-          zIndex: n.role === 'frame' ? depth : 100,
+          zIndex: zOf.get(n.id) ?? 100,
           // Per node, these override the canvas's own settings: they follow the tool too.
           draggable: selecting,
           connectable: selecting,
@@ -276,7 +295,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
           selected: picked,
         };
       }),
-    [view, byId, bundle, focus, lit, interactive, editing, chosen, selecting, over],
+    [view, byId, bundle, focus, lit, interactive, editing, chosen, selecting, over, zOf],
   );
 
   // Dragging moves the nodes here; the drop is laid out by the editor and comes back as a new view.
@@ -559,6 +578,22 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
           if (to && to !== state.fromNode.id) editing.connect(state.fromNode.id, to, { source: anchorOf(state.fromHandle?.id), target: toAnchor }, { source: portOf(state.fromHandle?.id), target: toPort });
         }}
         onEdgeClick={(_, edge) => (editing?.selectArrow(undefined), editing?.selectEdge(edge.id))}
+        onNodeContextMenu={(e, n) => {
+          if (!editing) return;
+          e.preventDefault();
+          editing.contextMenu({ kind: 'node', id: n.id }, { x: e.clientX, y: e.clientY });
+        }}
+        onEdgeContextMenu={(e, edge) => {
+          if (!editing) return;
+          e.preventDefault();
+          editing.contextMenu({ kind: 'edge', id: edge.id }, { x: e.clientX, y: e.clientY });
+        }}
+        onPaneContextMenu={(e) => {
+          if (!editing) return;
+          e.preventDefault();
+          const at = pointer(e);
+          editing.contextMenu({ kind: 'pane', at, parent: dropParent(view, at, undefined, accepts) }, { x: e.clientX, y: e.clientY });
+        }}
         elementsSelectable={selecting}
         selectionOnDrag={selecting}
         selectionKeyCode={null}
@@ -622,13 +657,6 @@ function focusSets(view: View, focus: string | undefined): { lit: Set<string>; l
   // Frames around lit nodes stay readable.
   for (const id of [...lit]) for (let p = byId.get(id)?.parent; p; p = byId.get(p)?.parent) lit.add(p);
   return { lit, litEdges };
-}
-
-function depthOf(view: View, n: ViewNode): number {
-  let d = 0;
-  const byId = new Map(view.nodes.map((x) => [x.id, x]));
-  for (let p = n.parent; p; p = byId.get(p)?.parent) d++;
-  return d;
 }
 
 // ---------------------------------------------------------------- nodes
@@ -695,7 +723,7 @@ function AbsNode({ id, data, width: liveW, height: liveH }: NodeProps<Node<NodeD
     </>
   );
   const label = (text: string, className: string) =>
-    editing?.renaming === node.id ? <RenameBox initial={node.label} onDone={(v) => editing.rename(node.id, v)} /> : <span className={className}>{text}</span>;
+    editing?.renaming === node.id ? <RenameBox initial={node.label} typed={editing.renameText} onDone={(v) => editing.rename(node.id, v)} /> : <span className={className}>{text}</span>;
   const collapse = editing && node.element && node.element !== viewId && (node.role === 'frame' || node.role === 'block') && (
     <button className="icon-btn" title={node.role === 'frame' ? 'Collapse' : 'Expand here'} onClick={(e) => (e.stopPropagation(), editing.toggleCollapse(node.id))}>
       {node.role === 'frame' ? '▾' : '▸'}
@@ -768,7 +796,7 @@ function AbsNode({ id, data, width: liveW, height: liveH }: NodeProps<Node<NodeD
         <ShapeOutline shape={shape} w={node.width} h={node.height} fill="var(--tint)" stroke={stroke} strokeWidth={strokeWidth} dash={dash} radius={radius} />
       </svg>
       <div className={`node-text ${node.role === 'block' ? 'block-text' : ''}`} style={textStyle}>
-        {editing?.renaming === node.id ? <RenameBox initial={node.label} onDone={(v) => editing.rename(node.id, v)} /> : <div className="node-label">{node.label}</div>}
+        {editing?.renaming === node.id ? <RenameBox initial={node.label} typed={editing.renameText} onDone={(v) => editing.rename(node.id, v)} /> : <div className="node-label">{node.label}</div>}
         {sub && <div className="node-sub">{sub}</div>}
       </div>
       {interactive && node.role === 'block' && node.drillable && (
@@ -788,7 +816,8 @@ function AbsNode({ id, data, width: liveW, height: liveH }: NodeProps<Node<NodeD
 }
 
 /** In-place label editor: Enter or leaving the box saves, Escape cancels. */
-function RenameBox({ initial, onDone }: { initial: string; onDone: (label: string | undefined) => void }) {
+/** Edits a label in place. Started by typing, it holds what was typed, caret at the end; otherwise the label, all selected. */
+function RenameBox({ initial, typed, onDone }: { initial: string; typed?: string | undefined; onDone: (label: string | undefined) => void }) {
   const done = useRef(false);
   const finish = (v: string | undefined) => {
     if (done.current) return;
@@ -798,10 +827,10 @@ function RenameBox({ initial, onDone }: { initial: string; onDone: (label: strin
   return (
     <input
       className="rename-box nodrag"
-      defaultValue={initial}
+      defaultValue={typed ?? initial}
       aria-label="Label"
       autoFocus
-      onFocus={(e) => e.currentTarget.select()}
+      onFocus={(e) => (typed === undefined ? e.currentTarget.select() : e.currentTarget.setSelectionRange(typed.length, typed.length))}
       onPointerDown={(e) => e.stopPropagation()}
       onDoubleClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
@@ -982,7 +1011,17 @@ function Arrows({ arrows, editing, rewire, start, pointer }: { arrows: Arrow[]; 
           return (
             <g key={a.id} className={`abs-arrow${on ? ' selected' : ''}`} data-arrow={a.id}>
               <line className="arrow-line" x1={p.x} y1={p.y} x2={q.x} y2={q.y} markerEnd="url(#abs-arrowhead)" />
-              {editing && <line className="arrow-hit nodrag nopan" x1={p.x} y1={p.y} x2={q.x} y2={q.y} onPointerDown={(e) => grab(a, e)} />}
+              {editing && (
+                <line
+                  className="arrow-hit nodrag nopan"
+                  x1={p.x}
+                  y1={p.y}
+                  x2={q.x}
+                  y2={q.y}
+                  onPointerDown={(e) => grab(a, e)}
+                  onContextMenu={(e) => (e.preventDefault(), e.stopPropagation(), editing.contextMenu({ kind: 'arrow', id: a.id }, { x: e.clientX, y: e.clientY }))}
+                />
+              )}
             </g>
           );
         })}

@@ -308,7 +308,9 @@ export function applyIdDeltas(sidecar: Sidecar, idDeltas: Record<string, string 
     const arrows = v.view.arrows?.map((a) => ({ ...a, source: end(a.source), target: end(a.target) }));
     const pinned = v.pinned?.map(id).filter((p): p is string => p !== null && ids.has(p));
     const sized = v.sized?.map(id).filter((p): p is string => p !== null && ids.has(p));
-    views[vid] = { hash: v.hash, view: { ...v.view, id: vid, nodes, edges, ...(arrows ? { arrows } : {}) }, ...(pinned?.length ? { pinned } : {}), ...(sized?.length ? { sized } : {}) };
+    const order = v.view.order?.map(id).filter((p): p is string => p !== null && ids.has(p));
+    const { order: _, ...rest } = v.view;
+    views[vid] = { hash: v.hash, view: { ...rest, id: vid, nodes, edges, ...(arrows ? { arrows } : {}), ...(order?.length ? { order } : {}) }, ...(pinned?.length ? { pinned } : {}), ...(sized?.length ? { sized } : {}) };
   }
   return { ...sidecar, views };
 }

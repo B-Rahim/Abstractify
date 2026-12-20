@@ -191,6 +191,12 @@ Behavior:
 - **Consistency helpers:** copy/paste style, create tag style from this, override indicators with reset, select all of a kind or tag.
 - **Sync:** every canvas edit is a text change, and the undo history is shared. While the DSL is invalid, the canvas shows the last valid state with a banner and canvas editing pauses. The editor watches files and reloads external changes, and saves on every change.
 - **Problems panel:** `check` errors, each linked to the canvas element and the DSL line. Clicking one selects it in the text and selects its element on the canvas; the element selected on the canvas is marked in the text.
+- **Keyboard and menu (drawing-speed round, 2026-12-20):**
+  - Arrow keys nudge the selection by 1 px, Shift+arrow by 10 px.
+  - Typing on one selected shape starts editing its label with that character (draw.io). V and H switch tools only when no single shape is selected.
+  - Ctrl+A selects all.
+  - Draw order: Ctrl+Shift+F and Ctrl+Shift+B (draw.io), Ctrl+] and Ctrl+[ (Figma).
+  - A right-click menu on shapes, connections, loose arrows and empty canvas, with each command's shortcut. Draw order is kept in the sidecar ([ADR-0021](./adr/0021-pinned-layout-by-reconcile.md), "Draw order").
 - **Undo:** one history for canvas, layout and text, with Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z everywhere ([ADR-0023](./adr/0023-one-undo-history-of-file-snapshots.md)).
 - **Agent edits** never move pinned elements. New elements are auto-placed near the elements they connect to ([ADR-0018](./adr/0018-agent-edits-never-move-pinned-elements.md)).
 - **Expanding in place** pushes neighbors away, and the result is saved ([ADR-0011](./adr/0011-expand-in-place-push-vs-peek.md)). This is deferred; in the MVP the container just grows.

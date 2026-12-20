@@ -99,7 +99,7 @@
 .abs-resize-handle { width: 8px !important; height: 8px !important; border-radius: 2px; background: var(--bg) !important; border: 1.5px solid var(--accent) !important; }
 .abs-resize-line { border-color: var(--accent) !important; border-style: dashed !important; }
 /* Ends of the selected edge: drag to another point or shape. */
-.edge-end { position: absolute; left: 0; top: 0; transform-origin: 0 0; width: 13px; height: 13px; box-sizing: border-box; border-radius: 50%; background: var(--bg); border: 2px solid var(--accent); cursor: move; pointer-events: all; z-index: 1000; /* above every node (nodes go up to 100, Canvas.tsx) */ }
+.edge-end { position: absolute; left: 0; top: 0; transform-origin: 0 0; width: 13px; height: 13px; box-sizing: border-box; border-radius: 50%; background: var(--bg); border: 2px solid var(--accent); cursor: move; pointer-events: all; z-index: 100000; /* above every node (parts are 100 + their place in the draw order, Canvas.tsx) */ }
 .edge-end.dragging { opacity: 0; }
 .rewire-line line { stroke: var(--accent); stroke-width: 1.8; stroke-dasharray: 5 4; }
 
@@ -166,3 +166,12 @@
 .problems-list .sev.warning { color: #d18a00; }
 .problems-list .help { display: block; color: var(--muted); font-size: 12px; margin-top: 1px; }
 .problems-list .where, .problems-list .code { color: var(--muted); font-size: 12px; white-space: nowrap; }
+
+/* Right-click menu on the canvas (draw.io). */
+.context-menu { position: fixed; z-index: 60; min-width: 220px; max-width: 320px; padding: 4px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 10px 30px rgb(0 0 0 / 28%); outline: none; font-size: 13px; }
+.context-menu button { display: flex; justify-content: space-between; align-items: center; gap: 18px; width: 100%; padding: 5px 10px; border: 0; border-radius: 5px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; white-space: nowrap; }
+.context-menu button span { overflow: hidden; text-overflow: ellipsis; }
+.context-menu button.active { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.context-menu button:disabled { color: var(--muted); opacity: 0.6; cursor: default; }
+.context-menu kbd { font: 11px var(--mono); color: var(--muted); }
+.context-menu .menu-sep { height: 1px; margin: 4px 6px; background: var(--line); }

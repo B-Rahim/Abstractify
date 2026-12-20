@@ -226,4 +226,47 @@ describe('undo and redo', () => {
     expect(t.disk.get('main.abs')).toBe(theirs);
     expect(t.m.undo()).toBeUndefined();
   });
+
+  it('arrow-key nudges add up from the layout, and a run of them is one undo step', async () => {
+    const t = await ready();
+    const web0 = t.node('web')!;
+    for (let i = 0; i < 5; i++) t.m.nudge('main.abs', '', ['web'], 1, 0); // faster than any rebuild
+    t.m.nudge('main.abs', '', ['web'], 0, 10);
+    await settle(t.m);
+    expect(t.node('web')).toMatchObject({ x: web0.x + 5, y: web0.y + 10 });
+    expect(t.layout().views['']!.pinned).toContain('web');
+    expect(t.last().history).toEqual({ undo: 'nudged an element' });
+    t.m.undo();
+    await settle(t.m);
+    expect(t.node('web')).toMatchObject({ x: web0.x, y: web0.y });
+    expect(t.last().history).toEqual({ redo: 'nudged an element' });
+  });
+
+  it('a container nudged with one of its parts moves once, taking the part along', async () => {
+    const t = await ready();
+    const box0 = t.node('box')!;
+    const db0 = t.node('box.db')!;
+    t.m.nudge('main.abs', '', ['box', 'box.db'], 10, 0);
+    await settle(t.m);
+    expect(t.node('box')!.x).toBe(box0.x + 10);
+    expect(t.node('box.db')!.x).toBe(db0.x + 10);
+  });
+
+  it('draw order is a layout edit: saved in the layout file, undone and redone', async () => {
+    const t = await ready();
+    t.m.reorder('main.abs', '', ['web'], 'front');
+    await settle(t.m);
+    expect(t.layout().views['']!.view.order).toEqual(['api', 'box', 'box.db', 'web']);
+    expect(t.last().history).toEqual({ undo: 'brought to front' });
+    expect(t.disk.get('main.abs')).toBe(TEXT);
+    t.m.reorder('main.abs', '', ['web'], 'front'); // already there: no step
+    expect(t.last().history).toEqual({ undo: 'brought to front' });
+    t.m.undo();
+    await settle(t.m);
+    expect(t.layout().views['']!.view.order).toBeUndefined();
+    t.m.redo();
+    await settle(t.m);
+    expect(t.layout().views['']!.view.order).toEqual(['api', 'box', 'box.db', 'web']);
+  });
 });
+
