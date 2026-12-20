@@ -209,9 +209,14 @@ export function layoutSequence(diagram: Diagram, seqPath: string): View {
     return { id: p.path, role: 'element', element: p.path, label: p.label, drillable: false, x: Math.round(xs[i]! - w / 2), y: PAD, width: Math.round(w), height: bottom - PAD, ports: [], lifeline: { head: headH } };
   });
   nodes.push(...noteNodes);
-  const width = Math.max(...nodes.map((n) => n.x + n.width), ...decor.fragments.map((f) => f.x + f.width), ...edges.flatMap((e) => e.points.map((p) => p.x)), ...edges.map((e) => (e.labelBox ? e.labelBox.x + e.labelBox.width : 0))) + PAD;
-  return { id: seqPath, diagram: diagram.file, title: seq.label, width: Math.round(width), height: bottom + PAD, nodes, edges, sequence: decor };
+  // An empty sequence (a new sequence page) still has room to drop the first participants in.
+  const width = Math.max(EMPTY_W - PAD, ...nodes.map((n) => n.x + n.width), ...decor.fragments.map((f) => f.x + f.width), ...edges.flatMap((e) => e.points.map((p) => p.x)), ...edges.map((e) => (e.labelBox ? e.labelBox.x + e.labelBox.width : 0))) + PAD;
+  return { id: seqPath, diagram: diagram.file, title: seq.label, width: Math.round(width), height: Math.max(EMPTY_H, bottom + PAD), nodes, edges, sequence: decor };
 }
+
+/** The least room a sequence's view has, so an empty one can be drawn in. */
+const EMPTY_W = 520;
+const EMPTY_H = 300;
 
 /** Whether a view id lies inside a sequence (its fragments and parts have no view of their own). */
 export function insideSequence(diagram: Diagram, path: string): boolean {

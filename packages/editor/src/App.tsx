@@ -1,5 +1,5 @@
-import type { Diagnostic, EditOp, Element } from '@abstractify/core';
-import { CLASS_SHAPES, CORE_SHAPES, RELATIONS, withDefinitions } from '@abstractify/core';
+import type { Diagnostic, EditOp, Element, Project } from '@abstractify/core';
+import { CLASS_SHAPES, CORE_SHAPES, FRAGMENT_KINDS, RELATIONS, withDefinitions } from '@abstractify/core';
 import { RelationGlyph, relationLabel } from './relations';
 import type { ElementInfo } from '@abstractify/viewer/data';
 import type { Arrange, OrderChange } from '@abstractify/layout';
@@ -10,6 +10,8 @@ import { ShapeOutline } from '@abstractify/viewer/shapes';
 import { getTheme, nextTheme, setTheme, type Theme } from '@abstractify/viewer/theme';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BottomPanel, type PanelTab } from './BottomPanel';
+import { ConfirmDialog, NewPageDialog, PagesBar, type PageTab } from './Pages';
+import { copyTitle, pageFile, pageText, retitle, type PageKind } from './page-kinds';
 import type { TextFocus } from './DslEditor';
 import { clipOf, pasteMoves, type Clip } from './clipboard';
 import { childIds, dropParent, kindChoices, matchKinds, moduleName, palettes, parentOf, quickSpot, shapeChoices, slug, uniqueId, type KindChoice } from './edits';
@@ -83,7 +85,9 @@ export function App({ ws }: { ws: Workspace }) {
   // A view an edit is about to create (a new module) arrives with the next bundle: wait for it.
   const viewWith = useRef<{ key: string; bundle: typeof bundle }>(undefined);
   const awaitedView = viewWith.current?.key === key(place.file, place.view) && viewWith.current.bundle === bundle;
-  const fallback: Place = bundle.views[key(place.file, place.view)] || awaitedView ? place : { file: bundle.diagrams.some((d) => d.file === place.file) ? place.file : (bundle.diagrams[0]?.file ?? ''), view: '' };
+  // A sequence page opens on its sequence: its top level holds nothing else to show.
+  const want: Place = place.view === '' ? { ...place, view: pageHome(project, place.file) } : place;
+  const fallback: Place = bundle.views[key(want.file, want.view)] || awaitedView ? want : { file: bundle.diagrams.some((d) => d.file === place.file) ? place.file : (bundle.diagrams[0]?.file ?? ''), view: '' };
   const view = bundle.views[key(fallback.file, fallback.view)];
   // An element selected by an edit appears with the next bundle: don't drop it before then.
   const selectedWith = useRef<{ path: string; bundle: typeof bundle }>(undefined);
@@ -220,6 +224,62 @@ export function App({ ws }: { ws: Workspace }) {
       }
     },
     [diagramModel, choices, ws, file, current.view, follow, freshPath],
+  );
+
+  /**
+   * A shape dropped on a sequence goes where a sequence has room for it, not
+   * where it was let go: a participant takes the column under the pointer, a
+   * frame or a note the nearest place in time, and the palette's Message joins
+   * the nearest dashed line to the next one (ADR-0028).
+   */
+  const dropInSequence = useCallback(
+    (kind: string, at: { x: number; y: number }) => {
+      const seqView = view?.sequence;
+      if (!view || !seqView) return;
+      const seqPath = current.view;
+      const lanes = view.nodes.filter((n) => n.lifeline).sort((a, b) => a.x - b.x);
+      const center = (n: { x: number; width: number }) => n.x + n.width / 2;
+      const nearestLane = () => lanes.reduce<(typeof lanes)[number] | undefined>((best, n) => (!best || Math.abs(center(n) - at.x) < Math.abs(center(best) - at.x) ? n : best), undefined);
+      const slot = seqView.slots.reduce<(typeof seqView.slots)[number] | undefined>((best, s) => (!best || Math.abs(s.y - at.y) < Math.abs(best.y - at.y) ? s : best), undefined);
+      const spot = slot ? { owner: slot.owner, ...(slot.before ? { before: slot.before } : {}) } : { owner: seqPath };
+      if (FRAGMENT_KINDS.has(kind)) {
+        const { id, path } = freshPath(spot.owner, kind);
+        const r = ws.edit(file, [{ op: 'insertFragment', kind, name: id, label: 'condition', at: spot }], { status: `added a ${kind} frame` });
+        if (r.ok) {
+          follow(path);
+          setRenaming(kind === 'alt' || kind === 'par' ? `${path}.case1` : path);
+        }
+        return;
+      }
+      if (kind === 'note') {
+        const lane = nearestLane();
+        if (!lane) return;
+        const { id, path } = freshPath(spot.owner, 'note');
+        const r = ws.edit(file, [{ op: 'addNote', id, label: 'Note', on: lane.id, at: spot }], { status: 'added a note' });
+        if (r.ok) (follow(path), setRenaming(path));
+        return;
+      }
+      if (kind === 'message') {
+        const from = nearestLane() ?? lanes[0];
+        if (!from) return;
+        const to = lanes[lanes.indexOf(from) + 1] ?? lanes[lanes.indexOf(from) - 1] ?? from;
+        const r = ws.edit(file, [{ op: 'insertMessage', from: { path: from.id }, to: { path: to.id }, at: spot }], { status: `added a message from ${from.label}` });
+        if (r.ok && r.created.connections[0]) setSeqLabel(r.created.connections[0]);
+        return;
+      }
+      // A participant: in the column where it was dropped, written among the other participants.
+      const label = choices.find((c) => c.name === kind)?.label ?? kind;
+      const name = kind === 'rectangle' ? 'Participant' : kind === 'cylinder' ? 'Database' : label;
+      const { id, path } = freshPath(seqPath, name);
+      const before = lanes.find((n) => center(n) > at.x);
+      const r = ws.edit(file, [{ op: 'addElement', parent: seqPath, id, kind, label: name }, ...(lanes.length ? [{ op: 'moveParticipant' as const, path, ...(before ? { before: before.id } : {}) }] : [])], { status: `added ${name}` });
+      if (r.ok) {
+        fresh.current.add(path);
+        follow(path);
+        setRenaming(path);
+      }
+    },
+    [view, current.view, freshPath, ws, file, follow, choices],
   );
 
   /** The shape picker of a quick-add arrow, while the pointer rests on the arrow or the picker. */
@@ -432,8 +492,12 @@ export function App({ ws }: { ws: Workspace }) {
           },
         });
       },
-      dropKind: (kind, at, parent) => create(kind, parent, at),
+      dropKind(kind, at, parent) {
+        if (view?.sequence) return dropInSequence(kind.split('::')[0]!, at);
+        create(kind, parent, at);
+      },
       dropArrow(at) {
+        if (view?.sequence) return dropInSequence('message', at);
         // draw.io's palette arrow: a short horizontal one, centred where it was dropped.
         const id = ws.arrows(file, current.view, { op: 'add', source: { x: at.x - 60, y: at.y }, target: { x: at.x + 60, y: at.y } });
         if (id) (select(undefined), setSelectedEdge(undefined), setSelectedArrow(id));
@@ -561,7 +625,7 @@ export function App({ ws }: { ws: Workspace }) {
         ws.edit(file, [{ op: 'setAttribute', path, key: 'collapsed', ...(value !== undefined ? { value } : {}) }], { status: `${collapse ? 'collapsed' : 'expanded'} ${info.label}` });
       },
     };
-  }, [editable, view, ws, file, current.view, current.selected, elementOf, follow, create, renaming, renameText, selectedEdge, selectedArrow, select, diagramModel, selection, quickAdd, addRow, requestRow, seqLabel]);
+  }, [editable, view, ws, file, current.view, current.selected, elementOf, follow, create, dropInSequence, renaming, renameText, selectedEdge, selectedArrow, select, diagramModel, selection, quickAdd, addRow, requestRow, seqLabel]);
 
   /** Parts of the selection that can be ordered, nudged or renamed: not stubs, not the frame of the open level. */
   const editableSelection = useMemo(() => selection.filter((id) => {
@@ -949,17 +1013,36 @@ export function App({ ws }: { ws: Workspace }) {
   }, [bundle, current.view, elementOf]);
 
   const crumbs = useMemo(() => {
-    const out = [{ label: bundle.diagrams.find((d) => d.file === current.file)?.title || current.file, view: '' }];
+    const home = pageHome(project, current.file);
+    const out = [{ label: bundle.diagrams.find((d) => d.file === current.file)?.title || current.file, view: home }];
     if (current.view) {
       const segs = current.view.split('.');
       for (let i = 1; i <= segs.length; i++) {
         const path = segs.slice(0, i).join('.');
         const el = elementOf(path);
-        if (el && bundle.views[key(current.file, path)]) out.push({ label: el.label, view: path });
+        if (el && path !== home && bundle.views[key(current.file, path)]) out.push({ label: el.label, view: path });
       }
     }
     return out;
-  }, [bundle, current, elementOf]);
+  }, [bundle, current, elementOf, project]);
+
+  // ------------------------------------------------------------ pages
+  const [newPage, setNewPage] = useState(false);
+  const [deleting, setDeleting] = useState<string>();
+  // In a steady order (the main page first, then by file), the same before and after a reload.
+  const pages: PageTab[] = bundle.diagrams
+    .map((d): PageTab => ({ file: d.file, title: d.title, kind: d.page ?? 'general', main: d.file === project.root }))
+    .sort((a, b) => Number(b.main) - Number(a.main) || (a.file < b.file ? -1 : a.file > b.file ? 1 : 0));
+  const pageDir = project.root.includes('/') ? project.root.slice(0, project.root.lastIndexOf('/')) : '';
+  const openPage = (f: string) => go({ file: f, view: '' });
+  const addPage = (title: string, text: string, layoutOf?: string) => {
+    const f = pageFile(title, ws.fileNames(), pageDir);
+    if (ws.addPage(f, text, layoutOf)) {
+      // The page arrives with the next build: wait for it there instead of falling back.
+      viewWith.current = { key: key(f, ''), bundle };
+      go({ file: f, view: '' });
+    }
+  };
 
   const diagram = project.diagrams.find((d) => d.file === current.file);
   const selectedArrowInfo = selectedArrow ? view?.arrows?.find((x) => x.id === selectedArrow) : undefined;
@@ -1013,20 +1096,7 @@ export function App({ ws }: { ws: Workspace }) {
 
       <div className="workbench">
         <aside className="explorer" aria-label="Explorer">
-          <section>
-            <h3>Diagrams</h3>
-            <ul className="files">
-              {bundle.diagrams.map((d) => (
-                <li key={d.file}>
-                  <button className={d.file === current.file ? 'active' : ''} onClick={() => go({ file: d.file, view: '' })}>
-                    <span className="f-title">{d.title || d.file}</span>
-                    <code className="f-name">{d.file}</code>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
-          {editable && <Library choices={choices} />}
+          {editable && <Library choices={choices} page={bundle.diagrams.find((d) => d.file === current.file)?.page ?? 'general'} />}
           {/* Docked at the bottom and closed by default (as VS Code's Outline): the shapes stay in view as the diagram grows. */}
           <section className={`tree-section${treeOpen ? ' open' : ''}`}>
             <h3>
@@ -1058,6 +1128,11 @@ export function App({ ws }: { ws: Workspace }) {
             {shownModule && ws.stale.length === 0 && (
               <div className="banner module-banner" role="status">
                 Module <b>{shownModule.label}</b> ({shownModule.name}): {shownModule.uses === 0 ? 'not placed anywhere yet.' : `changes here apply to ${shownModule.uses === 1 ? 'its instance' : `all ${shownModule.uses} instances`}.`}
+              </div>
+            )}
+            {editing && view?.sequence && !view.nodes.some((n) => n.lifeline) && (
+              <div className="canvas-empty" role="status">
+                <b>An empty sequence.</b> Drag a <b>Participant</b> or an <b>Actor</b> from the left onto it to start.
               </div>
             )}
             <div className="canvas-wrap">{view && <Canvas key={key(current.file, current.view)} bundle={bundle} view={view} selected={current.selected} hovered={hovered} actions={actions} centerOn={centerOn} editing={editing} />}</div>
@@ -1097,6 +1172,35 @@ export function App({ ws }: { ws: Workspace }) {
               />
             )}
           </main>
+          {newPage && (
+            <NewPageDialog
+              suggest={(k) => {
+                const base = k === 'general' ? 'Page' : k === 'class' ? 'Classes' : 'Sequence';
+                const titles = new Set(bundle.diagrams.map((d) => d.title));
+                if (!titles.has(base)) return base;
+                for (let i = 2; ; i++) if (!titles.has(`${base} ${i}`)) return `${base} ${i}`;
+              }}
+              onClose={() => setNewPage(false)}
+              onCreate={({ title, kind, template }) => {
+                setNewPage(false);
+                addPage(title, pageText(kind, title, template));
+              }}
+            />
+          )}
+          {deleting && (
+            <ConfirmDialog
+              title="Delete this page?"
+              text={`"${pages.find((p) => p.file === deleting)?.title ?? deleting}" and its file ${deleting} will be deleted. This cannot be undone.`}
+              action="Delete page"
+              onClose={() => setDeleting(undefined)}
+              onYes={() => {
+                const f = deleting;
+                setDeleting(undefined);
+                if (f === current.file) go({ file: project.root, view: '' });
+                void ws.removePage(f);
+              }}
+            />
+          )}
           {panel && (
             <BottomPanel
               tab={panel}
@@ -1117,6 +1221,22 @@ export function App({ ws }: { ws: Workspace }) {
               stale={ws.stale}
             />
           )}
+          <PagesBar
+            pages={pages}
+            current={current.file}
+            editable={ws.stale.length === 0}
+            onOpen={openPage}
+            onNew={() => setNewPage(true)}
+            onRename={(f, title) => ws.edit(f, [{ op: 'setAttribute', path: '', key: 'title', value: title }], { status: `renamed the page to ${title}` })}
+            onDuplicate={(f) => {
+              const d = bundle.diagrams.find((x) => x.file === f);
+              const text = ws.text(f);
+              if (!d || text === undefined) return;
+              const title = copyTitle(d.title, bundle.diagrams.map((x) => x.title));
+              addPage(title, retitle(text, title), f);
+            }}
+            onDelete={(f) => setDeleting(f)}
+          />
         </div>
 
         <aside className="properties" aria-label="Properties">
@@ -1287,7 +1407,7 @@ function ShapeTile({ c }: { c: KindChoice }) {
  * open, the others folded until opened (remembered). Pictures only: the name
  * shows on hover, and the search finds shapes by it.
  */
-function Library({ choices }: { choices: KindChoice[] }) {
+function Library({ choices, page }: { choices: KindChoice[]; page: PageKind }) {
   const [open, setOpen] = useState<Record<string, boolean>>(() => {
     try {
       const kept = JSON.parse(localStorage.getItem('abstractify.palettes') ?? 'null');
@@ -1298,10 +1418,27 @@ function Library({ choices }: { choices: KindChoice[] }) {
     return { Basic: true, Advanced: localStorage.getItem('abstractify.advanced') === 'open' };
   });
   useEffect(() => localStorage.setItem('abstractify.palettes', JSON.stringify(open)), [open]);
+  // A sequence page offers only what a sequence is drawn with; a class page puts UML first.
+  const all = palettes(choices);
+  if (page === 'sequence') {
+    const seq = all.find((p) => p.name === 'Sequence');
+    return (
+      <section className="library">
+        <h3>Sequence</h3>
+        <ul className="shape-grid" aria-label="Sequence shapes">
+          {seq?.items.filter((c) => c.name !== 'sequence').map((c) => <ShapeTile key={`${c.name}:${c.label}`} c={c} />)}
+          <ArrowTile label="Message" />
+        </ul>
+        <p className="library-hint">Drop a participant where its column goes. To send a message, drag from one dashed line to another; it lands at the time you let go.</p>
+      </section>
+    );
+  }
+  const shownFirst = page === 'class' ? 'UML' : 'Basic';
+  const list = page === 'class' ? [...all.filter((p) => p.name === 'UML'), ...all.filter((p) => p.name !== 'UML')] : all;
   return (
     <section className="library">
-      {palettes(choices).map((p) => {
-        const shown = open[p.name] ?? p.name === 'Basic';
+      {list.map((p) => {
+        const shown = page === 'class' && p.name === 'UML' ? open[p.name] !== false : (open[p.name] ?? p.name === shownFirst);
         return (
           <div key={p.name} className={`library-group${shown ? ' open' : ''}`}>
             <h3>
@@ -1551,4 +1688,11 @@ function Tree({ elements, view, selected, onPick, onOpen, hasView }: { elements:
     );
   };
   return <ul className="tree">{elements.map((e) => row(e, 0))}</ul>;
+}
+
+/** The view a page opens on: a sequence page opens on its sequence (ADR-0028). */
+function pageHome(project: Project, file: string): string {
+  const d = project.diagrams.find((x) => x.file === file);
+  if (d?.page !== 'sequence') return '';
+  return d.elements.find((e) => e.kind === 'sequence')?.path ?? '';
 }

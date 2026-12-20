@@ -97,6 +97,8 @@ function applyPlacement(sc: Sidecar, p: Placement): Sidecar | undefined {
 
 export interface Io {
   write(file: string, text: string, base: string | null, layoutFor?: LayoutFor): Promise<WriteResult>;
+  /** Deletes a page and its layout (pages bar). */
+  remove?(file: string, base: string): Promise<WriteResult>;
 }
 
 /**
@@ -539,6 +541,41 @@ export class EditorModel {
     }
     if (this.textAhead[c.file] === (c.version ?? null)) delete this.textAhead[c.file];
     void this.rebuild(c.by ? `${c.file} changed in another tab` : `${c.file} changed on disk`);
+  }
+
+  // ------------------------------------------------------------ pages
+
+  /**
+   * Adds a page: a new diagram file with `text`, laid out from `layoutOf`'s
+   * layout when it is a copy (Duplicate keeps the hand-made positions).
+   * Returns false when the file already exists.
+   */
+  addPage(file: string, text: string, layoutOf?: string): boolean {
+    this.flushTyping();
+    if (this.files.has(file)) return false;
+    const layout = layoutOf ? this.sidecars[layoutOf] : undefined;
+    this.putText(file, text, layout && (JSON.parse(JSON.stringify(layout)) as Sidecar));
+    void this.rebuild(`added the page ${file}`);
+    return true;
+  }
+
+  /** Deletes a page and its layout on the server; the editor follows once it is gone. */
+  async removePage(file: string): Promise<WriteResult> {
+    this.flushTyping();
+    await this.queue; // its saves first: deleting against an old version would be refused
+    const base = this.versions[file];
+    if (!this.io.remove || base === undefined) return { ok: false, error: `${file} is not saved yet` };
+    const r = await this.io.remove(file, base);
+    if (r.ok) {
+      this.forget(file);
+      this.files.delete(file);
+      delete this.versions[file];
+      delete this.versions[sidecarFile(file)];
+      delete this.sidecars[file];
+      delete this.saved[file];
+      await this.rebuild(`deleted the page ${file}`);
+    } else if (this.state) this.publish({ ...this.state, status: 'error' in r ? r.error : `${file} was changed elsewhere: not deleted` });
+    return r;
   }
 
   /** Resolves once everything queued is saved (for tests and for leaving the page). */

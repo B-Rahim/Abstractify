@@ -1,7 +1,7 @@
 import type { CopyResult, EditOp, EditResult } from '@abstractify/core';
 import type { Anchor, Arrange, NodeMove, OrderChange, View } from '@abstractify/layout';
 import { useEffect, useRef, useState } from 'react';
-import { loadSnapshot, watchChanges, writeFile } from './api';
+import { loadSnapshot, removeFile, watchChanges, writeFile, type WriteResult } from './api';
 import { EditorModel, type ArrowChange, type ModelState, type Placement } from './model';
 
 export { sidecarFile, sidecarsToSave } from './model';
@@ -33,6 +33,10 @@ export interface Workspace extends ModelState {
   fileNames(): string[];
   /** Text typed in the DSL panel (see EditorModel.type). */
   type(file: string, text: string): void;
+  /** Adds a page (a new diagram file); a copy keeps `layoutOf`'s layout. False if the file exists. */
+  addPage(file: string, text: string, layoutOf?: string): boolean;
+  /** Deletes a page and its layout. */
+  removePage(file: string): Promise<WriteResult>;
   /** Takes back the last change, canvas or text; returns what was undone. */
   undo(): { file: string; label: string } | undefined;
   redo(): { file: string; label: string } | undefined;
@@ -59,7 +63,7 @@ export function useWorkspace(): { ws?: Workspace; error?: string } {
       const snap = await loadSnapshot();
       if (cancelled) return;
       if (model.current) model.current.reset(snap);
-      else model.current = new EditorModel(snap, { write: writeFile }, emit);
+      else model.current = new EditorModel(snap, { write: writeFile, remove: removeFile }, emit);
       await model.current.rebuild(status);
     };
 
@@ -108,6 +112,8 @@ export function useWorkspace(): { ws?: Workspace; error?: string } {
       text: (file) => m.text(file),
       fileNames: () => m.fileNames(),
       type: (file, text) => m.type(file, text),
+      addPage: (file, text, layoutOf) => m.addPage(file, text, layoutOf),
+      removePage: (file) => m.removePage(file),
       undo: () => m.undo(),
       redo: () => m.redo(),
     },

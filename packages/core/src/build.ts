@@ -1,7 +1,7 @@
 import type { AstNode } from 'langium';
 import * as ast from './generated/ast.js';
 import { didYouMean, type Diagnostic, type SourceSpan } from './diagnostics.js';
-import { CONNECTION_KEYS, coreKinds, ELEMENT_KEYS, KIND_KEYS, MESSAGE_KINDS, PORT_KEYS, STYLE_KEYS } from './kinds.js';
+import { CONNECTION_KEYS, coreKinds, ELEMENT_KEYS, KIND_KEYS, MESSAGE_KINDS, PAGE_TYPES, PORT_KEYS, STYLE_KEYS, type PageType } from './kinds.js';
 import { CLASS_SHAPES, RELATIONS } from './members.js';
 import type { AttrValue, Connection, Diagram, Element, Endpoint, KindInfo, Port, Project, StyleMap } from './model.js';
 import { parseFile, spanOf, type ParsedFile } from './parse.js';
@@ -167,12 +167,17 @@ class Builder {
     const pending: PendingConnection[] = [];
     const root: Scope = { children: [] };
     let title = '';
+    let page: PageType | undefined;
     const tagStyles: Record<string, StyleMap> = {};
 
     for (const item of pf.ast.items) {
       if (ast.isAttribute(item)) {
         if (item.key === 'title') title = this.expectString(item, pf) ?? '';
-        else this.error(this.span(pf, item), 'unknown-attribute', `\`${item.key}\` is not allowed at the top level of a file`, 'Only `title:` may appear at the top level. Attributes belong inside an element\'s braces.');
+        else if (item.key === 'page') {
+          const v = this.value(item.value);
+          if (typeof v === 'string' && (PAGE_TYPES as readonly string[]).includes(v)) page = v as PageType;
+          else this.error(this.span(pf, item), 'invalid-value', `unknown page type \`${String(typeof v === 'object' ? '' : v)}\`.${didYouMean(String(v), PAGE_TYPES)}`, `Page types: ${PAGE_TYPES.join(', ')} (leave it out for a general page). Write it without quotes, e.g. \`page: sequence\`.`);
+        } else this.error(this.span(pf, item), 'unknown-attribute', `\`${item.key}\` is not allowed at the top level of a file`, 'Only `title:` and `page:` may appear at the top level. Attributes belong inside an element\'s braces.');
       } else if (ast.isElement(item)) {
         this.addChild(root, this.buildElement(item, '', pf, pending, [root], []), pf, item);
       } else if (ast.isConnection(item)) {
@@ -185,7 +190,7 @@ class Builder {
     }
 
     const connections = this.resolveConnections(pending);
-    const diagram: Diagram = { file: pf.file, title: title || pf.file.replace(/\.abs$/, ''), elements: root.children, connections, tagStyles };
+    const diagram: Diagram = { file: pf.file, title: title || pf.file.replace(/\.abs$/, ''), elements: root.children, connections, tagStyles, ...(page ? { page } : {}) };
     const defs = this.buildDefinitions(pf, new Set(root.children.map((e) => e.id)));
     if (defs.definitions.length) {
       diagram.definitions = defs.definitions;
@@ -220,7 +225,7 @@ class Builder {
 
   private checkNonDiagramFile(pf: ParsedFile): void {
     for (const item of pf.ast.items) {
-      if (ast.isAttribute(item) && item.key !== 'title') {
+      if (ast.isAttribute(item) && item.key !== 'title' && item.key !== 'page') {
         this.error(this.span(pf, item), 'unknown-attribute', `\`${item.key}\` is not allowed at the top level of a file`);
       }
       if (ast.isPort(item)) this.portOutsideModule(item, pf);

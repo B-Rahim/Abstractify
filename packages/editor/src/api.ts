@@ -53,6 +53,20 @@ export async function writeFile(file: string, text: string, base: string | null,
   }
 }
 
+/** Deletes a page (and its layout) if it is still at `base`. */
+export async function removeFile(file: string, base: string): Promise<WriteResult> {
+  const res = await fetch('/api/file', {
+    method: 'DELETE',
+    headers: { 'content-type': 'application/json', 'x-abstractify-token': token(), 'x-abstractify-client': client },
+    body: JSON.stringify({ file, base }),
+  });
+  try {
+    return (await res.json()) as WriteResult;
+  } catch {
+    return { ok: false, error: `could not delete ${file} (${res.status})` };
+  }
+}
+
 /**
  * Changes made by someone else (on disk, or by another tab). `onStatus` gets
  * `reconnected` after a lost connection: changes in between were missed.

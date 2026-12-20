@@ -10,7 +10,7 @@ import type { View } from './types.js';
 export interface ViewerBundle {
   version: 1;
   project: string;
-  diagrams: { file: string; title: string }[];
+  diagrams: { file: string; title: string; page?: 'sequence' | 'class' }[];
   views: Record<string, View>;
   elements: Record<string, ElementInfo>;
   connections: Record<string, ConnectionInfo>;
@@ -103,7 +103,7 @@ export async function buildBundle(project: Project, sidecars: Record<string, Sid
   const diagrams = [...project.diagrams].sort((a, b) => Number(b.file === project.root) - Number(a.file === project.root));
   for (const written of diagrams) {
     const d = withDefinitions(written);
-    bundle.diagrams.push({ file: d.file, title: d.title });
+    bundle.diagrams.push({ file: d.file, title: d.title, ...(d.page ? { page: d.page } : {}) });
     const { views, sidecar } = await layoutDiagram(d, sidecars[d.file]);
     outSidecars[d.file] = sidecar;
     for (const v of views) bundle.views[viewKey(d.file, v.id)] = v;

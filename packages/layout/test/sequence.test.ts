@@ -8,6 +8,19 @@ const corpus = (name: string) => new URL(`../../../corpus/${name}/`, import.meta
 const build = (text: string) => buildProject({ name: 't', root: 'main.abs', files: [{ file: 'main.abs', text }] });
 
 describe('sequence diagrams', () => {
+  it('gives an empty sequence its own view to draw in (a new sequence page), and reads the page type', async () => {
+    const p = build('title: "Pay"\npage: sequence\n\ns = sequence "S" {\n}\n');
+    expect(p.diagnostics).toEqual([]);
+    expect(p.diagrams[0]!.page).toBe('sequence');
+    expect(viewIds(p.diagrams[0]!)).toEqual(['', 's']);
+    const { views } = await layoutDiagram(p.diagrams[0]!, undefined);
+    const v = views.find((x) => x.id === 's')!;
+    expect(v.sequence?.slots).toEqual([expect.objectContaining({ owner: 's' })]);
+    expect(v.width).toBeGreaterThan(0);
+    const bad = build('page: sequense\n');
+    expect(bad.diagnostics.map(formatDiagnostic)).toEqual([expect.stringContaining('unknown page type `sequense`. Did you mean `sequence`?')]);
+  });
+
   it('reads message kinds and refuses a misspelt one', () => {
     const p = build('s = sequence {\n a = rectangle\n b = rectangle\n a -> b "x" { message: return }\n a -> b { message: retrun }\n}');
     expect(p.diagrams[0]!.connections[0]!.message).toBe('return');

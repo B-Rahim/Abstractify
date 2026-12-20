@@ -173,6 +173,27 @@ export class Workspace {
   }
 
   /**
+   * Deletes a diagram file (a page) if it is still at `base`, with its layout
+   * sidecar. The project's root diagram is never deleted: the project opens on it.
+   */
+  remove(file: string, base: string): WriteResult {
+    const full = this.pathOf(file);
+    if (!full || !file.endsWith('.abs')) return { ok: false, error: `\`${file}\` is not a page the editor may delete` };
+    if (file === (this.config?.root ?? readConfig(this.root).root)) return { ok: false, error: `\`${file}\` is the project's main page and cannot be deleted` };
+    const current = this.readText(file);
+    const now = current === null ? null : versionOf(current);
+    if (now !== base) return { ok: false, conflict: true, text: current, version: now };
+    rmSync(full, { force: true });
+    this.known.delete(file);
+    const side = this.pathOf(sidecarOf(file));
+    if (side && existsSync(side)) {
+      rmSync(side, { force: true });
+      this.known.delete(sidecarOf(file));
+    }
+    return { ok: true, version: '' };
+  }
+
+  /**
    * Calls `onChange` for changes made by someone else (an agent, an editor, git).
    * The server's own writes are recognised by their version and not reported.
    */

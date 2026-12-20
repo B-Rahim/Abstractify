@@ -1,4 +1,5 @@
 import type { Diagnostic, SourceSpan } from './diagnostics.js';
+import type { PageType } from './kinds.js';
 
 export type Scalar = string | number | boolean;
 export type AttrValue = Scalar | AttrValue[] | { [key: string]: AttrValue };
@@ -84,6 +85,8 @@ export interface Connection {
 export interface Diagram {
   file: string;
   title: string;
+  /** What the page is for (`page: sequence`), which sets the editor's shapes and how the canvas behaves. Absent: a general page. */
+  page?: PageType;
   elements: Element[];
   /** Every connection of the diagram, at any depth, with absolute endpoints. */
   connections: Connection[];

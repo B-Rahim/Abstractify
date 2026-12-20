@@ -85,7 +85,7 @@ export function kindChoices(project: Project): KindChoice[] {
  * shape once, under its own name. Domain kinds and modules repeat these looks
  * with other colours and meanings; they are reached through the quick picker.
  */
-export function shapeChoices(choices: KindChoice[], palette: string = 'all'): KindChoice[] {
+export function shapeChoices(choices: KindChoice[], palette: string = 'all', tiles = false): KindChoice[] {
   const byName = new Map(choices.filter((c) => c.group === 'shape').map((c) => [c.name, c]));
   if (palette === 'all') {
     const order = Object.keys(CORE_SHAPES);
@@ -93,14 +93,15 @@ export function shapeChoices(choices: KindChoice[], palette: string = 'all'): Ki
   }
   const cat = SHAPE_CATEGORIES.find((c) => c.name === palette);
   return (cat?.items ?? []).flatMap((it) => {
+    if (tiles && it.tile === false) return [];
     const c = byName.get(it.kind);
     return c ? [{ ...c, ...(it.label ? { label: it.label } : {}) }] : []; // a copy each: the same shape may be in several palettes
   });
 }
 
-/** Every palette with its shapes (see shapeChoices), in order. */
+/** Every palette with the shapes it shows as tiles (see shapeChoices), in order. */
 export function palettes(choices: KindChoice[]): { name: string; items: KindChoice[] }[] {
-  return SHAPE_CATEGORIES.map((c) => ({ name: c.name, items: shapeChoices(choices, c.name) })).filter((p) => p.items.length);
+  return SHAPE_CATEGORIES.map((c) => ({ name: c.name, items: shapeChoices(choices, c.name, true) })).filter((p) => p.items.length);
 }
 
 /**

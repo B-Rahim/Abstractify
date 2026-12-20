@@ -157,3 +157,33 @@ describe('EditorModel', () => {
     expect(t.node('web')).toMatchObject({ width: 300, height: 140 });
   });
 });
+
+describe('pages (ADR-0028)', () => {
+  it('adds a page as a new file, a copy with the layout of the page it copies, and deletes one with its layout', async () => {
+    const t = setup();
+    const removed: string[] = [];
+    (t.m as unknown as { io: { remove: (f: string, b: string) => Promise<WriteResult> } }).io.remove = async (f) => {
+      removed.push(f);
+      t.disk.delete(f);
+      return { ok: true, version: '' };
+    };
+    await t.m.rebuild('loaded');
+    await settle(t.m);
+    expect(t.m.addPage('flow.abs', 'title: "Flow"\na = rectangle\n')).toBe(true);
+    expect(t.m.addPage('flow.abs', 'again')).toBe(false);
+    await settle(t.m);
+    expect(t.disk.get('flow.abs')).toBe('title: "Flow"\na = rectangle\n');
+    expect(t.last().bundle.diagrams.map((d) => d.file).sort()).toEqual(['flow.abs', 'main.abs']);
+    // A copy keeps the hand-made positions.
+    t.m.move('main.abs', '', [{ id: 'web', x: 900, y: 40 }]);
+    await settle(t.m);
+    expect(t.m.addPage('copy.abs', t.m.text('main.abs')!, 'main.abs')).toBe(true);
+    await settle(t.m);
+    const copy = t.last().bundle.views['copy.abs#']!.nodes.find((n) => n.id === 'web')!;
+    expect([copy.x, copy.y]).toEqual([900, 40]);
+    expect((await t.m.removePage('flow.abs')).ok).toBe(true);
+    expect(removed).toEqual(['flow.abs']);
+    expect(t.m.fileNames()).toEqual(['copy.abs', 'main.abs']);
+    expect(t.last().bundle.diagrams.map((d) => d.file)).not.toContain('flow.abs');
+  });
+});

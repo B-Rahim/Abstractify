@@ -47,7 +47,8 @@ export interface ViewGraph {
 /** Every container of the diagram gets a view, plus the top level (''). So does each module defined in it, even an empty one. */
 export function viewIds(diagram: Diagram): string[] {
   const ids = [''];
-  for (const el of walkElements(diagram.elements)) if ((el.children.length || el.definition) && !insideSequence(diagram, el.path)) ids.push(el.path);
+  // A sequence gets its view even while empty: a sequence page opens there to draw in it.
+  for (const el of walkElements(diagram.elements)) if ((el.children.length || el.definition || el.kind === 'sequence') && !insideSequence(diagram, el.path)) ids.push(el.path);
   return ids;
 }
 
