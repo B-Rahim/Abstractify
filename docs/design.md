@@ -197,6 +197,11 @@ Behavior:
   - Ctrl+A selects all.
   - Draw order: Ctrl+Shift+F and Ctrl+Shift+B (draw.io), Ctrl+] and Ctrl+[ (Figma).
   - A right-click menu on shapes, connections, loose arrows and empty canvas, with each command's shortcut. Draw order is kept in the sidecar ([ADR-0021](./adr/0021-pinned-layout-by-reconcile.md), "Draw order").
+- **Quick add (#19, 2026-12-20):** in the Select tool, hovering a part shows four arrows beside it (draw.io).
+  - Click one: a part of the same kind, beside it on that side, lined up a 60 px gap away, connected from it. If a sibling is in the way, it goes further along that side.
+  - Rest on one: a picker of the part's own kind and the core shapes; the chosen one is added the same way.
+  - Drag one onto a shape: a connection. Drag it onto empty canvas: a new connected part, centred where it was dropped.
+  - Each is one text edit (`addElement` + `connect`) with its placement and its anchors (the facing sides' middles), so one undo step. The arrows keep their size on screen at any zoom. Module instances (connected through their ports) and frames have none.
 - **Undo:** one history for canvas, layout and text, with Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z everywhere ([ADR-0023](./adr/0023-one-undo-history-of-file-snapshots.md)).
 - **Agent edits** never move pinned elements. New elements are auto-placed near the elements they connect to ([ADR-0018](./adr/0018-agent-edits-never-move-pinned-elements.md)).
 - **Expanding in place** pushes neighbors away, and the result is saved ([ADR-0011](./adr/0011-expand-in-place-push-vs-peek.md)). This is deferred; in the MVP the container just grows.
