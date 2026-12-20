@@ -285,13 +285,21 @@ Order rationale: [ADR-0017](./adr/0017-viewer-before-editor.md).
 5. **DSL panel, undo, problems**: Monaco panel synced both ways, one undo history for canvas and text, problems panel. *Done 2026-12-20: one history of file snapshots, text and layout together ([ADR-0023](./adr/0023-one-undo-history-of-file-snapshots.md)); the DSL panel is Monaco without a language server, loaded on demand, its problems shown as markers; Problems list linked to the text and the canvas.*
 6. **Properties and Style section**: the full right panel writing inline `style {}`. Final M2 demo and tag. *Done 2026-12-20 (#36, #6): the right panel edits an element's label, id, kind, technology, tags, description, link, tooltip and metadata; a connection's label, type, tags, description and line; and the diagram's title. Its Style section (draw.io's Format panel) has preset swatches, fill, line, width, pattern, corners, opacity, shadow, font, size, text colour and bold/italic/underline. Each change is one DSL edit, so one undo step; a style change to several selected elements is one step too. Each style value shows where it comes from (kind, tag, or set here, with a reset); see [ADR-0010](./adr/0010-tags-drive-shared-styling.md) "As built".*
 
+### Milestone 3: share and automate
+
+Planned 2026-12-20, after the M2 tag. Each slice is a branch, reviewed and tested, merged with a demo.
+
+1. **Copy, paste and duplicate** in the editor (Ctrl+C, Ctrl+V, Ctrl+D, Ctrl+X). The clipboard holds the selected elements as DSL text, with the connections between them, their tags and inline style, plus their sizes and relative positions. Pasting goes into the view on screen (at the pointer, or offset when it would cover the original), may cross containers and files, gives new ids from the names, and is one undo step. Plain DSL text copied from anywhere else pastes too, so an agent's snippet can be dropped onto the canvas.
+2. **MCP server for agents** (`abstractify mcp`, stdio). Tools to read the guide, list and read a project's diagrams and elements, check, and change the model through the same edit operations as the canvas (`applyEdits`). Writes go through the same versioned file path as `serve`, so an editor that is open shows the agent's changes live, and they never move pinned elements ([ADR-0018](./adr/0018-agent-edits-never-move-pinned-elements.md)). Demo: an agent edits a diagram while it is open in the editor.
+3. **Export pictures**: SVG, PNG and PDF of one view or every view, from the CLI (`abstractify export --format`) and from an Export button in the editor. A short prototype first: how to rasterize to PNG and PDF without a browser in the CLI, with the same fonts as on screen.
+
 ### Later
 
 - Copy/paste style, create tag style from this, select all of a kind or tag, multi-select editing of fields other than style. (Hover quick-add, override indicators with reset, and style for several selected elements are done.)
 - Push-neighbors expand. (Manual connection bends, fixed attachment points, smart guides and Tidy up are done.)
 - Detach instance and detach style, templates, tag filtering in the viewer, net tracing across levels.
 - Sequence diagrams as views over the same elements (element paths are already stable for this).
-- MCP server for agents, comments and review, real-time collaboration, PNG/PDF export, icons, D2/Mermaid import, a VS Code extension, one-key tools.
+- Comments and review, real-time collaboration, icons, D2/Mermaid import, a VS Code extension, one-key tools.
 
 ## Testing decisions
 
@@ -311,7 +319,6 @@ Order rationale: [ADR-0017](./adr/0017-viewer-before-editor.md).
 - Comments, approvals and review workflows. Review happens elsewhere for now; Figma-style comments may come later.
 - Real-time collaboration and hosted storage.
 - Built-in code analyzers or importers. Agents read code and write the DSL.
-- An MCP server. CLI plus guide first.
 - Generative DSL constructs (loops, wildcards, variables) ([ADR-0003](./adr/0003-strictly-declarative-dsl.md)).
 - Strict typing of connections and ports.
 
