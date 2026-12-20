@@ -53,6 +53,29 @@ export async function writeFile(file: string, text: string, base: string | null,
   }
 }
 
+/** Saves a picture in the project's `images/` folder; answers the path to name in `icon:`. */
+export async function uploadImage(file: Blob & { name?: string }): Promise<{ ok: true; file: string } | { ok: false; error: string }> {
+  if (file.size > 12 * 1024 * 1024) return { ok: false, error: 'pictures up to 12 MB' };
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  const ext = file.type.split('/')[1]?.replace('svg+xml', 'svg').replace('jpeg', 'jpg') ?? 'png';
+  const name = file.name && /\.[a-z0-9]+$/i.test(file.name) ? file.name : `pasted.${ext}`;
+  const res = await fetch('/api/image', {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json', 'x-abstractify-token': token(), 'x-abstractify-client': client },
+    body: JSON.stringify({ name, data: btoa(bin) }),
+  });
+  try {
+    return (await res.json()) as { ok: true; file: string } | { ok: false; error: string };
+  } catch {
+    return { ok: false, error: `could not save the picture (${res.status})` };
+  }
+}
+
+/** Where the editor shows a picture of the project from: this server. */
+export const imageUrl = (path: string) => `/api/image?file=${encodeURIComponent(path)}&token=${encodeURIComponent(token())}`;
+
 /** Deletes a page (and its layout) if it is still at `base`. */
 export async function removeFile(file: string, base: string): Promise<WriteResult> {
   const res = await fetch('/api/file', {

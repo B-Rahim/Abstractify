@@ -54,7 +54,11 @@
    the arrow in Select, the hand in Hand. Only points and handles that do
    something of their own (connect, resize, buttons) show their own cursor. */
 .editing.tool-select .react-flow__pane, .editing.tool-select .react-flow__node, .editing.tool-select .abs-node,
-.editing.tool-select .abs-arrows .arrow-hit, .editing.tool-select .edge-end { cursor: default; }
+.editing.tool-select .abs-arrows .arrow-hit, .editing.tool-select .edge-end,
+.editing.tool-select .react-flow__edge, .editing.tool-select .react-flow__edge *,
+.editing.tool-select .react-flow__handle.abs-quick, .editing.tool-select .quick-hit { cursor: default; }
+/* A connection point: the cross of draw.io's, not a hand. */
+.editing.tool-select .react-flow__handle:not(.abs-quick) { cursor: crosshair; }
 .react-flow__connectionline path { stroke: var(--accent); stroke-width: 1.8; stroke-dasharray: 5 4; }
 .abs-node.drop-target { outline: 2px dashed var(--accent); outline-offset: 3px; }
 .rename-box { font: inherit; font-weight: 600; font-size: 13px; width: 100%; min-width: 60px; box-sizing: border-box; padding: 2px 4px; border: 1px solid var(--accent); border-radius: 4px; background: var(--bg); color: inherit; pointer-events: all; }
@@ -68,6 +72,7 @@
 .shape-grid li svg { color: var(--muted); overflow: visible; }
 .shape-grid li:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .shape-grid li:hover svg { color: var(--accent); }
+.shape-grid li.image-tile { cursor: pointer; }
 /* Icons and Technologies: a search over the groups, each under a small heading. */
 .icon-search { display: block; width: calc(100% - 20px); box-sizing: border-box; margin: 2px 10px 6px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: inherit; font: inherit; font-size: 12px; }
 .icon-search:focus { outline: none; border-color: var(--accent); }

@@ -16,6 +16,8 @@ import { Workspace, type Change } from './workspace.js';
  *                      (and, for a layout, its diagram text is still at `for.version`);
  *                      409 with the current text otherwise
  *   DELETE /api/file   `{ file, base }`: delete a page (and its layout) if it is still at `base`
+ *   PUT  /api/image    `{ name, data }` (base64): save a picture in `images/`; answers `{ file }`
+ *   GET  /api/image?file=images/x.png  a picture of the project (the token in the query, as for an <img>)
  *   GET  /api/events   server-sent events: files changed by someone else
  *
  * It listens on loopback only: anyone who can reach the port could fetch the
@@ -115,6 +117,25 @@ export async function serve(dir: string, opts: { port: number; host: string; edi
       }
       if (r.ok) send({ file: msg.file, text: null, version: null, by: String(req.headers['x-abstractify-client'] ?? '') || 'unknown' });
       return json(res, r.ok ? 200 : 'conflict' in r ? 409 : 400, r);
+    }
+    if (url.pathname === '/api/image' && req.method === 'PUT') {
+      if (!/^application\/json\b/.test(req.headers['content-type'] ?? '')) return json(res, 415, { error: 'send JSON' });
+      let msg: { name?: unknown; data?: unknown };
+      try {
+        msg = JSON.parse(await readBody(req, 16 * 1024 * 1024)) as typeof msg;
+      } catch {
+        return json(res, 400, { error: 'invalid JSON or too large (pictures up to 12 MB)' });
+      }
+      if (typeof msg.name !== 'string' || typeof msg.data !== 'string') return json(res, 400, { error: 'expected { name, data }' });
+      const r = ws.saveImage(msg.name, Buffer.from(msg.data, 'base64'));
+      return json(res, r.ok ? 200 : 400, r);
+    }
+    if (url.pathname === '/api/image' && req.method === 'GET') {
+      const img = ws.readImage(url.searchParams.get('file') ?? '');
+      if (!img) return json(res, 404, { error: 'no such picture' });
+      // An SVG is shown as a picture only: its scripts must never run on this origin.
+      res.writeHead(200, { 'content-type': img.type, 'cache-control': 'no-cache', ...(img.type === 'image/svg+xml' ? { 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox" } : {}) });
+      return void res.end(img.bytes);
     }
     if (url.pathname.startsWith('/api/')) return json(res, 404, { error: 'not found' });
     if (req.method !== 'GET') return void res.writeHead(405).end();

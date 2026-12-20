@@ -240,4 +240,43 @@ export class Workspace {
   close(): void {
     this.watcher?.close();
   }
+
+  /**
+   * Saves a picture into the project's `images/` folder and returns its path,
+   * which diagrams name in `icon:`. A picture already there with the same bytes
+   * is reused; another one with the same name gets `-2`, `-3`…
+   */
+  saveImage(name: string, bytes: Buffer): { ok: true; file: string } | { ok: false; error: string } {
+    const ext = (name.match(/\.([a-z0-9]+)$/i)?.[1] ?? '').toLowerCase();
+    if (!IMAGE_TYPES[ext]) return { ok: false, error: `\`${name}\` is not a picture the editor takes (${Object.keys(IMAGE_TYPES).join(', ')})` };
+    const stem = (name.replace(/\.[^.]*$/, '').replace(/^.*[\\/]/, '').normalize('NFKD').replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase() || 'image').slice(0, 60);
+    const dir = join(this.root, 'images');
+    if (!this.inside(dir)) return { ok: false, error: 'the images folder leads out of the project' };
+    mkdirSync(dir, { recursive: true });
+    for (let n = 1; ; n++) {
+      const file = `images/${stem}${n > 1 ? `-${n}` : ''}.${ext === 'jpeg' ? 'jpg' : ext}`;
+      const full = join(this.root, file);
+      if (existsSync(full)) {
+        if (readFileSync(full).equals(bytes)) return { ok: true, file };
+        continue;
+      }
+      writeFileSync(full, bytes);
+      return { ok: true, file };
+    }
+  }
+
+  /** A picture of the project (as `icon:` names it), or null if it is not one or not there. */
+  readImage(file: string): { bytes: Buffer; type: string } | null {
+    const ext = (file.match(/\.([a-z0-9]+)$/i)?.[1] ?? '').toLowerCase();
+    const type = IMAGE_TYPES[ext];
+    if (!type || file.includes('\0')) return null;
+    const full = resolve(this.root, file);
+    const rel = relative(this.root, full);
+    if (!rel || rel.startsWith('..') || resolve(rel) === rel || rel.split(sep).some((p) => p.startsWith('.') || p === 'node_modules')) return null;
+    if (!existsSync(full) || !statSync(full).isFile() || !this.inside(full)) return null;
+    return { bytes: readFileSync(full), type };
+  }
 }
+
+/** Pictures a diagram may show, by extension. */
+export const IMAGE_TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml' };
