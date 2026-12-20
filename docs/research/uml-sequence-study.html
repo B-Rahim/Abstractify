@@ -61,7 +61,7 @@ code{font-size:14px;background:var(--card);padding:1px 4px;border-radius:3px;ove
 <section class="band" style="border-top-width:10px">
 <div class="wrap">
 <h1>UML class and sequence diagrams: what they must look like, and how people draw them</h1>
-<p class="lead">This is step 0, a study only. Our UML and Sequence palettes look like UML, but they don't mean anything yet. A real class box lists its fields and methods. Its arrows say "extends" or "owns". A real sequence diagram is ordered by time. Below are the target pictures, how four tools let you draw them, what we copy (ranked), the language questions to decide, and what is missing today. <b>Approved on 2026-12-20. The plan for building it is next.</b></p>
+<p class="lead">This is step 0, a study only. Our UML and Sequence palettes look like UML, but they don't mean anything yet. A real class box lists its fields and methods. Its arrows say "extends" or "owns". A real sequence diagram is ordered by time. Below are the target pictures, how four tools let you draw them, what we copy (ranked), the language questions to decide, and what is missing today. <b>Approved on 2026-12-20. Step 1 is built; step 2 is next.</b></p>
 <div class="hero">
 <figure><div class="pic"><img src="img/plantuml-shop.svg" alt="PlantUML class diagram of the shop example"></div><figcaption><b>Target, class:</b> boxes with field and method rows, and arrows that carry meaning (PlantUML).</figcaption></figure>
 <figure><div class="pic"><img src="img/mermaid-login.svg" alt="Mermaid sequence diagram of the login example"></div><figcaption><b>Target, sequence:</b> time runs down, one message per row, with bars, frames and notes (Mermaid).</figcaption></figure>
@@ -78,13 +78,8 @@ code{font-size:14px;background:var(--card);padding:1px 4px;border-radius:3px;ove
 <p>The study is <b>approved</b> (2026-12-20), along with the language picks marked in red further down. Each step below is built on its own branch, tested, and shown to you with screenshots next to the target picture before it goes into main. Milestone 3 (the AI connection and picture export) stays paused until step 4 is done, unless you say otherwise.</p>
 <div class="steps">
 <div class="step done"><span class="tag">Done</span><h3>0. Study</h3><p>Target pictures, how tools draw them, what we copy, the language picks. It sits on its own branch for now, and the main session will merge it into main.</p></div>
-<div class="step now"><span class="tag">Next</span><h3>1. Class boxes that mean something</h3><ol>
-<li><b>Write down the decision</b> (decision note 0026): <code>fields</code> and <code>methods</code> lists, relationship <code>type</code> names, <code>from-label</code> and <code>to-label</code>. A misspelt name gets a clear error with a "did you mean".</li>
-<li><b>Read the rows</b>: split <code>"-id: int"</code> into a sign, a name and a type, and <code>"+pay(): bool"</code> into a method with a return type.</li>
-<li><b>Size the box</b> to fit its rows, and place <b>parents above children</b>.</li>
-<li><b>Draw it</b>: name part, «abstract» or «interface» line, field rows, method rows. Six arrow looks (hollow triangle, filled or hollow diamond, open arrow, dashed or solid), with numbers at the ends.</li>
-<li><b>Proof</b>: the shop example in a new sample folder, screenshot beside the PlantUML target.</li></ol></div>
-<div class="step"><span class="tag">Then</span><h3>2. Drawing classes by hand</h3><ol>
+<div class="step done"><span class="tag">Done</span><h3>1. Class boxes that mean something</h3><p>Class boxes now show their field and method rows, «abstract» or «interface» over the name, real UML arrowheads, dashed lines where UML uses them, and numbers at the ends. Parents sit above their children. A misspelt word gets "did you mean". New words: <code>fields</code>, <code>methods</code>, <code>stereotype</code>, <code>relation</code>, <code>from-label</code>, <code>to-label</code> (decision note 0026). The line's <code>type</code> keeps meaning a protocol like "REST", so the meaning got its own word, <code>relation</code>. 504 tests pass.</p></div>
+<div class="step now"><span class="tag">Next</span><h3>2. Drawing classes by hand</h3><ol>
 <li>Double-click a row to edit it. Enter adds the next row, Delete removes it, Alt+arrows move it.</li>
 <li>Draw a line between two classes and a small menu of six pictures lets you pick what it means.</li>
 <li>The quick-add arrows offer "Subclass", "Part", "Has" and "Linked class".</li>
@@ -98,6 +93,11 @@ code{font-size:14px;background:var(--card);padding:1px 4px;border-radius:3px;ove
 <li>Drag from one lifeline to another to add a message at that height, and down one lifeline for a self-message.</li>
 <li>Drag a message up or down to reorder it.</li>
 <li>Right-click to wrap in alt or loop, add a note or add a return. Drag into empty space for a new participant.</li></ol></div>
+</div>
+<h3>Step 1 on screen, next to the target</h3>
+<div class="grid two">
+<figure><div class="pic"><img src="img/abstractify-shop-step1.jpg" alt="Abstractify drawing the shop class diagram"></div><figcaption><b>Abstractify now</b>: the shop sample (<code>corpus/uml-shop</code>), drawn from its text.</figcaption></figure>
+<figure><div class="pic"><img src="img/plantuml-shop.svg" alt="PlantUML target"></div><figcaption><b>Target</b>: the same classes in PlantUML.</figcaption></figure>
 </div>
 <h3>Watch-outs</h3>
 <ul>
