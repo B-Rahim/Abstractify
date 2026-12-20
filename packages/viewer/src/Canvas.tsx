@@ -42,6 +42,8 @@ const Actions = createContext<CanvasActions | null>(null);
  * are view node ids; positions are view coordinates.
  */
 export interface CanvasEditing {
+  /** A class box's rows were edited in place (ADR-0026): the whole new list of that part. */
+  editRows?(nodeId: string, part: 'fields' | 'methods', rows: string[]): void;
   /** Nodes were dragged to these top-left corners. `into`: one node was dropped into another container (its element path, or the view's). */
   move(moves: { id: string; x: number; y: number }[], into?: { node: string; parent: string }): void;
   /**
@@ -932,8 +934,7 @@ function AbsNode({ id, data, width: liveW, height: liveH }: NodeProps<Node<NodeD
   const radius = style['border-radius'] !== undefined ? Number(style['border-radius']) : undefined;
   const ins = labelInsets(shape, node.height);
   // A class box with rows: its parts come from the layout (ADR-0026). Without rows it stays the classic empty box.
-  const cb = node.role === 'element' ? info?.classBox : undefined;
-  const box = cb && (cb.fields.length || cb.methods.length || cb.stereotype) ? cb : undefined;
+  const box = node.role === 'element' ? info?.classBox : undefined;
   const silent = SILENT_SHAPES.has(shape) && editing?.renaming !== node.id;
   const sub = [kindText(info), info?.tech].filter(Boolean).join(' · ');
   const textStyle: React.CSSProperties = {
@@ -958,7 +959,7 @@ function AbsNode({ id, data, width: liveW, height: liveH }: NodeProps<Node<NodeD
         )}
         <ShapeOutline shape={shape} w={node.width} h={node.height} fill="var(--tint)" stroke={stroke} strokeWidth={strokeWidth} dash={dash} radius={radius} parts={box} />
       </svg>
-      {box && <ClassRows box={box} />}
+      {box && <ClassRows box={box} nodeId={node.id} edit={canEdit ? editing?.editRows : undefined} />}
       <div className={`node-text ${node.role === 'block' ? 'block-text' : ''}${box ? ' class-head' : ''}`} style={box ? { height: box.head, bottom: 'auto' } : textStyle} hidden={silent}>
         {box?.stereotype && <div className="class-stereo">«{box.stereotype}»</div>}
         {editing?.renaming === node.id ? <RenameBox initial={node.label} typed={editing.renameText} onDone={(v) => editing.rename(node.id, v)} /> : <div className="node-label" style={box?.stereotype === 'abstract' ? { fontStyle: 'italic', ...look } : look}>{node.label}</div>}
@@ -980,26 +981,108 @@ function AbsNode({ id, data, width: liveW, height: liveH }: NodeProps<Node<NodeD
   );
 }
 
-/** A class box's field and method rows, left-aligned under its name (ADR-0026). */
-function ClassRows({ box }: { box: NonNullable<ElementInfo['classBox']> }) {
-  const rows = (list: NonNullable<ElementInfo['classBox']>['fields'], top: number, part: string) =>
-    list.map((m, i) => (
-      <div
-        key={`${part}${i}`}
-        className={`class-row${m.abstract ? ' abstract' : ''}${m.static ? ' static' : ''}`}
-        style={{ top: top + i * 18 }}
-        title={m.text}
+/**
+ * A class box's field and method rows, left-aligned under its name (ADR-0026).
+ * While editing: double-click a row to change it; Enter saves it and opens the
+ * next one (StarUML's Quick Edit, Visual Paradigm), an empty row is removed,
+ * Alt+Up/Down moves it, Escape cancels. The + on a part adds a row at its end.
+ */
+function ClassRows({ box, nodeId, edit }: { box: NonNullable<ElementInfo['classBox']>; nodeId: string; edit?: ((nodeId: string, part: 'fields' | 'methods', rows: string[]) => void) | undefined }) {
+  // The row being edited: an existing one, or a new one at `index` (`fresh`).
+  const [at, setAt] = useState<{ part: 'fields' | 'methods'; index: number; fresh: boolean }>();
+  const texts = (part: 'fields' | 'methods') => box[part].map((m) => m.text);
+  const top = (part: 'fields' | 'methods') => (part === 'fields' ? box.fieldsTop : box.methodsTop);
+  const save = (text: string, then: 'next' | 'stop' | 'up' | 'down') => {
+    if (!at || !edit) return;
+    const rows = texts(at.part);
+    const t = text.trim();
+    const before = rows.join('\n');
+    if (at.fresh) {
+      if (t) rows.splice(at.index, 0, t);
+    } else if (t) rows[at.index] = t;
+    else rows.splice(at.index, 1);
+    let index = at.index;
+    if ((then === 'up' || then === 'down') && t) {
+      const to = then === 'up' ? index - 1 : index + 1;
+      if (to >= 0 && to < rows.length) [rows[index], rows[to]] = [rows[to]!, rows[index]!], (index = to);
+    }
+    if (rows.join('\n') !== before) edit(nodeId, at.part, rows);
+    // Enter on a filled row opens the next one; on an empty one it stops.
+    setAt(then === 'next' && t ? { part: at.part, index: at.index + 1, fresh: true } : then === 'up' || then === 'down' ? (t ? { part: at.part, index, fresh: false } : undefined) : undefined);
+  };
+  const rows = (part: 'fields' | 'methods') =>
+    box[part].map((m, i) => {
+      const shift = at?.part === part && at.fresh && i >= at.index ? 18 : 0;
+      if (at && at.part === part && !at.fresh && at.index === i) return <RowBox key={`${part}${i}`} top={top(part) + i * 18} initial={m.text} onDone={save} />;
+      return (
+        <div
+          key={`${part}${i}`}
+          className={`class-row${m.abstract ? ' abstract' : ''}${m.static ? ' static' : ''}${edit ? ' editable nodrag' : ''}`}
+          style={{ top: top(part) + i * 18 + shift }}
+          title={edit ? `${m.text}: double-click to edit` : m.text}
+          onDoubleClick={edit ? (e) => (e.stopPropagation(), setAt({ part, index: i, fresh: false })) : undefined}
+        >
+          <span className="class-vis">{m.visibility ?? ''}</span>
+          <span className="class-name">{m.name}</span>
+          {m.type && <span className="class-type">: {m.type}</span>}
+        </div>
+      );
+    });
+  const add = (part: 'fields' | 'methods', y: number) =>
+    edit && (
+      <button
+        className="class-add nodrag"
+        style={{ top: y }}
+        title={part === 'fields' ? 'Add a field' : 'Add a method'}
+        aria-label={part === 'fields' ? 'Add a field' : 'Add a method'}
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => (e.stopPropagation(), setAt({ part, index: box[part].length, fresh: true }))}
       >
-        <span className="class-vis">{m.visibility ?? ''}</span>
-        <span className="class-name">{m.name}</span>
-        {m.type && <span className="class-type">: {m.type}</span>}
-      </div>
-    ));
+        +
+      </button>
+    );
   return (
     <div className="class-rows">
-      {rows(box.fields, box.fieldsTop, 'f')}
-      {rows(box.methods, box.methodsTop, 'm')}
+      {rows('fields')}
+      {rows('methods')}
+      {at?.fresh && <RowBox key={`new-${at.part}-${at.index}`} top={top(at.part) + at.index * 18} initial="" placeholder={at.part === 'fields' ? '-name: Type' : '+name(): Type'} onDone={save} />}
+      {add('fields', box.head + 0.5)}
+      {add('methods', box.divider + 0.5)}
     </div>
+  );
+}
+
+/** The input of a row being edited. */
+function RowBox({ top, initial, placeholder, onDone }: { top: number; initial: string; placeholder?: string; onDone: (text: string, then: 'next' | 'stop' | 'up' | 'down') => void }) {
+  const ref = useRef<HTMLInputElement>(null);
+  const done = useRef(false);
+  useEffect(() => {
+    ref.current?.focus();
+    ref.current?.select();
+  }, []);
+  const finish = (then: 'next' | 'stop' | 'up' | 'down', text = ref.current?.value ?? '') => {
+    if (done.current) return;
+    done.current = true;
+    onDone(text, then);
+  };
+  return (
+    <input
+      ref={ref}
+      className="class-row-input nodrag nopan"
+      style={{ top }}
+      defaultValue={initial}
+      placeholder={placeholder}
+      aria-label="Row"
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === 'Enter') (e.preventDefault(), finish('next'));
+        else if (e.key === 'Escape') (e.preventDefault(), finish('stop', initial));
+        else if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) (e.preventDefault(), finish(e.key === 'ArrowUp' ? 'up' : 'down'));
+      }}
+      onBlur={() => finish('stop')}
+      onPointerDown={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => e.stopPropagation()}
+    />
   );
 }
 
@@ -1441,11 +1524,14 @@ function AbsEdge({ id, data, markerEnd, markerStart }: EdgeProps<Edge<EdgeData>>
 function endLabels(pts: { x: number; y: number }[], from: string | undefined, to: string | undefined) {
   const out: { end: 'from' | 'to'; text: string; x: number; y: number }[] = [];
   if (pts.length < 2) return out;
+  // A straight line with text at both ends: each keeps to its own half.
+  const shared = pts.length === 2 && !!from && !!to;
   const place = (end: 'from' | 'to', text: string | undefined, a: { x: number; y: number }, b: { x: number; y: number }) => {
     if (!text) return;
-    const d = dist(a, b) || 1;
-    const ux = (b.x - a.x) / d;
-    const uy = (b.y - a.y) / d;
+    const d = shared ? dist(a, b) / 2 : dist(a, b) || 1;
+    const len = dist(a, b) || 1;
+    const ux = (b.x - a.x) / len;
+    const uy = (b.y - a.y) / len;
     // Clear of the head, but before the line's first turn, so the text stays beside it.
     const along = Math.max(10, Math.min(22 + text.length * 2, d - 8));
     // To the right of the line as it leaves the end; on a horizontal line, above it.

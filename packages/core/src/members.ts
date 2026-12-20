@@ -69,7 +69,7 @@ export const CLASS_ROW = 18;
 const PAD = 5;
 const NAME_H = 30;
 const STEREO_H = 15;
-const EMPTY_H = 10;
+const EMPTY_H = 12;
 
 export interface ClassBox {
   /** Height of the name part (with its «stereotype» line). */

@@ -126,11 +126,18 @@ function structureHash(g: ViewGraph): string {
   const parts: string[] = [`v2|${g.id}|${LAYOUT_FINGERPRINT}`];
   const walk = (n: ViewGraph['roots'][number], depth: number) => {
     const el = n.element;
-    parts.push(JSON.stringify([depth, n.id, n.role, n.label, n.context, n.side, n.drillable, el?.shape, el?.tech, el?.kindLabel, [...n.ports.values()]]));
+    const row: unknown[] = [depth, n.id, n.role, n.label, n.context, n.side, n.drillable, el?.shape, el?.tech, el?.kindLabel, [...n.ports.values()]];
+    // A class box's size follows its rows (ADR-0026). Added only when set, so other views keep their hash.
+    if (el?.fields || el?.methods || el?.stereotype) row.push(el.fields, el.methods, el.stereotype);
+    parts.push(JSON.stringify(row));
     n.children.forEach((c) => walk(c, depth + 1));
   };
   g.roots.forEach((r) => walk(r, 0));
-  for (const e of g.edges) parts.push(JSON.stringify(['e', e.id, e.source.id, e.sourcePort, e.target.id, e.targetPort, e.connection.label, e.connection.direction]));
+  for (const e of g.edges) {
+    const row: unknown[] = ['e', e.id, e.source.id, e.sourcePort, e.target.id, e.targetPort, e.connection.label, e.connection.direction];
+    if (e.connection.relation) row.push(e.connection.relation);
+    parts.push(JSON.stringify(row));
+  }
   return fnv1a(parts.join('\n'));
 }
 

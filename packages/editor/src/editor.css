@@ -269,3 +269,13 @@ select.p-input { padding: 0 4px; }
 /* The loose arrow's panel: what it is, and its delete button. */
 .p-note { margin: 0 14px 6px; font-size: 12px; color: var(--muted); line-height: 1.4; }
 .p-delete { align-self: flex-start; margin: 10px 0 4px; color: var(--accent); }
+
+/* A class's quick-add choices: a related class, one row each (ADR-0026). */
+.quick-picker button.quick-rel { grid-column: 1 / -1; width: auto; height: 28px; display: flex; justify-content: flex-start; gap: 8px; padding: 0 6px; color: var(--ink, inherit); font-size: 12.5px; }
+.quick-picker button.quick-rel:last-of-type { margin-bottom: 6px; }
+/* What a line means (UML): pictures with plain names. */
+.relation-picker { position: fixed; z-index: 50; display: grid; gap: 1px; padding: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 10px 30px rgb(0 0 0 / 25%); }
+.relation-picker .rp-title { font-size: 12px; color: var(--muted); padding: 2px 6px 6px; }
+.relation-picker button { display: flex; align-items: center; gap: 10px; height: 31px; padding: 0 6px; border: 0; border-radius: 5px; background: none; color: inherit; font-size: 13px; text-align: start; cursor: pointer; }
+.relation-picker button:hover, .relation-picker button:focus-visible { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); outline: none; }
+.relation-picker button.on { font-weight: 600; }

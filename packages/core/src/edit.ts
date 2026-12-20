@@ -1,4 +1,5 @@
 import { AstUtils, CstUtils, GrammarUtils, isLeafCstNode, type AstNode } from 'langium';
+import { RELATIONS } from './members.js';
 import { buildProject, type ProjectInput } from './build.js';
 import { formatText } from './format.js';
 import * as ast from './generated/ast.js';
@@ -21,7 +22,8 @@ export type EditOp =
   | { op: 'rename'; path: string; id: string }
   | { op: 'move'; path: string; parent: string }
   | { op: 'deleteElement'; path: string }
-  | { op: 'connect'; from: Endpoint; to: Endpoint; label?: string; direction?: Connection['direction'] }
+  /** `relation` (ADR-0026) is written in the new connection's block: one edit, so one undo step. */
+  | { op: 'connect'; from: Endpoint; to: Endpoint; label?: string; direction?: Connection['direction']; relation?: string }
   | { op: 'reconnect'; id: string; from?: Endpoint; to?: Endpoint }
   | { op: 'setConnectionLabel'; id: string; label?: string }
   | { op: 'setConnectionAttribute'; id: string; key: string; value?: AttrValue }
@@ -458,6 +460,8 @@ function valueText(v: AttrValue): string {
 function attrText(key: string, v: AttrValue): string {
   // Tags are names, written bare as in the docs (`tags: [critical]`) when they can be.
   if (key === 'tags' && Array.isArray(v) && v.every((t) => typeof t === 'string' && ID.test(t))) return `tags: [${v.join(', ')}]`;
+  // A relation is a word of the language, written bare (`relation: composition`, ADR-0026).
+  if (key === 'relation' && typeof v === 'string' && ID.test(v)) return `relation: ${v}`;
   return v !== null && typeof v === 'object' && !Array.isArray(v) ? `${key} ${valueText(v)}` : `${key}: ${valueText(v)}`;
 }
 
@@ -526,11 +530,12 @@ function planEdit(idx: Index, op: EditOp): Plan {
       // Inside a module the connection goes in its body, its ends written from there.
       const owner = idx.defOf(op.from.path) ? idx.ownerOf([op.from, op.to]) : '';
       const rel = (e: Endpoint) => (owner ? endText(e).slice(owner.length + 1) : endText(e));
-      const stmt = `${rel(op.from)} ${arrow} ${rel(op.to)}${op.label !== undefined ? ' ' + quote(op.label) : ''}`;
+      if (op.relation !== undefined && !(RELATIONS as readonly string[]).includes(op.relation)) throw new EditError(`unknown relation \`${op.relation}\`; use one of ${RELATIONS.join(', ')}`);
+      const stmt = `${rel(op.from)} ${arrow} ${rel(op.to)}${op.label !== undefined ? ' ' + quote(op.label) : ''}${op.relation ? ` { relation: ${op.relation} }` : ''}`;
       return {
         text: splice(idx.text, insertInto(idx, owner, stmt, 'connection')),
         ...none,
-        expect: { kind: 'connect', sig: { from: op.from, to: op.to, direction: op.direction ?? 'forward', label: op.label } },
+        expect: { kind: 'connect', sig: { from: op.from, to: op.to, direction: op.direction ?? 'forward', label: op.label, relation: op.relation } },
       };
     }
     case 'reconnect':
@@ -1090,7 +1095,7 @@ type Expectation =
   | { kind: 'remap'; map: (p: string) => string; relabel?: { path: string; label: string } }
   | { kind: 'diagram'; field: string; value: AttrValue | undefined }
   | { kind: 'deleteElement'; path: string }
-  | { kind: 'connect'; sig: { from: Endpoint; to: Endpoint; direction: Connection['direction']; label: string | undefined } }
+  | { kind: 'connect'; sig: { from: Endpoint; to: Endpoint; direction: Connection['direction']; label: string | undefined; relation?: string | undefined } }
   | { kind: 'reconnect'; id: string; from: Endpoint; to: Endpoint }
   | { kind: 'connection'; id: string; field: string; value: AttrValue | undefined }
   | { kind: 'deleteConnection'; id: string }
@@ -1112,6 +1117,10 @@ function elementSig(e: Element): Sig {
     metadata: e.metadata,
     collapsed: e.collapsed,
     instanceOf: e.instanceOf,
+    // Class rows (ADR-0026), under their DSL keys.
+    fields: e.fields,
+    methods: e.methods,
+    stereotype: e.stereotype,
   };
 }
 
@@ -1123,6 +1132,9 @@ function connectionSig(c: Connection): Sig {
     label: c.label,
     name: c.name,
     type: c.type,
+    relation: c.relation,
+    'from-label': c.fromLabel,
+    'to-label': c.toLabel,
     description: c.description,
     tags: c.tags,
     style: c.style,
@@ -1243,7 +1255,7 @@ function verify(idx: Index, plan: Plan, file: string, text: string, after: Proje
   }
   if (ex.kind === 'connect') {
     const s = ex.sig;
-    wantConns.push({ id: undefined, sig: stable({ from: endText(s.from), to: endText(s.to), direction: s.direction, label: s.label, name: undefined, type: undefined, description: undefined, tags: [], style: {}, metadata: {} }) });
+    wantConns.push({ id: undefined, sig: stable({ from: endText(s.from), to: endText(s.to), direction: s.direction, label: s.label, relation: s.relation, name: undefined, type: undefined, description: undefined, tags: [], style: {}, metadata: {} }) });
   }
   // Connections inside a new or re-kinded module instance come from the module, not from this edit.
   const fresh = ex.kind === 'addElement' ? [ex.path] : ex.kind === 'paste' ? ex.roots : loose ? [loose] : [];

@@ -1,5 +1,6 @@
 import type { Diagnostic, EditOp, Element } from '@abstractify/core';
-import { CORE_SHAPES, withDefinitions } from '@abstractify/core';
+import { CLASS_SHAPES, CORE_SHAPES, RELATIONS, withDefinitions } from '@abstractify/core';
+import { relationLabel } from './relations';
 import type { ElementInfo } from '@abstractify/viewer/data';
 import type { Arrange, OrderChange } from '@abstractify/layout';
 import { Details, Search } from '@abstractify/viewer/app';
@@ -52,6 +53,15 @@ export function App({ ws }: { ws: Workspace }) {
   /** What was typed on a selected shape to start renaming it (draw.io), if it started that way. */
   const [renameText, setRenameText] = useState<string>();
   const [menu, setMenu] = useState<{ target: ContextTarget; screen: { x: number; y: number } }>();
+  /** The relation picker (ADR-0026): after a line is drawn between two classes, or from a line's menu. */
+  const [relPick, setRelPick] = useState<{ connection: string; screen: { x: number; y: number } }>();
+  // Where the pointer last let go: the picker opens there after a line is drawn.
+  const lastUp = useRef({ x: innerWidth / 2, y: innerHeight / 2 });
+  useEffect(() => {
+    const up = (e: PointerEvent) => (lastUp.current = { x: e.clientX, y: e.clientY });
+    addEventListener('pointerup', up, true);
+    return () => removeEventListener('pointerup', up, true);
+  }, []);
   const [picker, setPicker] = useState<{ screen: { x: number; y: number }; at: { x: number; y: number }; parent: string }>();
   /** The last copy made here, with where its elements sat (the clipboard itself holds only the text). */
   const clip = useRef<Clip & { parent: string }>(undefined);
@@ -218,7 +228,7 @@ export function App({ ws }: { ws: Workspace }) {
    * where it was dropped.
    */
   const quickAdd = useCallback(
-    (nodeId: string, side: 'top' | 'right' | 'bottom' | 'left', opts: { kind?: string; at?: { x: number; y: number } } = {}) => {
+    (nodeId: string, side: 'top' | 'right' | 'bottom' | 'left', opts: { kind?: string; at?: { x: number; y: number }; relation?: string; reverse?: boolean; label?: string } = {}) => {
       clearTimeout(quickClose.current);
       setQuick(undefined);
       const n = nodeOf(nodeId);
@@ -226,16 +236,19 @@ export function App({ ws }: { ws: Workspace }) {
       const info = elementOf(from);
       if (!n || !from || !info || !view) return;
       const kind = opts.kind ?? info.kind;
-      const label = choices.find((c) => c.name === kind)?.label ?? (kind === info.kind ? info.kindLabel : kind);
+      const label = opts.label ?? choices.find((c) => c.name === kind)?.label ?? (kind === info.kind ? info.kindLabel : kind);
       const parent = parentOf(from);
       const { id, path } = freshPath(parent, label);
       const spot = opts.at ? { x: Math.round(opts.at.x - n.width / 2), y: Math.round(opts.at.y - n.height / 2) } : quickSpot(view.nodes, n, side);
       const facing = ({ left: 'right', right: 'left', top: 'bottom', bottom: 'top' } as const)[side];
-      const r = ws.edit(file, [{ op: 'addElement', parent, id, kind, label }, { op: 'connect', from: { path: from }, to: { path } }], {
-        status: `added ${label}, connected from ${info.label}`,
+      // A subclass points up to its parent: the line runs from the new class (ADR-0026).
+      const [a, b] = opts.reverse ? [path, from] : [from, path];
+      const [mine, theirs] = opts.reverse ? (['target', 'source'] as const) : (['source', 'target'] as const);
+      const r = ws.edit(file, [{ op: 'addElement', parent, id, kind, label }, { op: 'connect', from: { path: a }, to: { path: b }, ...(opts.relation ? { relation: opts.relation } : {}) }], {
+        status: `added ${label}, connected ${opts.reverse ? 'to' : 'from'} ${info.label}`,
         place: (res) => {
           const connection = res.created.connections[0];
-          const anchors: AnchorSet[] = connection ? [{ connection, end: 'source', anchor: { side, at: 0.5 } }, ...(opts.at ? [] : [{ connection, end: 'target' as const, anchor: { side: facing, at: 0.5 } }])] : [];
+          const anchors: AnchorSet[] = connection ? [{ connection, end: mine, anchor: { side, at: 0.5 } }, ...(opts.at ? [] : [{ connection, end: theirs, anchor: { side: facing, at: 0.5 } }])] : [];
           return { view: current.view, moves: [{ id: path, ...spot }], anchors };
         },
       });
@@ -319,7 +332,8 @@ export function App({ ws }: { ws: Workspace }) {
         const from = elementAt(source);
         const to = elementAt(target);
         if (!from || !to || from === to) return;
-        ws.edit(file, [{ op: 'connect', from: endpoint(from, ports?.source), to: endpoint(to, ports?.target) }], {
+        const classy = (p: string) => CLASS_SHAPES.has(elementOf(p)?.shape ?? '');
+        const drawn = ws.edit(file, [{ op: 'connect', from: endpoint(from, ports?.source), to: endpoint(to, ports?.target) }], {
           status: `connected ${endLabel(from, ports?.source)} → ${endLabel(to, ports?.target)}`,
           // Where the line was drawn from and to, once the new connection is laid out.
           place: (r) => {
@@ -329,6 +343,15 @@ export function App({ ws }: { ws: Workspace }) {
             return set.length ? { view: current.view, anchors: set } : undefined;
           },
         });
+        // Between two classes, ask what the line means (StarUML's relationship tools, in one step).
+        const made = drawn.ok ? drawn.created.connections[0] : undefined;
+        if (made && classy(from) && classy(to)) setRelPick({ connection: made, screen: lastUp.current });
+      },
+      editRows(nodeId, part, rows) {
+        const path = elementAt(nodeId);
+        if (!path) return;
+        const name = elementOf(path)?.label ?? path;
+        ws.edit(file, [{ op: 'setAttribute', path, key: part, ...(rows.length ? { value: rows } : {}) }], { status: `changed the ${part} of ${name}` });
       },
       resize: (id, rect) => ws.resize(file, current.view, id, rect),
       bend(edgeId, points) {
@@ -760,7 +783,13 @@ export function App({ ws }: { ws: Workspace }) {
     if (t.kind === 'edge') {
       // A route shaped by hand goes back to the router's (ADR-0024).
       const shaped = !!view?.edges.find((e) => e.id === t.id)?.bends?.length;
-      return [{ label: 'Reset route', disabled: !shaped, run: () => ws.bend(file, current.view, t.id, undefined) }, 'separator', del];
+      const conn = view?.edges.find((e) => e.id === t.id)?.connection;
+      return [
+        ...(conn ? [{ label: 'What it means (UML)…', run: () => setRelPick({ connection: conn, screen: menu.screen }) }] : []),
+        { label: 'Reset route', disabled: !shaped, run: () => ws.bend(file, current.view, t.id, undefined) },
+        'separator',
+        del,
+      ];
     }
     if (t.kind === 'arrow') return [del];
     if (t.kind === 'pane') {
@@ -942,11 +971,24 @@ export function App({ ws }: { ws: Workspace }) {
                 same={elementOf(nodeOf(quick.node)?.element)}
                 at={quick}
                 onPick={(kind) => quickAdd(quick.node, quick.side, { kind })}
+                onRelate={(o) => quickAdd(quick.node, quick.side, o)}
                 onStay={() => clearTimeout(quickClose.current)}
                 onLeave={() => (quickClose.current = setTimeout(() => setQuick(undefined), 250))}
               />
             )}
             {menu && menuItems.length > 0 && <ContextMenu items={menuItems} screen={menu.screen} onClose={() => setMenu(undefined)} />}
+            {relPick && (
+              <RelationPicker
+                screen={relPick.screen}
+                current={bundle.connections[key(current.file, relPick.connection)]?.relation}
+                onPick={(r) => {
+                  const id = relPick.connection;
+                  setRelPick(undefined);
+                  ws.edit(file, [{ op: 'setConnectionAttribute', id, key: 'relation', ...(r ? { value: r } : {}) }], { status: r ? `made the line ${relationLabel(r)}` : 'made it a plain line' });
+                }}
+                onClose={() => setRelPick(undefined)}
+              />
+            )}
             {picker && (
               <Picker
                 choices={choices}
@@ -1202,15 +1244,23 @@ function ArrowTile({ label }: { label: string }) {
  * The shape picker of a quick-add arrow (draw.io): the shape's own kind first,
  * then the core shapes. Opens beyond the arrow, on its side.
  */
-function QuickPicker({ shapes, same, at, onPick, onStay, onLeave }: { shapes: KindChoice[]; same: ElementInfo | undefined; at: { side: 'top' | 'right' | 'bottom' | 'left'; screen: { x: number; y: number } }; onPick: (kind: string) => void; onStay: () => void; onLeave: () => void }) {
+function QuickPicker({ shapes, same, at, onPick, onRelate, onStay, onLeave }: { shapes: KindChoice[]; same: ElementInfo | undefined; at: { side: 'top' | 'right' | 'bottom' | 'left'; screen: { x: number; y: number } }; onPick: (kind: string) => void; onRelate: (o: { kind: string; relation: string; reverse?: boolean; label: string }) => void; onStay: () => void; onLeave: () => void }) {
   const items: { name: string; label: string; shape: string }[] = [...(same && !same.instanceOf ? [{ name: same.kind, label: same.kindLabel, shape: same.shape }] : []), ...shapes.filter((c) => c.name !== same?.kind)];
+  // From a class: a related class in one step (Visual Paradigm's Resource Catalog; ADR-0026).
+  const related = same && CLASS_SHAPES.has(same.shape) ? QUICK_RELATIONS : [];
   const w = 5 * 42 + 10;
-  const h = Math.ceil(items.length / 5) * 38 + 10;
+  const h = Math.ceil(items.length / 5) * 38 + 10 + (related.length ? related.length * 30 + 8 : 0);
   const { x, y } = at.screen;
   const left = at.side === 'right' ? x + 14 : at.side === 'left' ? x - 14 - w : x - w / 2;
   const top = at.side === 'bottom' ? y + 14 : at.side === 'top' ? y - 14 - h : y - h / 2;
   return (
     <div className="quick-picker" role="menu" aria-label="Add a connected shape" style={{ left: Math.max(4, Math.min(left, innerWidth - w - 4)), top: Math.max(4, Math.min(top, innerHeight - h - 4)) }} onPointerEnter={onStay} onPointerLeave={onLeave}>
+      {related.map((r) => (
+        <button key={r.relation + (r.reverse ? '-up' : '')} role="menuitem" className="quick-rel" title={r.title} onClick={() => onRelate({ kind: same!.kind, relation: r.relation, label: r.label, ...(r.reverse ? { reverse: true } : {}) })}>
+          <RelationGlyph relation={r.relation} />
+          <span>{r.text}</span>
+        </button>
+      ))}
       {items.map((c, i) => {
         const [tw, th] = TILE[c.shape] ?? [44, 30];
         return (
@@ -1221,6 +1271,70 @@ function QuickPicker({ shapes, same, at, onPick, onStay, onLeave }: { shapes: Ki
           </button>
         );
       })}
+    </div>
+  );
+}
+
+/** A class's quick-add choices: a new class, already related to it. */
+const QUICK_RELATIONS: { relation: string; reverse?: boolean; text: string; label: string; title: string }[] = [
+  { relation: 'inheritance', reverse: true, text: 'Subclass', label: 'Subclass', title: 'A new class that extends this one' },
+  { relation: 'composition', text: 'Part', label: 'Part', title: 'A new class this one owns (composition)' },
+  { relation: 'aggregation', text: 'Has', label: 'Item', title: 'A new class this one has (aggregation)' },
+  { relation: 'association', text: 'Linked class', label: 'Class', title: 'A new class linked to this one (association)' },
+];
+
+/** A short line with a relation's head, as a picture (ADR-0026). */
+function RelationGlyph({ relation }: { relation: string }) {
+  const dashed = relation === 'realization' || relation === 'dependency';
+  const head: Record<string, React.ReactNode> = {
+    inheritance: <path d="M30,4 L40,10 L30,16 z" fill="var(--panel, #fff)" />,
+    realization: <path d="M30,4 L40,10 L30,16 z" fill="var(--panel, #fff)" />,
+    composition: <path d="M2,10 L9,5 L16,10 L9,15 z" fill="currentColor" />,
+    aggregation: <path d="M2,10 L9,5 L16,10 L9,15 z" fill="var(--panel, #fff)" />,
+    dependency: <path d="M32,5 L40,10 L32,15" fill="none" />,
+    association: <path d="M32,5 L40,10 L32,15" fill="none" />,
+  };
+  const [x1, x2] = relation === 'composition' || relation === 'aggregation' ? [16, 40] : [2, relation === 'inheritance' || relation === 'realization' ? 30 : 40];
+  return (
+    <svg width="42" height="20" viewBox="0 0 42 20" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
+      <line x1={x1} y1="10" x2={x2} y2="10" strokeDasharray={dashed ? '4 3' : undefined} />
+      {head[relation]}
+    </svg>
+  );
+}
+
+/**
+ * What a line means (UML), as pictures: opened after a line is drawn between
+ * two classes, or from a line's menu. Escape or a click elsewhere keeps it as it is.
+ */
+function RelationPicker({ screen, current, onPick, onClose }: { screen: { x: number; y: number }; current: string | undefined; onPick: (r: string | undefined) => void; onClose: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    ref.current?.querySelector<HTMLButtonElement>('button')?.focus();
+    const away = (e: Event) => !ref.current?.contains(e.target as Node) && onClose();
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && (e.stopPropagation(), onClose());
+    addEventListener('pointerdown', away, true);
+    addEventListener('keydown', key, true);
+    return () => (removeEventListener('pointerdown', away, true), removeEventListener('keydown', key, true));
+  }, [onClose]);
+  const w = 250;
+  const h = 7 * 32 + 30;
+  return (
+    <div ref={ref} className="relation-picker" role="menu" aria-label="What the line means" style={{ left: Math.max(4, Math.min(screen.x + 12, innerWidth - w - 4)), top: Math.max(4, Math.min(screen.y + 12, innerHeight - h - 4)), width: w }}>
+      <div className="rp-title">What does this line mean?</div>
+      {RELATIONS.map((r) => (
+        <button key={r} role="menuitem" className={r === current ? 'on' : ''} onClick={() => onPick(r)}>
+          <RelationGlyph relation={r} />
+          <span>{relationLabel(r)}</span>
+        </button>
+      ))}
+      <button role="menuitem" className={!current ? 'on' : ''} onClick={() => onPick(undefined)}>
+        <svg width="42" height="20" viewBox="0 0 42 20" aria-hidden="true">
+          <line x1="2" y1="10" x2="34" y2="10" stroke="currentColor" strokeWidth="1.4" />
+          <path d="M32,6 L40,10 L32,14 z" fill="currentColor" />
+        </svg>
+        <span>Plain line</span>
+      </button>
     </div>
   );
 }

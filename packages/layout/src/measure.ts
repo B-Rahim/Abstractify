@@ -54,9 +54,9 @@ export function elementSize(el: Element): { width: number; height: number } {
     // UML and sequence notation.
     case 'class':
     case 'interface': {
-      // Sized to its rows (ADR-0026); an empty class keeps the classic three parts.
+      // Sized to its rows (ADR-0026); an empty class is a name over two thin parts, as in PlantUML.
       const box = classLayout(el);
-      return { width: clamp(Math.max(label + 48, box.contentWidth), 140, 560), height: Math.max(box.height, el.fields || el.methods ? 0 : 110) };
+      return { width: clamp(Math.max(label + 48, box.contentWidth), 140, 560), height: box.height };
     }
     case 'actor':
       return { width: clamp(label + 8, 60, 200), height: 92 };

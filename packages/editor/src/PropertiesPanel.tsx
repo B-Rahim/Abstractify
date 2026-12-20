@@ -1,4 +1,5 @@
-import type { AttrValue, Connection, EditOp, EditResult, Element, Scalar, StyleMap } from '@abstractify/core';
+import { CLASS_SHAPES, RELATIONS, type AttrValue, type Connection, type EditOp, type EditResult, type Element, type Scalar, type StyleMap } from '@abstractify/core';
+import { relationLabel } from './relations';
 import type { ElementInfo } from '@abstractify/viewer/data';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { kindGroups, type KindChoice } from './edits';
@@ -17,7 +18,7 @@ type Edit = (ops: EditOp[], status: string) => EditResult;
 // ---------------------------------------------------------------- fields
 
 /** A text field that commits when left or on Enter; Escape puts the value back. */
-function Field({ value, onCommit, multiline, placeholder, mono, label, title, valid }: { value: string; onCommit: (text: string) => void; multiline?: boolean; placeholder?: string; mono?: boolean; label: string; title?: string; valid?: (text: string) => boolean }) {
+function Field({ value, onCommit, multiline, placeholder, mono, label, title, valid, list }: { value: string; onCommit: (text: string) => void; multiline?: boolean; placeholder?: string; mono?: boolean; label: string; title?: string; valid?: (text: string) => boolean; list?: string }) {
   const [draft, setDraft] = useState(value);
   const focused = useRef(false);
   const cancel = useRef(false);
@@ -55,7 +56,7 @@ function Field({ value, onCommit, multiline, placeholder, mono, label, title, va
       }
     },
   };
-  return multiline ? <textarea rows={3} {...common} /> : <input {...common} />;
+  return multiline ? <textarea rows={3} {...common} /> : <input {...common} {...(list ? { list } : {})} />;
 }
 
 function Row({ label, children, source, onReset }: { label: string; children: ReactNode; source?: StyleSource | undefined; onReset?: () => void }) {
@@ -283,6 +284,10 @@ export function ElementProperties({
     const v = t.trim();
     edit([{ op: 'setAttribute', path, key, ...(v ? { value: key === 'description' ? t : v } : {}) }], `${v ? 'set' : 'cleared'} the ${what} of ${info.label}`);
   };
+  const rows = (key: 'fields' | 'methods', what: string) => (t: string) => {
+    const list = t.split('\n').map((r) => r.trim()).filter(Boolean);
+    edit([{ op: 'setAttribute', path, key, ...(list.length ? { value: list } : {}) }], `${list.length ? 'set' : 'cleared'} the ${what} of ${info.label}`);
+  };
   // The shapes of the palette (draw.io's General and Advanced), not the domain kinds and modules,
   // which repeat those looks; an element of another kind keeps it as the first choice.
   const groups = kindGroups(choices, { name: info.kind, label: info.kindLabel });
@@ -321,6 +326,22 @@ export function ElementProperties({
             ))}
           </select>
         </Row>
+        {CLASS_SHAPES.has(el.shape) && (
+          <>
+            {/* A class box's rows, one per line, typed as UML writes them (StarUML's Quick Edit; ADR-0026). */}
+            <div className="p-row p-wide">
+              <span className="p-label">Fields</span>
+              <Field label="Fields" multiline mono value={(el.fields ?? []).join('\n')} placeholder="-id: int (one per line, Ctrl+Enter to save)" onCommit={rows('fields', 'fields')} />
+            </div>
+            <div className="p-row p-wide">
+              <span className="p-label">Methods</span>
+              <Field label="Methods" multiline mono value={(el.methods ?? []).join('\n')} placeholder="+total(): Money (one per line)" onCommit={rows('methods', 'methods')} />
+            </div>
+            <Row label="Stereotype">
+              <Field label="Stereotype" value={el.stereotype ?? ''} placeholder="none" title="Shown as «…» over the name; abstract also sets it in italics" onCommit={attr('stereotype', 'stereotype')} />
+            </Row>
+          </>
+        )}
         <Row label="Technology">
           <Field label="Technology" value={el.tech ?? ''} placeholder="none" onCommit={attr('tech', 'technology')} />
         </Row>
@@ -435,6 +456,27 @@ export function ConnectionProperties({ conn, style, tagStyles, fromLabel, toLabe
           <Row label="Label">
             <Field label="Label" value={conn.label ?? ''} placeholder="none" onCommit={(t) => edit([{ op: 'setConnectionLabel', id, ...(t.trim() ? { label: t.trim() } : {}) }], t.trim() ? `labelled the connection ${t.trim()}` : 'cleared the label of the connection')} />
           </Row>
+          <Row label="Relation">
+            <select className="p-input" aria-label="Relation" title="What the line means (UML): it sets the heads and the line" value={conn.relation ?? ''} onChange={(e) => edit([{ op: 'setConnectionAttribute', id, key: 'relation', ...(e.target.value ? { value: e.target.value } : {}) }], e.target.value ? `made the connection ${relationLabel(e.target.value)}` : 'cleared the relation of the connection')}>
+              <option value="">None (a plain line)</option>
+              {RELATIONS.map((r) => (
+                <option key={r} value={r}>
+                  {relationLabel(r)}
+                </option>
+              ))}
+            </select>
+          </Row>
+          <Row label="From end">
+            <Field label="From end" value={conn.fromLabel ?? ''} placeholder="none" title={`Text by the ${fromLabel} end, such as 1 or 0..*`} list="abs-multiplicities" onCommit={attr('from-label', 'start label')} />
+          </Row>
+          <Row label="To end">
+            <Field label="To end" value={conn.toLabel ?? ''} placeholder="none" title={`Text by the ${toLabel} end, such as 1 or 0..*`} list="abs-multiplicities" onCommit={attr('to-label', 'end label')} />
+          </Row>
+          <datalist id="abs-multiplicities">
+            {['1', '0..1', '0..*', '1..*', '*'].map((m) => (
+              <option key={m} value={m} />
+            ))}
+          </datalist>
           <Row label="Type">
             <Field label="Type" value={conn.type ?? ''} placeholder="none" title="A free-form type, such as a protocol" onCommit={attr('type', 'type')} />
           </Row>

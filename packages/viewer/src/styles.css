@@ -110,6 +110,10 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
 .class-row.static { text-decoration: underline; }
 .class-vis { display: inline-block; width: 12px; color: var(--muted); font-family: ui-monospace, Consolas, monospace; }
 .class-type { color: var(--muted); }
+.class-row.editable { pointer-events: auto; cursor: text; }
+.class-row-input { position: absolute; left: 4px; right: 4px; height: 18px; z-index: 5; padding: 0 4px; border: 1px solid var(--accent); border-radius: 3px; background: var(--node-bg); color: inherit; font: 12px/16px ui-monospace, Consolas, monospace; pointer-events: auto; outline: none; }
+.class-add { position: absolute; right: 3px; width: 11px; height: 11px; padding: 0; border: 0; border-radius: 3px; background: var(--accent); color: #fff; font: 600 11px/11px system-ui, sans-serif; cursor: pointer; pointer-events: auto; opacity: 0; transition: opacity 0.15s; }
+.abs-node:hover .class-add, .state-selected .class-add { opacity: 1; }
 .block-actions { position: absolute; right: 4px; bottom: 4px; display: flex; gap: 2px; opacity: 0; transition: opacity 0.15s; }
 .abs-node:hover .block-actions, .state-focus .block-actions, .state-selected .block-actions { opacity: 1; }
 .icon-btn {
