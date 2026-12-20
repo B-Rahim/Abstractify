@@ -134,6 +134,13 @@ export class EditorModel {
    * it would put back what they replaced.
    */
   private replaced: Record<string, number> = {};
+  /**
+   * Per diagram file: the version of its text that another editor tab wrote.
+   * That tab saves the layout for it (with what was dropped where); this one
+   * must not save one first, or the server would keep this tab's layout, laid
+   * out afresh, and the other tab's drop would land elsewhere.
+   */
+  private layoutByOther: Record<string, string> = {};
   /** Files with text changes not yet confirmed by the server. */
   private dirty = new Set<string>();
   /** Per dirty file: the layout matching each text sent or to be sent, to know the confirmed one. */
@@ -233,7 +240,10 @@ export class EditorModel {
     // to the old text here, it would lose what only the new text has.
     const waiting = [...broken, ...Object.keys(this.textAhead)];
     for (const [file, layout] of Object.entries(sidecars)) if (!waiting.includes(file)) this.sidecars[file] = layout;
-    for (const [file, layout] of sidecarsToSave(this.saved, sidecars, waiting)) this.saveLayout(file, layout, this.files.get(file), from[file] ?? 0);
+    for (const [file, layout] of sidecarsToSave(this.saved, sidecars, waiting)) {
+      if (this.layoutByOther[file] !== undefined && this.layoutByOther[file] === this.versions[file]) continue;
+      this.saveLayout(file, layout, this.files.get(file), from[file] ?? 0);
+    }
     this.last = { project, bundle };
     this.publish({ project, bundle, ...common, status });
   }
@@ -539,6 +549,9 @@ export class EditorModel {
       this.files.set(c.file, c.text);
       if (c.version) this.versions[c.file] = c.version;
     }
+    // Another tab's edit: that tab saves its layout; a change on disk (an agent, git) is laid out here.
+    if (c.by && c.version) this.layoutByOther[c.file] = c.version;
+    else delete this.layoutByOther[c.file];
     if (this.textAhead[c.file] === (c.version ?? null)) delete this.textAhead[c.file];
     void this.rebuild(c.by ? `${c.file} changed in another tab` : `${c.file} changed on disk`);
   }
