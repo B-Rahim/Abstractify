@@ -1,0 +1,45 @@
+classDiagram
+  class Customer {
+    -int id
+    +String name
+    +placeOrder() Order
+  }
+  class Order {
+    -int id
+    -Date date
+    +total() Money
+    +addLine(Product p, int qty)
+  }
+  class OrderLine {
+    -int qty
+    +subtotal() Money
+  }
+  class Product {
+    -String sku
+    #Money price
+  }
+  class Payment {
+    <<abstract>>
+    #Money amount
+    +pay()* bool
+  }
+  class CardPayment {
+    -String cardNo
+    +pay() bool
+  }
+  class CashPayment {
+    -Money tendered
+    +pay() bool
+  }
+  class Payable {
+    <<interface>>
+    +pay() bool
+  }
+  Customer "1" --> "0..*" Order : places
+  Order "1" *-- "1..*" OrderLine
+  OrderLine "0..*" --> "1" Product
+  Order "1" o-- "0..*" Payment
+  Payment <|-- CardPayment
+  Payment <|-- CashPayment
+  Payable <|.. Payment
+  Order ..> Product : uses

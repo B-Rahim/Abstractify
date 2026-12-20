@@ -239,12 +239,17 @@ describe('moveNodes', () => {
     expect(violations(sc.views[vid]!.view)).toEqual([]);
   });
 
-  it('dragging into negative space: a top-level node is clamped, a frame grows to hold its part', async () => {
+  it('dragging into negative space: a node stays where it is dropped, a frame grows to hold its part, the view covers both', async () => {
     const L = irrigation();
     let sc = (await layoutDiagram(L.diagram(L.text))).sidecar;
     sc = moveNodes(sc, '', [{ id: 'farmer', x: -500, y: -500 }, { id: 'backend.db', x: -500, y: -500 }]);
     const v = sc.views['']!.view;
-    expect([node(v, 'farmer').x, node(v, 'farmer').y]).toEqual([0, 0]);
+    // draw.io's endless canvas (2026-12-20): a top-level node is no longer clamped to 0.
+    expect([node(v, 'farmer').x, node(v, 'farmer').y]).toEqual([-500, -500]);
+    // The view starts left of and above everything, with its margin.
+    expect(v.x!).toBeLessThanOrEqual(Math.min(...v.nodes.map((n) => n.x)) - 24);
+    expect(v.y!).toBeLessThanOrEqual(Math.min(...v.nodes.map((n) => n.y)) - 24);
+    expect(v.x! + v.width).toBeGreaterThanOrEqual(Math.max(...v.nodes.map((n) => n.x + n.width)));
     expect([node(v, 'backend.db').x, node(v, 'backend.db').y]).toEqual([-500, -500]);
     const b = node(v, 'backend');
     expect([node(v, 'backend.db').x, node(v, 'backend.db').y]).toEqual([b.x + 22, b.y + 46]);
@@ -279,7 +284,10 @@ describe('moveNodes', () => {
       const moves = rnd(3) === 0 ? [{ id: n.id, x: other.x, y: other.y }] : [{ id: n.id, x: n.x + rnd(300) - 150, y: n.y + rnd(300) - 150 }];
       if (rnd(3) === 0) moves.push({ id: other.id, x: other.x + 40, y: other.y + 40 });
       sc = moveNodes(sc, '', moves);
-      for (const s of violations(sc.views['']!.view)) if (!s.includes('overlaps') && !crossesEndOverlap(sc.views['']!.view, s)) problems.push(`drag ${step}: ${s}`);
+      // A node dragged left of or above 0 stays there (draw.io's endless canvas): only the view's origin must cover it.
+      const dragged = sc.views['']!.view;
+      for (const s of violations(dragged)) if (!s.includes('overlaps') && !s.includes('negative') && !crossesEndOverlap(dragged, s)) problems.push(`drag ${step}: ${s}`);
+      for (const n of dragged.nodes) if (n.x < (dragged.x ?? 0) || n.y < (dragged.y ?? 0)) problems.push(`drag ${step}: ${n.id} outside the view`);
       // Then an edit, laid out by reconcile.
       if (step % 3 === 0) {
         const pinnedBefore = new Map(sc.views['']!.view.nodes.filter((x) => sc.views['']!.pinned?.includes(x.id)).map((x) => [x.id, x]));
@@ -289,7 +297,8 @@ describe('moveNodes', () => {
         const out = await layoutDiagram(L.diagram(text), sc);
         sc = out.sidecar;
         const v2 = sc.views['']!.view;
-        for (const s of violations(v2, out.conflicts[''] ?? [])) if (!crossesEndOverlap(v2, s)) problems.push(`edit ${step}: ${s}`);
+        for (const s of violations(v2, out.conflicts[''] ?? [])) if (!s.includes('negative') && !crossesEndOverlap(v2, s)) problems.push(`edit ${step}: ${s}`);
+        for (const n of v2.nodes) if (n.x < (v2.x ?? 0) || n.y < (v2.y ?? 0)) problems.push(`edit ${step}: ${n.id} outside the view`);
         for (const [id, before] of pinnedBefore) {
           const after = node(v2, id);
           // Allowed only together with a pushed (unpinned) ancestor frame; check simple case: top-level pins.

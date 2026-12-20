@@ -42,13 +42,10 @@ export function moveNodes(sidecar: Sidecar, viewId: string, moves: NodeMove[]): 
   for (const m of [...moves].sort((a, b) => depthOf(a.id) - depthOf(b.id))) {
     const n = nodes.get(m.id);
     if (!n) throw new Error(`no node \`${m.id}\` in view \`${viewId}\``);
-    let x = Math.round(m.x);
-    let y = Math.round(m.y);
-    // Inside a frame a node may go anywhere: the frame grows to hold it, on any side (finish).
-    if (!n.parent) {
-      x = Math.max(x, 0);
-      y = Math.max(y, 0);
-    }
+    const x = Math.round(m.x);
+    const y = Math.round(m.y);
+    // A node goes where it is dropped, at the top level too: the view grows left or up (draw.io's
+    // endless canvas), and inside a frame the frame grows to hold it, on any side (finish).
     const dx = x - n.x;
     const dy = y - n.y;
     if (!dx && !dy) continue;

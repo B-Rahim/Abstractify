@@ -1,7 +1,8 @@
 import type { AstNode } from 'langium';
 import * as ast from './generated/ast.js';
 import { didYouMean, type Diagnostic, type SourceSpan } from './diagnostics.js';
-import { CONNECTION_KEYS, coreKinds, ELEMENT_KEYS, KIND_KEYS, PORT_KEYS, STYLE_KEYS } from './kinds.js';
+import { CONNECTION_KEYS, coreKinds, ELEMENT_KEYS, KIND_KEYS, MESSAGE_KINDS, PORT_KEYS, STYLE_KEYS } from './kinds.js';
+import { CLASS_SHAPES, RELATIONS } from './members.js';
 import type { AttrValue, Connection, Diagram, Element, Endpoint, KindInfo, Port, Project, StyleMap } from './model.js';
 import { parseFile, spanOf, type ParsedFile } from './parse.js';
 
@@ -258,6 +259,8 @@ class Builder {
       el.kindLabel = kind.label;
       el.shape = kind.shape;
     }
+    // A sequence is one block in its parent's view; opening it shows the sequence (ADR-0027).
+    if (node.kind === 'sequence') el.collapsed = true;
 
     const scope: Scope = { element: el, children: el.children };
 
@@ -351,7 +354,7 @@ class Builder {
 
   /** Connection attributes, type-checked like element attributes. */
   private readConnectionAttributes(block: ast.Block | undefined, pf: ParsedFile) {
-    const out: { type?: string; description?: string; tags: string[]; style: StyleMap; metadata: Record<string, AttrValue> } = { tags: [], style: {}, metadata: {} };
+    const out: { type?: string; message?: string; relation?: string; fromLabel?: string; toLabel?: string; description?: string; tags: string[]; style: StyleMap; metadata: Record<string, AttrValue> } = { tags: [], style: {}, metadata: {} };
     const seen = new Set<string>();
     for (const a of block?.entries ?? []) {
       if (seen.has(a.key)) this.error(this.span(pf, a), 'duplicate-attribute', `\`${a.key}\` is set twice`);
@@ -361,6 +364,36 @@ class Builder {
         case 'description': {
           const v = this.expectString(a, pf);
           if (v !== undefined) out[a.key] = v;
+          break;
+        }
+        case 'relation': {
+          const v = this.value(a.value);
+          if (typeof v === 'string' && (RELATIONS as readonly string[]).includes(v)) out.relation = v;
+          else
+            this.error(
+              this.span(pf, a),
+              'invalid-value',
+              `unknown relation \`${String(typeof v === 'object' ? '' : v)}\`.${didYouMean(String(v), RELATIONS)}`,
+              `Relations: ${RELATIONS.join(', ')}. Write it without quotes, e.g. \`relation: composition\`.`,
+            );
+          break;
+        }
+        case 'message': {
+          const v = this.value(a.value);
+          if (typeof v === 'string' && (MESSAGE_KINDS as readonly string[]).includes(v)) out.message = v;
+          else
+            this.error(
+              this.span(pf, a),
+              'invalid-value',
+              `unknown message kind \`${String(typeof v === 'object' ? '' : v)}\`.${didYouMean(String(v), MESSAGE_KINDS)}`,
+              `Message kinds: ${MESSAGE_KINDS.join(', ')}. Write it without quotes, e.g. \`message: return\`.`,
+            );
+          break;
+        }
+        case 'from-label':
+        case 'to-label': {
+          const v = this.expectString(a, pf);
+          if (v !== undefined) out[a.key === 'from-label' ? 'fromLabel' : 'toLabel'] = v;
           break;
         }
         case 'link':
@@ -400,6 +433,23 @@ class Builder {
         case 'collapsed': {
           const b = this.expectBoolean(a, pf);
           if (b !== undefined) el.collapsed = b;
+          break;
+        }
+        case 'fields':
+        case 'methods': {
+          if (!CLASS_SHAPES.has(el.shape)) {
+            this.error(this.span(pf, a), 'invalid-attribute', `\`${a.key}\` is drawn only on a class box, and \`${el.id}\` is a ${el.shape}`, `Use a class-like kind (${[...CLASS_SHAPES].join(', ')}), or put the text in \`description\`.`);
+            break;
+          }
+          const v = this.value(a.value);
+          const list = Array.isArray(v) ? v : [v];
+          if (list.every((x) => typeof x === 'string')) el[a.key] = list as string[];
+          else this.error(this.span(pf, a), 'invalid-value', `\`${a.key}\` needs a list of quoted rows, e.g. \`${a.key}: ["${a.key === 'fields' ? '-id: int' : '+total(): Money'}"]\``);
+          break;
+        }
+        case 'stereotype': {
+          const s = this.expectString(a, pf);
+          if (s !== undefined) el.stereotype = s;
           break;
         }
         case 'tags':
@@ -545,6 +595,10 @@ class Builder {
         if (name) c.name = name;
         if (node.label !== undefined) c.label = node.label;
         if (attrs.type !== undefined) c.type = attrs.type;
+        if (attrs.relation !== undefined) c.relation = attrs.relation;
+        if (attrs.message !== undefined) c.message = attrs.message;
+        if (attrs.fromLabel !== undefined) c.fromLabel = attrs.fromLabel;
+        if (attrs.toLabel !== undefined) c.toLabel = attrs.toLabel;
         if (attrs.description !== undefined) c.description = attrs.description;
         c.tags = [...attrs.tags];
         c.style = { ...attrs.style };

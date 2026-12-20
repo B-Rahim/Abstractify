@@ -1,4 +1,6 @@
 import { AstUtils, CstUtils, GrammarUtils, isLeafCstNode, type AstNode } from 'langium';
+import { FRAGMENT_KINDS, MESSAGE_KINDS } from './kinds.js';
+import { RELATIONS } from './members.js';
 import { buildProject, type ProjectInput } from './build.js';
 import { formatText } from './format.js';
 import * as ast from './generated/ast.js';
@@ -21,7 +23,8 @@ export type EditOp =
   | { op: 'rename'; path: string; id: string }
   | { op: 'move'; path: string; parent: string }
   | { op: 'deleteElement'; path: string }
-  | { op: 'connect'; from: Endpoint; to: Endpoint; label?: string; direction?: Connection['direction'] }
+  /** `relation` (ADR-0026) is written in the new connection's block: one edit, so one undo step. */
+  | { op: 'connect'; from: Endpoint; to: Endpoint; label?: string; direction?: Connection['direction']; relation?: string }
   | { op: 'reconnect'; id: string; from?: Endpoint; to?: Endpoint }
   | { op: 'setConnectionLabel'; id: string; label?: string }
   | { op: 'setConnectionAttribute'; id: string; key: string; value?: AttrValue }
@@ -37,7 +40,27 @@ export type EditOp =
    * gives it, or typed by hand) into `parent`. A top-level id that is taken
    * there gets a free one (`mcu_2`), and the text's connections follow it.
    */
-  | { op: 'paste'; parent: string; text: string };
+  | { op: 'paste'; parent: string; text: string }
+  /**
+   * Sequence diagrams (ADR-0027): a message put at a place in time, in `at.owner`
+   * (the sequence, a fragment or a case) before the statement `at.before` (a
+   * connection id or an element path), or at the end of that body.
+   */
+  | { op: 'insertMessage'; from: Endpoint; to: Endpoint; label?: string; message?: string; at: SequenceSpot }
+  /** Moves a message to another place in time (possibly into or out of a fragment of the same sequence). */
+  | { op: 'moveMessage'; id: string; at: SequenceSpot }
+  /** Puts consecutive messages of one body into a new fragment `name` of `kind` (an `alt` gets one `case`). */
+  | { op: 'wrapMessages'; ids: string[]; kind: string; name: string; label?: string }
+  /** Moves a participant's column: its statement goes before participant `before`, or after the last one (ADR-0027). */
+  | { op: 'moveParticipant'; path: string; before?: string }
+  /** A note at a place in time, linked to a participant. */
+  | { op: 'addNote'; id: string; label: string; on: string; at: SequenceSpot };
+
+/** A place in a sequence's time: in a body, before one of its statements or at its end. */
+export interface SequenceSpot {
+  owner: string;
+  before?: string;
+}
 
 export interface EditSuccess {
   ok: true;
@@ -458,6 +481,8 @@ function valueText(v: AttrValue): string {
 function attrText(key: string, v: AttrValue): string {
   // Tags are names, written bare as in the docs (`tags: [critical]`) when they can be.
   if (key === 'tags' && Array.isArray(v) && v.every((t) => typeof t === 'string' && ID.test(t))) return `tags: [${v.join(', ')}]`;
+  // A relation is a word of the language, written bare (`relation: composition`, ADR-0026).
+  if ((key === 'relation' || key === 'message') && typeof v === 'string' && ID.test(v)) return `${key}: ${v}`;
   return v !== null && typeof v === 'object' && !Array.isArray(v) ? `${key} ${valueText(v)}` : `${key}: ${valueText(v)}`;
 }
 
@@ -526,11 +551,12 @@ function planEdit(idx: Index, op: EditOp): Plan {
       // Inside a module the connection goes in its body, its ends written from there.
       const owner = idx.defOf(op.from.path) ? idx.ownerOf([op.from, op.to]) : '';
       const rel = (e: Endpoint) => (owner ? endText(e).slice(owner.length + 1) : endText(e));
-      const stmt = `${rel(op.from)} ${arrow} ${rel(op.to)}${op.label !== undefined ? ' ' + quote(op.label) : ''}`;
+      if (op.relation !== undefined && !(RELATIONS as readonly string[]).includes(op.relation)) throw new EditError(`unknown relation \`${op.relation}\`; use one of ${RELATIONS.join(', ')}`);
+      const stmt = `${rel(op.from)} ${arrow} ${rel(op.to)}${op.label !== undefined ? ' ' + quote(op.label) : ''}${op.relation ? ` { relation: ${op.relation} }` : ''}`;
       return {
         text: splice(idx.text, insertInto(idx, owner, stmt, 'connection')),
         ...none,
-        expect: { kind: 'connect', sig: { from: op.from, to: op.to, direction: op.direction ?? 'forward', label: op.label } },
+        expect: { kind: 'connect', sig: { from: op.from, to: op.to, direction: op.direction ?? 'forward', label: op.label, relation: op.relation } },
       };
     }
     case 'reconnect':
@@ -558,7 +584,96 @@ function planEdit(idx: Index, op: EditOp): Plan {
     }
     case 'makeModule':
       return makeModule(idx, op);
+    case 'insertMessage': {
+      const seq = sequenceOf(idx, op.at.owner);
+      if (op.message !== undefined && !(MESSAGE_KINDS as readonly string[]).includes(op.message)) throw new EditError(`unknown message kind \`${op.message}\`; use one of ${MESSAGE_KINDS.join(', ')}`);
+      for (const ep of [op.from, op.to]) idx.element(ep.path);
+      const ref = (e: Endpoint) => (e.path.startsWith(seq + '.') ? endText(e).slice(seq.length + 1) : endText(e));
+      const stmt = `${ref(op.from)} -> ${ref(op.to)}${op.label !== undefined ? ' ' + quote(op.label) : ''}${op.message && op.message !== 'call' ? ` { message: ${op.message} }` : ''}`;
+      return {
+        text: splice(idx.text, [atSpot(idx, op.at, stmt)]),
+        ...none,
+        expect: { kind: 'connect', sig: { from: op.from, to: op.to, direction: 'forward', label: op.label, ...(op.message && op.message !== 'call' ? { message: op.message } : {}) } },
+      };
+    }
+    case 'moveMessage': {
+      const c = idx.connection(op.id);
+      sequenceOf(idx, c.model.owner);
+      const seq = sequenceOf(idx, op.at.owner);
+      if (sequenceOf(idx, c.model.owner) !== seq) throw new EditError('a message stays in its own sequence');
+      if (op.at.before === op.id) return { text: idx.text, ...none, expect: { kind: 'remap', map: (p) => p } };
+      const r = idx.stmtRange(c.node);
+      const stmt = c.node.$cstNode!.text;
+      return { text: splice(idx.text, [{ ...r, text: '' }, atSpot(idx, op.at, stmt, r)]), ...none, expect: { kind: 'remap', map: (p) => p } };
+    }
+    case 'wrapMessages': {
+      checkId(op.name);
+      if (!FRAGMENT_KINDS.has(op.kind)) throw new EditError(`\`${op.kind}\` is not a fragment; use one of ${[...FRAGMENT_KINDS].join(', ')}`);
+      if (!op.ids.length) throw new EditError('wrap at least one message');
+      const cs = op.ids.map((id) => idx.connection(id)).sort((a, b) => a.node.$cstNode!.offset - b.node.$cstNode!.offset);
+      const owner = cs[0]!.model.owner;
+      sequenceOf(idx, owner);
+      if (cs.some((c) => c.model.owner !== owner)) throw new EditError('the messages to wrap must be in the same part of the sequence');
+      const ranges = cs.map((c) => idx.stmtRange(c.node));
+      for (let i = 1; i < ranges.length; i++) if (idx.text.slice(ranges[i - 1]!.end, ranges[i]!.start).trim() !== '') throw new EditError('the messages to wrap must follow each other');
+      const path = join(owner, op.name);
+      if (idx.elems.has(path)) throw new EditError(`\`${op.name}\` is already used here`);
+      const body = cs.map((c) => c.node.$cstNode!.text).join('\n');
+      const lbl = op.label !== undefined ? ' ' + quote(op.label) : '';
+      const block = op.kind === 'alt' || op.kind === 'par' ? `${op.name} = ${op.kind} {\ncase1 = case${lbl} {\n${body}\n}\n}\n` : `${op.name} = ${op.kind}${lbl} {\n${body}\n}\n`;
+      return { text: splice(idx.text, [{ start: ranges[0]!.start, end: ranges[ranges.length - 1]!.end, text: block }]), ...none, expect: { kind: 'paste', roots: [path] } };
+    }
+    case 'moveParticipant': {
+      const el = idx.element(op.path);
+      const seq = el.parent;
+      if (idx.allElements.find((e) => e.path === seq)?.kind !== 'sequence') throw new EditError(`\`${op.path}\` is not a participant of a sequence`);
+      if (op.before === op.path) return { text: idx.text, ...none, expect: { kind: 'remap', map: (p) => p } };
+      const r = idx.stmtRange(el.node);
+      const stmt = el.node.$cstNode!.text;
+      let at: number;
+      if (op.before) {
+        const b = idx.element(op.before);
+        if (b.parent !== seq) throw new EditError(`\`${op.before}\` is not in the same sequence`);
+        at = idx.stmtRange(b.node).start;
+      } else {
+        // After the last participant: right after its statement.
+        const parts = [...idx.elems.values()].filter((e) => e.parent === seq && e.path !== op.path && !FRAGMENT_KINDS.has(e.node.kind) && e.node.kind !== 'note');
+        const last = parts.sort((a, b) => b.node.$cstNode!.offset - a.node.$cstNode!.offset)[0];
+        if (!last) return { text: idx.text, ...none, expect: { kind: 'remap', map: (p) => p } };
+        at = idx.stmtRange(last.node).end;
+      }
+      if (at >= r.start && at <= r.end) return { text: idx.text, ...none, expect: { kind: 'remap', map: (p) => p } };
+      return { text: splice(idx.text, [{ ...r, text: '' }, { start: at, end: at, text: `${stmt}\n` }]), ...none, expect: { kind: 'remap', map: (p) => p } };
+    }
+    case 'addNote': {
+      checkId(op.id);
+      const seq = sequenceOf(idx, op.at.owner);
+      idx.element(op.on);
+      const path = join(op.at.owner, op.id);
+      if (idx.elems.has(path)) throw new EditError(`\`${op.id}\` is already used here`);
+      const on = op.on.startsWith(seq + '.') ? op.on.slice(seq.length + 1) : op.on;
+      return { text: splice(idx.text, [atSpot(idx, op.at, `${op.id} = note ${quote(op.label)}\n${op.id} -- ${on}`)]), ...none, expect: { kind: 'paste', roots: [path] } };
+    }
   }
+}
+
+/** The sequence a body belongs to: the body itself, or the sequence around it (ADR-0027). */
+function sequenceOf(idx: Index, owner: string): string {
+  for (let p = owner; p; p = p.includes('.') ? p.slice(0, p.lastIndexOf('.')) : '') {
+    if (idx.allElements.find((e) => e.path === p)?.kind === 'sequence') return p;
+  }
+  throw new EditError(`\`${owner || 'the top level'}\` is not inside a sequence`);
+}
+
+/** Where a statement goes at a place in time: on its own line before `before`, or at the end of the body. */
+function atSpot(idx: Index, at: SequenceSpot, stmt: string, skip?: { start: number; end: number }): Splice {
+  if (!at.before) return insertInto(idx, at.owner, stmt, 'connection')[0]!;
+  const c = idx.conns.find((x) => x.model.id === at.before);
+  const node = c ? c.node : idx.element(at.before).node;
+  const start = idx.stmtRange(node).start;
+  // A statement moved down past its own place: insert after the removed range, never inside it.
+  const where = skip && start >= skip.start && start < skip.end ? skip.end : start;
+  return { start: where, end: where, text: `${stmt}\n` };
 }
 
 function endText(e: Endpoint): string {
@@ -1090,7 +1205,7 @@ type Expectation =
   | { kind: 'remap'; map: (p: string) => string; relabel?: { path: string; label: string } }
   | { kind: 'diagram'; field: string; value: AttrValue | undefined }
   | { kind: 'deleteElement'; path: string }
-  | { kind: 'connect'; sig: { from: Endpoint; to: Endpoint; direction: Connection['direction']; label: string | undefined } }
+  | { kind: 'connect'; sig: { from: Endpoint; to: Endpoint; direction: Connection['direction']; label: string | undefined; relation?: string | undefined; message?: string | undefined } }
   | { kind: 'reconnect'; id: string; from: Endpoint; to: Endpoint }
   | { kind: 'connection'; id: string; field: string; value: AttrValue | undefined }
   | { kind: 'deleteConnection'; id: string }
@@ -1112,6 +1227,10 @@ function elementSig(e: Element): Sig {
     metadata: e.metadata,
     collapsed: e.collapsed,
     instanceOf: e.instanceOf,
+    // Class rows (ADR-0026), under their DSL keys.
+    fields: e.fields,
+    methods: e.methods,
+    stereotype: e.stereotype,
   };
 }
 
@@ -1123,6 +1242,10 @@ function connectionSig(c: Connection): Sig {
     label: c.label,
     name: c.name,
     type: c.type,
+    relation: c.relation,
+    message: c.message,
+    'from-label': c.fromLabel,
+    'to-label': c.toLabel,
     description: c.description,
     tags: c.tags,
     style: c.style,
@@ -1243,7 +1366,7 @@ function verify(idx: Index, plan: Plan, file: string, text: string, after: Proje
   }
   if (ex.kind === 'connect') {
     const s = ex.sig;
-    wantConns.push({ id: undefined, sig: stable({ from: endText(s.from), to: endText(s.to), direction: s.direction, label: s.label, name: undefined, type: undefined, description: undefined, tags: [], style: {}, metadata: {} }) });
+    wantConns.push({ id: undefined, sig: stable({ from: endText(s.from), to: endText(s.to), direction: s.direction, label: s.label, relation: s.relation, message: s.message, name: undefined, type: undefined, description: undefined, tags: [], style: {}, metadata: {} }) });
   }
   // Connections inside a new or re-kinded module instance come from the module, not from this edit.
   const fresh = ex.kind === 'addElement' ? [ex.path] : ex.kind === 'paste' ? ex.roots : loose ? [loose] : [];

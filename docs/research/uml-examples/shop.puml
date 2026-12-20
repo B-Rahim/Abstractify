@@ -1,0 +1,45 @@
+@startuml
+skinparam classAttributeIconSize 0
+class Customer {
+  -id: int
+  +name: String
+  +placeOrder(): Order
+}
+class Order {
+  -id: int
+  -date: Date
+  +total(): Money
+  +addLine(p: Product, qty: int)
+}
+class OrderLine {
+  -qty: int
+  +subtotal(): Money
+}
+class Product {
+  -sku: String
+  #price: Money
+}
+abstract class Payment {
+  #amount: Money
+  {abstract} +pay(): bool
+}
+class CardPayment {
+  -cardNo: String
+  +pay(): bool
+}
+class CashPayment {
+  -tendered: Money
+  +pay(): bool
+}
+interface Payable {
+  +pay(): bool
+}
+Customer "1" -- "0..*" Order : places >
+Order *-- "1..*" OrderLine
+OrderLine "0..*" --> "1" Product
+Order "1" o-- "0..*" Payment
+Payment <|-- CardPayment
+Payment <|-- CashPayment
+Payable <|.. Payment
+Order ..> Product : uses
+@enduml

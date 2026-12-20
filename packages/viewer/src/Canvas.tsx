@@ -42,6 +42,23 @@ const Actions = createContext<CanvasActions | null>(null);
  * are view node ids; positions are view coordinates.
  */
 export interface CanvasEditing {
+  /**
+   * Drawing a sequence by hand (ADR-0027): a message drawn from one lifeline to
+   * another (or the same, or to empty space for a new participant) at a place in
+   * time; a message dragged to another place; the label being typed for a new one.
+   */
+  sequence?: {
+    addMessage(from: string, to: string | { x: number }, at: SequenceSlot): void;
+    moveMessage(id: string, at: SequenceSlot): void;
+    /** The message whose label is being typed, just after it was drawn. */
+    labeling?: string | undefined;
+    setLabel(id: string, label: string | undefined): void;
+  };
+  /** A class box's rows were edited in place (ADR-0026): the whole new list of that part. */
+  editRows?(nodeId: string, part: 'fields' | 'methods', rows: string[]): void;
+  /** Asks a class box to open a new row at the end of a part (the menu, Ctrl+Enter); `seq` tells requests apart. */
+  addRow?: { node: string; part: 'fields' | 'methods'; seq: number } | undefined;
+  requestRow?(nodeId: string, part: 'fields' | 'methods'): void;
   /** Nodes were dragged to these top-left corners. `into`: one node was dropped into another container (its element path, or the view's). */
   move(moves: { id: string; x: number; y: number }[], into?: { node: string; parent: string }): void;
   /**
@@ -186,6 +203,8 @@ interface Rewire {
   at: { x: number; y: number };
 }
 
+export type SequenceSlot = { y: number; owner: string; before?: string };
+
 const Editing = createContext<{
   editing: CanvasEditing | undefined;
   dropTarget: string | undefined;
@@ -193,6 +212,8 @@ const Editing = createContext<{
   startRewire?: StartRewire;
   /** The box a resize ended at, as snapping left it (view coordinates); read once. */
   resized?: (id: string) => Box | undefined;
+  /** A sequence's view: shapes are renamed, but not moved or quick-added (ADR-0027). */
+  inSequence?: boolean;
 }>({ editing: undefined, dropTarget: undefined, viewId: '' });
 
 type NodeData = {
@@ -203,6 +224,8 @@ type NodeData = {
   interactive: boolean;
   /** The only selected node: it shows resize handles. */
   solo?: boolean;
+  /** A sequence participant's activation bars (ADR-0027). */
+  bars?: { x: number; y: number; width: number; height: number }[];
   /** A connection end is aimed at this node: at one of its points (handle id), or its body (true). */
   over?: string | true;
 };
@@ -298,6 +321,8 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
     return new Map([...frames.map((n, i) => [n.id, Math.min(i, 49)] as const), ...ordered.filter((n) => n.role !== 'frame').map((n, i) => [n.id, 100 + i] as const)]);
   }, [view, byId]);
 
+  // Bumped after a head is dragged in a sequence: the nodes are rebuilt at their places from the view.
+  const [epoch, setEpoch] = useState(0);
   const nodes: Node<NodeData>[] = useMemo(
     () =>
       view.nodes.map((n) => {
@@ -310,6 +335,8 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
         if (over?.node === n.id) data.over = over.handle ?? true;
         const info = n.element ? bundle.elements[key(view.diagram, n.element)] : undefined;
         if (info) data.info = info;
+        // A participant's activation bars, in its own coordinates (ADR-0027).
+        if (n.lifeline && view.sequence) data.bars = view.sequence.activations.filter((a) => a.participant === n.id).map((a) => ({ x: a.x - n.x, y: a.y - n.y, width: a.width, height: a.height }));
         return {
           id: n.id,
           type: 'abs',
@@ -320,14 +347,16 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
           data,
           zIndex: zOf.get(n.id) ?? 100,
           // Per node, these override the canvas's own settings: they follow the tool too.
-          draggable: selecting,
-          connectable: selecting,
+          // In a sequence only a participant's head moves, sideways: its column (ADR-0027).
+          draggable: selecting && (!view.sequence || !!n.lifeline),
+          connectable: selecting && !view.sequence,
           // Stubs stand for parts elsewhere, and the frame of the open level is its background.
           selectable: selecting && n.role !== 'stub' && n.element !== view.id,
           selected: picked,
         };
       }),
-    [view, byId, bundle, focus, lit, interactive, editing, chosen, selecting, over, zOf],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [view, byId, bundle, focus, lit, interactive, editing, chosen, selecting, over, zOf, epoch],
   );
 
   // Dragging moves the nodes here; the drop is laid out by the editor and comes back as a new view.
@@ -524,7 +553,9 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
     addEventListener('keydown', key, true);
     endRewire.current = stop;
   }, []);
-  const editingCtx = useMemo(() => ({ editing, dropTarget, viewId: view.id, startRewire, resized }), [editing, dropTarget, view.id, startRewire, resized]);
+  // In a sequence, places come from time (ADR-0027): its shapes are renamed, but not dragged, resized or quick-added.
+  const inSequence = !!view.sequence;
+  const editingCtx = useMemo(() => ({ editing, dropTarget, viewId: view.id, startRewire, resized, inSequence }), [editing, dropTarget, view.id, startRewire, resized, inSequence]);
 
   const edges: Edge<EdgeData>[] = useMemo(
     () =>
@@ -533,14 +564,19 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
         const state = !focus ? 'normal' : litEdges.has(e.id) ? 'lit' : 'dim';
         const color = state === 'lit' ? 'var(--accent)' : String(info?.style?.stroke ?? 'var(--edge)');
         const marker = { type: MarkerType.ArrowClosed, color, width: 16, height: 16 };
+        // Heads come from the line's relation, direction and style (ADR-0026); `arrow` is the classic closed head.
+        const look = info?.look ?? { source: e.direction === 'both' ? 'arrow' : 'none', target: e.direction === 'none' ? 'none' : 'arrow', dashed: false };
+        const head = (h: string) => (h === 'none' ? undefined : h === 'arrow' ? marker : `abs-head-${h}`);
         const sel = editing?.selectedEdge === e.id;
         const data: EdgeData = { points: e.points, state: sel ? 'selected' : state };
         if (e.label) data.label = e.label;
         if (e.labelBox) data.labelBox = e.labelBox;
         if (info) data.info = info;
         const edge: Edge<EdgeData> = { id: e.id, source: e.source, target: e.target, type: 'abs', data, zIndex: sel ? 60 : 50, selectable: false, focusable: false };
-        if (e.direction !== 'none') edge.markerEnd = marker;
-        if (e.direction === 'both') edge.markerStart = marker;
+        const end = head(look.target);
+        const start = head(look.source);
+        if (end) edge.markerEnd = end;
+        if (start) edge.markerStart = start;
         return edge;
       }),
     [view, shown, bundle, focus, litEdges, editing?.selectedEdge],
@@ -612,7 +648,8 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
           if (window.self !== window.top) setWheelZoom(false);
         }}
       >
-      <ReactFlow
+      <HeadMarkers />
+        <ReactFlow
         onMoveStart={(e) => {
           if (e) userMoved.current = true;
         }}
@@ -682,6 +719,16 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
           cancelAnimationFrame(previewFrame.current);
           previewFrame.current = 0;
           if (!d || !editing) return setPreview(undefined);
+          if (view.sequence) {
+            // A participant's head: its column is where the pointer let go, not where snapping left it (ADR-0027).
+            // The heads are then redrawn from the view, so one dropped where nothing changes goes back.
+            setEpoch((x) => x + 1);
+            const vn = view.nodes.find((x) => x.id === node.id);
+            if (!vn?.lifeline) return;
+            const p = pointer(clientOf(e));
+            if (Math.abs(p.x - (vn.x + vn.width / 2)) < 8) return;
+            return editing.move([{ id: node.id, x: Math.round(p.x - vn.width / 2), y: vn.y }]);
+          }
           const moves = dragging.flatMap((n) => {
             const p = absolute(n.id);
             const s0 = d.start.get(n.id);
@@ -769,8 +816,10 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
         {editing && <ToolBar tool={tool} onTool={setTool} grid={grid} onGrid={toggleGrid} />}
         {(hints.guides.length > 0 || hints.gaps.length > 0) && <Guides guides={hints.guides} gaps={hints.gaps} />}
         {/* Stays mounted while an end is dragged: the handle holds the pointer capture. */}
-        {selecting && editing?.selectedEdge && !rewire && <SegmentHandles edge={shown.edges.find((e) => e.id === editing.selectedEdge)} pointer={pointer} grid={grid} onPreview={(id, pts) => setPreview(pts ? { ...view, edges: view.edges.map((e) => (e.id === id ? { ...e, points: pts } : e)) } : undefined)} onDone={(id, pts) => editing.bend(id, pts)} />}
-        {editing?.selectedEdge && <EdgeEnds edge={shown.edges.find((e) => e.id === editing.selectedEdge)} start={startRewire} dragging={rewire?.edge === editing.selectedEdge ? rewire.end : undefined} />}
+        {view.sequence && editing?.sequence && <SequenceTools view={view} tools={editing.sequence} pointer={pointer} selectEdge={editing.selectEdge} menu={editing.contextMenu} />}
+        {selecting && !view.sequence && editing?.selectedEdge && !rewire && <SegmentHandles edge={shown.edges.find((e) => e.id === editing.selectedEdge)} pointer={pointer} grid={grid} onPreview={(id, pts) => setPreview(pts ? { ...view, edges: view.edges.map((e) => (e.id === id ? { ...e, points: pts } : e)) } : undefined)} onDone={(id, pts) => editing.bend(id, pts)} />}
+        {!view.sequence && editing?.selectedEdge && <EdgeEnds edge={shown.edges.find((e) => e.id === editing.selectedEdge)} start={startRewire} dragging={rewire?.edge === editing.selectedEdge ? rewire.end : undefined} />}
+        {view.sequence && <SequenceFrames frames={view.sequence.fragments} />}
         {shown.arrows?.length ? <Arrows arrows={shown.arrows} editing={selecting ? editing : undefined} rewire={rewire?.kind === 'arrow' ? rewire : undefined} start={startRewire} pointer={pointer} /> : null}
         {rewire?.kind === 'edge' && (
           <ViewportPortal>
@@ -816,11 +865,11 @@ function AbsNode({ id, data, width: liveW, height: liveH }: NodeProps<Node<NodeD
   const node = liveW && liveH && (liveW !== data.node.width || liveH !== data.node.height) ? { ...data.node, width: liveW, height: liveH } : data.node;
   const flow = useReactFlow();
   const actions = useContext(Actions);
-  const { editing, dropTarget, viewId, resized } = useContext(Editing);
+  const { editing, dropTarget, viewId, resized, inSequence } = useContext(Editing);
   const cls = `abs-node role-${node.role} state-${state}${dropTarget === node.id ? ' drop-target' : ''}${data.over ? ` drop-over${data.over === true ? ' drop-float' : ''}` : ''}`;
   const style = info?.style ?? {};
   const shape = node.role === 'block' ? 'rectangle' : node.role === 'frame' ? 'rectangle' : (info?.shape ?? 'rectangle');
-  const canEdit = !!editing && node.role !== 'stub';
+  const canEdit = !!editing && node.role !== 'stub' && !inSequence;
   // A module instance is connected through its declared ports (ADR-0006): they are its points.
   // Anything else, collapsed or not, has draw.io's points on its outline.
   const instance = !!info?.instanceOf;
@@ -925,6 +974,8 @@ function AbsNode({ id, data, width: liveW, height: liveH }: NodeProps<Node<NodeD
   const dash = style['stroke-dash'] !== undefined ? String(style['stroke-dash']) : undefined;
   const radius = style['border-radius'] !== undefined ? Number(style['border-radius']) : undefined;
   const ins = labelInsets(shape, node.height);
+  // A class box with rows: its parts come from the layout (ADR-0026). Without rows it stays the classic empty box.
+  const box = node.role === 'element' ? info?.classBox : undefined;
   const silent = SILENT_SHAPES.has(shape) && editing?.renaming !== node.id;
   const sub = [kindText(info), info?.tech].filter(Boolean).join(' · ');
   const textStyle: React.CSSProperties = {
@@ -937,6 +988,29 @@ function AbsNode({ id, data, width: liveW, height: liveH }: NodeProps<Node<NodeD
   // On the label itself: its own CSS size and weight would win over inherited ones.
   const look = textLook(style);
 
+  if (node.lifeline) {
+    // A sequence's participant (ADR-0027): its own shape as the head, a dashed lifeline under it, and its activation bars.
+    const head = node.lifeline.head;
+    const headShape = shape === 'lifeline' ? 'rectangle' : shape === 'actor-lifeline' ? 'actor' : shape;
+    const hi = labelInsets(headShape, head);
+    const actorish = headShape === 'actor';
+    return (
+      <div className={`${cls} shape-${headShape} lifeline`} style={{ ['--tint' as string]: fill }} title={info?.tooltip}>
+        {handles}
+        <svg className="shape" width={node.width} height={node.height} overflow="visible">
+          <g transform={actorish ? `translate(${(node.width - 44) / 2},0)` : undefined}>
+            <ShapeOutline shape={headShape} w={actorish ? 44 : node.width} h={head} fill="var(--tint)" stroke={stroke} strokeWidth={strokeWidth} dash={dash} radius={radius} />
+          </g>
+          <path className="lifeline-line" d={`M${node.width / 2},${head} V${node.height}`} stroke={stroke} strokeWidth={1.2} strokeDasharray="6 4" fill="none" />
+          {data.bars?.map((b, i) => <rect key={i} className="activation" x={b.x} y={b.y} width={b.width} height={b.height} fill="var(--node-bg)" stroke={stroke} strokeWidth={1.2} />)}
+        </svg>
+        <div className="node-text" style={{ height: head, bottom: 'auto', paddingTop: actorish ? head - 16 : hi.top, paddingLeft: 4, paddingRight: 4, justifyContent: actorish ? 'flex-start' : 'center' }}>
+          {editing?.renaming === node.id ? <RenameBox initial={node.label} typed={editing.renameText} onDone={(v) => editing.rename(node.id, v)} /> : <div className="node-label" style={look}>{node.label}</div>}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className={`${cls} shape-${shape}`} style={{ opacity: style.opacity !== undefined ? Number(style.opacity) : undefined, ['--tint' as string]: fill }} title={info?.tooltip ?? (silent ? node.label : undefined)}>
       {handles}
@@ -947,10 +1021,20 @@ function AbsNode({ id, data, width: liveW, height: liveH }: NodeProps<Node<NodeD
             <ShapeOutline shape="rectangle" w={node.width} h={node.height} fill="var(--tint)" stroke={stroke} strokeWidth={1} dash={dash} radius={radius} />
           </g>
         )}
-        <ShapeOutline shape={shape} w={node.width} h={node.height} fill="var(--tint)" stroke={stroke} strokeWidth={strokeWidth} dash={dash} radius={radius} />
+        <ShapeOutline shape={shape} w={node.width} h={node.height} fill="var(--tint)" stroke={stroke} strokeWidth={strokeWidth} dash={dash} radius={radius} parts={box} />
       </svg>
-      <div className={`node-text ${node.role === 'block' ? 'block-text' : ''}`} style={textStyle} hidden={silent}>
-        {editing?.renaming === node.id ? <RenameBox initial={node.label} typed={editing.renameText} onDone={(v) => editing.rename(node.id, v)} /> : <div className="node-label" style={look}>{node.label}</div>}
+      {box && (
+        <ClassRows
+          box={box}
+          nodeId={node.id}
+          edit={canEdit ? editing?.editRows : undefined}
+          request={canEdit && editing?.addRow?.node === node.id ? editing.addRow : undefined}
+          bar={canEdit && state === 'selected' ? editing?.requestRow : undefined}
+        />
+      )}
+      <div className={`node-text ${node.role === 'block' ? 'block-text' : ''}${box ? ' class-head' : ''}`} style={box ? { height: box.head, bottom: 'auto' } : textStyle} hidden={silent}>
+        {box?.stereotype && <div className="class-stereo">«{box.stereotype}»</div>}
+        {editing?.renaming === node.id ? <RenameBox initial={node.label} typed={editing.renameText} onDone={(v) => editing.rename(node.id, v)} /> : <div className="node-label" style={box?.stereotype === 'abstract' ? { fontStyle: 'italic', ...look } : look}>{node.label}</div>}
         {sub && <div className="node-sub">{sub}</div>}
       </div>
       {interactive && node.role === 'block' && node.drillable && (
@@ -966,6 +1050,135 @@ function AbsNode({ id, data, width: liveW, height: liveH }: NodeProps<Node<NodeD
       )}
       <Ports node={node} />
     </div>
+  );
+}
+
+/**
+ * A class box's field and method rows, left-aligned under its name (ADR-0026).
+ * While editing: double-click a row to change it; Enter saves it and opens the
+ * next one (StarUML's Quick Edit, Visual Paradigm), an empty row is removed,
+ * Alt+Up/Down moves it, Escape cancels. The + on a part adds a row at its end.
+ */
+function ClassRows({ box, nodeId, edit, request, bar }: {
+  box: NonNullable<ElementInfo['classBox']>;
+  nodeId: string;
+  edit?: ((nodeId: string, part: 'fields' | 'methods', rows: string[]) => void) | undefined;
+  /** A new row asked for from outside (the menu, Ctrl+Enter). */
+  request?: { part: 'fields' | 'methods'; seq: number } | undefined;
+  /** Set while the class is selected: the "+ Field / + Method" bar under it. */
+  bar?: ((nodeId: string, part: 'fields' | 'methods') => void) | undefined;
+}) {
+  // The row being edited: an existing one, or a new one at `index` (`fresh`).
+  const [at, setAt] = useState<{ part: 'fields' | 'methods'; index: number; fresh: boolean }>();
+  useEffect(() => {
+    if (request) setAt({ part: request.part, index: box[request.part].length, fresh: true });
+    // Only a new request opens a row, not a new layout of the box.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [request?.seq]);
+  const texts = (part: 'fields' | 'methods') => box[part].map((m) => m.text);
+  const top = (part: 'fields' | 'methods') => (part === 'fields' ? box.fieldsTop : box.methodsTop);
+  const save = (text: string, then: 'next' | 'stop' | 'up' | 'down') => {
+    if (!at || !edit) return;
+    const rows = texts(at.part);
+    const t = text.trim();
+    const before = rows.join('\n');
+    if (at.fresh) {
+      if (t) rows.splice(at.index, 0, t);
+    } else if (t) rows[at.index] = t;
+    else rows.splice(at.index, 1);
+    let index = at.index;
+    if ((then === 'up' || then === 'down') && t) {
+      const to = then === 'up' ? index - 1 : index + 1;
+      if (to >= 0 && to < rows.length) [rows[index], rows[to]] = [rows[to]!, rows[index]!], (index = to);
+    }
+    if (rows.join('\n') !== before) edit(nodeId, at.part, rows);
+    // Enter on a filled row opens the next one; on an empty one it stops.
+    setAt(then === 'next' && t ? { part: at.part, index: at.index + 1, fresh: true } : then === 'up' || then === 'down' ? (t ? { part: at.part, index, fresh: false } : undefined) : undefined);
+  };
+  const rows = (part: 'fields' | 'methods') =>
+    box[part].map((m, i) => {
+      const shift = at?.part === part && at.fresh && i >= at.index ? 18 : 0;
+      if (at && at.part === part && !at.fresh && at.index === i) return <RowBox key={`${part}${i}`} top={top(part) + i * 18} initial={m.text} onDone={save} />;
+      return (
+        <div
+          key={`${part}${i}`}
+          className={`class-row${m.abstract ? ' abstract' : ''}${m.static ? ' static' : ''}${edit ? ' editable nodrag' : ''}`}
+          style={{ top: top(part) + i * 18 + shift }}
+          title={edit ? `${m.text}: double-click to edit` : m.text}
+          onDoubleClick={edit ? (e) => (e.stopPropagation(), setAt({ part, index: i, fresh: false })) : undefined}
+        >
+          <span className="class-vis">{m.visibility ?? ''}</span>
+          <span className="class-name">{m.name}</span>
+          {m.type && <span className="class-type">: {m.type}</span>}
+        </div>
+      );
+    });
+  const add = (part: 'fields' | 'methods', y: number) =>
+    edit && (
+      <button
+        className="class-add nodrag"
+        style={{ top: y }}
+        title={part === 'fields' ? 'Add a field' : 'Add a method'}
+        aria-label={part === 'fields' ? 'Add a field' : 'Add a method'}
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => (e.stopPropagation(), setAt({ part, index: box[part].length, fresh: true }))}
+      >
+        +
+      </button>
+    );
+  return (
+    <div className="class-rows">
+      {rows('fields')}
+      {rows('methods')}
+      {at?.fresh && <RowBox key={`new-${at.part}-${at.index}`} top={top(at.part) + at.index * 18} initial="" placeholder={at.part === 'fields' ? '-name: Type' : '+name(): Type'} onDone={save} />}
+      {add('fields', box.head + 0.5)}
+      {add('methods', box.divider + 0.5)}
+      {bar && !at && (
+        // Under a selected class: adding a row, where it is easy to find (draw.io's and StarUML's Add attribute).
+        <div className="class-bar nodrag nopan" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+          <button title="Add a field (Ctrl+Enter)" onClick={(e) => (e.stopPropagation(), bar(nodeId, 'fields'))}>
+            + Field
+          </button>
+          <button title="Add a method (Ctrl+Shift+Enter)" onClick={(e) => (e.stopPropagation(), bar(nodeId, 'methods'))}>
+            + Method
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The input of a row being edited. */
+function RowBox({ top, initial, placeholder, onDone }: { top: number; initial: string; placeholder?: string; onDone: (text: string, then: 'next' | 'stop' | 'up' | 'down') => void }) {
+  const ref = useRef<HTMLInputElement>(null);
+  const done = useRef(false);
+  useEffect(() => {
+    ref.current?.focus();
+    ref.current?.select();
+  }, []);
+  const finish = (then: 'next' | 'stop' | 'up' | 'down', text = ref.current?.value ?? '') => {
+    if (done.current) return;
+    done.current = true;
+    onDone(text, then);
+  };
+  return (
+    <input
+      ref={ref}
+      className="class-row-input nodrag nopan"
+      style={{ top }}
+      defaultValue={initial}
+      placeholder={placeholder}
+      aria-label="Row"
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === 'Enter') (e.preventDefault(), finish('next'));
+        else if (e.key === 'Escape') (e.preventDefault(), finish('stop', initial));
+        else if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) (e.preventDefault(), finish(e.key === 'ArrowUp' ? 'up' : 'down'));
+      }}
+      onBlur={() => finish('stop')}
+      onPointerDown={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => e.stopPropagation()}
+    />
   );
 }
 
@@ -1364,6 +1577,8 @@ function AbsEdge({ id, data, markerEnd, markerStart }: EdgeProps<Edge<EdgeData>>
   const style = info?.style ?? {};
   const stroke = state === 'lit' || state === 'selected' ? 'var(--accent)' : String(style.stroke ?? 'var(--edge)');
   const width = Number(style['stroke-width'] ?? 1.4) + (state === 'lit' ? 0.8 : state === 'selected' ? 1.6 : 0);
+  const dash = style['stroke-dash'] !== undefined ? String(style['stroke-dash']) : info?.look.dashed ? '6 4' : undefined;
+  const ends = endLabels(points, info?.fromLabel, info?.toLabel);
   return (
     <>
       <BaseEdge
@@ -1372,8 +1587,17 @@ function AbsEdge({ id, data, markerEnd, markerStart }: EdgeProps<Edge<EdgeData>>
         className={`abs-edge state-${state}`}
         {...(markerEnd ? { markerEnd } : {})}
         {...(markerStart ? { markerStart } : {})}
-        style={{ stroke, strokeWidth: width, strokeDasharray: style['stroke-dash'] !== undefined ? String(style['stroke-dash']) : undefined }}
+        style={{ stroke, strokeWidth: width, strokeDasharray: dash }}
       />
+      {ends.length > 0 && (
+        <EdgeLabelRenderer>
+          {ends.map((l) => (
+            <div key={l.end} className={`edge-end-label state-${state}`} style={{ transform: `translate(-50%, -50%) translate(${l.x}px, ${l.y}px)` }}>
+              {l.text}
+            </div>
+          ))}
+        </EdgeLabelRenderer>
+      )}
       {label && labelBox && (
         <EdgeLabelRenderer>
           <div
@@ -1386,6 +1610,202 @@ function AbsEdge({ id, data, markerEnd, markerStart }: EdgeProps<Edge<EdgeData>>
         </EdgeLabelRenderer>
       )}
     </>
+  );
+}
+
+/**
+ * Where the text by each end of a line goes (a multiplicity, ADR-0026): a
+ * little way along the line from its end, off to one side, clear of the head.
+ */
+function endLabels(pts: { x: number; y: number }[], from: string | undefined, to: string | undefined) {
+  const out: { end: 'from' | 'to'; text: string; x: number; y: number }[] = [];
+  if (pts.length < 2) return out;
+  // A straight line with text at both ends: each keeps to its own half.
+  const shared = pts.length === 2 && !!from && !!to;
+  const place = (end: 'from' | 'to', text: string | undefined, a: { x: number; y: number }, b: { x: number; y: number }) => {
+    if (!text) return;
+    const d = shared ? dist(a, b) / 2 : dist(a, b) || 1;
+    const len = dist(a, b) || 1;
+    const ux = (b.x - a.x) / len;
+    const uy = (b.y - a.y) / len;
+    // Clear of the head, but before the line's first turn, so the text stays beside it.
+    const along = Math.max(10, Math.min(22 + text.length * 2, d - 8));
+    // To the right of the line as it leaves the end; on a horizontal line, above it.
+    const side = Math.abs(uy) > Math.abs(ux) ? { x: 12, y: 0 } : { x: 0, y: -10 };
+    out.push({ end, text, x: a.x + ux * along + side.x, y: a.y + uy * along + side.y });
+  };
+  place('from', from, pts[0]!, pts[1]!);
+  place('to', to, pts[pts.length - 1]!, pts[pts.length - 2]!);
+  return out;
+}
+
+/**
+ * Drawing a sequence by hand (ADR-0027), as sequencediagram.org does: drag from
+ * a lifeline to another to add a message at that height, down the same one for
+ * a self-message, or to empty space for a new participant; drag a message up or
+ * down to move it in time. A new message's label is typed where it shows.
+ */
+function SequenceTools({ view, tools, pointer, selectEdge, menu }: {
+  view: View;
+  tools: NonNullable<CanvasEditing['sequence']>;
+  pointer: (e: { clientX: number; clientY: number }) => { x: number; y: number };
+  selectEdge: (id: string | undefined) => void;
+  menu: CanvasEditing['contextMenu'];
+}) {
+  const seq = view.sequence!;
+  const lanes = view.nodes.filter((n) => n.lifeline);
+  const [drag, setDrag] = useState<{ kind: 'draw'; from: string; x: number; y: number; at: { x: number; y: number } } | { kind: 'move'; id: string; y0: number; y: number }>();
+  const slotAt = (y: number) => seq.slots.reduce((b, s) => (Math.abs(s.y - y) < Math.abs(b.y - y) ? s : b), seq.slots[0]!);
+  const laneAt = (x: number) => lanes.find((n) => Math.abs(n.x + n.width / 2 - x) < Math.max(24, n.width / 2 - 6));
+  const follow = (e: React.PointerEvent, start: NonNullable<typeof drag>) => {
+    const el = e.currentTarget as Element;
+    el.setPointerCapture(e.pointerId);
+    let cur = start;
+    setDrag(cur);
+    const move = (m: PointerEvent) => {
+      const p = pointer(m);
+      cur = cur.kind === 'draw' ? { ...cur, at: p } : { ...cur, y: p.y };
+      setDrag(cur);
+    };
+    const up = (u: PointerEvent) => {
+      el.removeEventListener('pointermove', move as EventListener);
+      el.removeEventListener('pointerup', up as EventListener);
+      setDrag(undefined);
+      const p = pointer(u);
+      if (cur.kind === 'move') {
+        if (Math.abs(p.y - cur.y0) < 8) return selectEdge(cur.id);
+        const s = slotAt(p.y);
+        return tools.moveMessage(cur.id, s);
+      }
+      const slot = slotAt(cur.y);
+      const lane = laneAt(p.x);
+      if (lane && lane.id === cur.from) {
+        if (Math.abs(p.y - cur.y) > 14) tools.addMessage(cur.from, cur.from, slot);
+      } else if (lane) tools.addMessage(cur.from, lane.id, slot);
+      else if (Math.abs(p.x - cur.x) > 40) tools.addMessage(cur.from, { x: p.x }, slot);
+    };
+    el.addEventListener('pointermove', move as EventListener);
+    el.addEventListener('pointerup', up as EventListener);
+  };
+  const labeling = tools.labeling ? view.edges.find((e) => e.id === tools.labeling) : undefined;
+  return (
+    <ViewportPortal>
+      <svg className="seq-tools" style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible', pointerEvents: 'none' }}>
+        {lanes.map((n) => {
+          const head = n.lifeline!.head;
+          return (
+            <rect
+              key={n.id}
+              className="seq-lane nodrag nopan"
+              x={n.x + n.width / 2 - 12}
+              y={n.y + head}
+              width={24}
+              height={n.height - head}
+              onPointerDown={(e) => {
+                if (e.button !== 0) return;
+                e.stopPropagation();
+                const p = pointer(e);
+                follow(e, { kind: 'draw', from: n.id, x: n.x + n.width / 2, y: p.y, at: p });
+              }}
+            >
+              <title>Drag to another lifeline: a message here. Down this one: a self-message. To empty space: a new participant.</title>
+            </rect>
+          );
+        })}
+        {view.edges.map((e) => {
+          const ys = e.points.map((p) => p.y);
+          const xs = e.points.map((p) => p.x);
+          const x = Math.min(...xs);
+          return (
+            <rect
+              key={e.id}
+              className="seq-msg nodrag nopan"
+              x={x}
+              y={Math.min(...ys) - 7}
+              width={Math.max(...xs) - x}
+              height={Math.max(...ys) - Math.min(...ys) + 14}
+              onPointerDown={(ev) => {
+                if (ev.button !== 0) return;
+                ev.stopPropagation();
+                const p = pointer(ev);
+                follow(ev, { kind: 'move', id: e.id, y0: p.y, y: p.y });
+              }}
+              onContextMenu={(ev) => (ev.preventDefault(), ev.stopPropagation(), selectEdge(e.id), menu({ kind: 'edge', id: e.id }, { x: ev.clientX, y: ev.clientY }))}
+            >
+              <title>Drag up or down to move it in time; right-click for more</title>
+            </rect>
+          );
+        })}
+        {drag?.kind === 'draw' && <line className="seq-preview" x1={drag.x} y1={drag.y} x2={drag.at.x} y2={drag.at.y} />}
+        {drag?.kind === 'move' && Math.abs(drag.y - drag.y0) >= 8 && <line className="seq-preview" x1={0} y1={slotAt(drag.y).y} x2={view.width} y2={slotAt(drag.y).y} />}
+      </svg>
+      {labeling && (
+        <input
+          key={labeling.id}
+          className="seq-label-input nodrag nopan"
+          autoFocus
+          placeholder="message"
+          style={{ position: 'absolute', left: Math.min(...labeling.points.map((p) => p.x)), top: labeling.points[0]!.y - 22, width: Math.max(120, Math.abs(labeling.points[labeling.points.length - 1]!.x - labeling.points[0]!.x)) }}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.key === 'Enter') tools.setLabel(labeling.id, e.currentTarget.value.trim() || undefined);
+            else if (e.key === 'Escape') tools.setLabel(labeling.id, undefined);
+          }}
+          onBlur={(e) => tools.setLabel(labeling.id, e.currentTarget.value.trim() || undefined)}
+        />
+      )}
+    </ViewportPortal>
+  );
+}
+
+/**
+ * A sequence's fragments (ADR-0027): a frame with its kind in a tab at the top
+ * left, the guard of each part in brackets, parts split by a dashed line.
+ */
+function SequenceFrames({ frames }: { frames: NonNullable<View['sequence']>['fragments'] }) {
+  return (
+    <ViewportPortal>
+      <svg className="seq-frames" style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible', pointerEvents: 'none' }}>
+        {frames.map((f) => (
+          <g key={f.element}>
+            <rect x={f.x} y={f.y} width={f.width} height={f.height} className="seq-frame" />
+            <path d={`M${f.x},${f.y + f.tab.height} H${f.x + f.tab.width - 7} L${f.x + f.tab.width},${f.y + f.tab.height - 7} V${f.y} H${f.x} Z`} className="seq-tab" />
+            <text x={f.x + 7} y={f.y + 15} className="seq-kind">
+              {f.kind}
+            </text>
+            {f.parts.map((p, i) => (
+              <g key={i}>
+                {i > 0 && <line x1={f.x} y1={p.y} x2={f.x + f.width} y2={p.y} className="seq-divider" />}
+                {p.guard && (
+                  <text x={i === 0 ? f.x + f.tab.width + 8 : f.x + 8} y={i === 0 ? f.y + 15 : p.y + 15} className="seq-guard">
+                    [{p.guard}]
+                  </text>
+                )}
+              </g>
+            ))}
+          </g>
+        ))}
+      </svg>
+    </ViewportPortal>
+  );
+}
+
+/** The heads a line can have besides the classic closed arrow (ADR-0026). Each takes the line's colour. */
+function HeadMarkers() {
+  const m = (id: string, body: React.ReactNode, size = 16) => (
+    <marker id={`abs-head-${id}`} viewBox="0 0 20 20" refX="19" refY="10" markerWidth={size} markerHeight={size} markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+      {body}
+    </marker>
+  );
+  return (
+    <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden="true">
+      <defs>
+        {m('open', <path d="M3,3 L19,10 L3,17" fill="none" stroke="context-stroke" strokeWidth="2" />, 14)}
+        {m('triangle', <path d="M2,2 L19,10 L2,18 z" style={{ fill: 'var(--bg)' }} stroke="context-stroke" strokeWidth="1.5" />, 18)}
+        {m('diamond', <path d="M1,10 L10,4.5 L19,10 L10,15.5 z" style={{ fill: 'var(--bg)' }} stroke="context-stroke" strokeWidth="1.5" />, 22)}
+        {m('filled-diamond', <path d="M1,10 L10,4.5 L19,10 L10,15.5 z" fill="context-stroke" stroke="context-stroke" strokeWidth="1.5" />, 22)}
+      </defs>
+    </svg>
   );
 }
 

@@ -5,6 +5,12 @@ export interface View {
   /** File of the diagram the view belongs to. */
   diagram: string;
   title: string;
+  /**
+   * Where the view's content starts, when a part was dragged left of or above
+   * 0 (draw.io's endless canvas); absent means 0. `width` and `height` run from here.
+   */
+  x?: number;
+  y?: number;
   width: number;
   height: number;
   /** Parents before children, so renderers can draw frames first. */
@@ -14,6 +20,31 @@ export interface View {
   arrows?: Arrow[];
   /** Draw order, once the user changed it: every node id back to front, a container right before its contents (order.ts). */
   order?: string[];
+  /** Set on a sequence's view (ADR-0027): its activation bars and fragment frames. */
+  sequence?: SequenceDecor;
+}
+
+/** What a sequence view draws besides its participants, messages and notes (ADR-0027). */
+export interface SequenceDecor {
+  /**
+   * The places in time a new or moved message can go, top to bottom: in the
+   * body `owner`, before the statement `before` (or at the body's end), at height `y`.
+   */
+  slots: { y: number; owner: string; before?: string }[];
+  activations: { participant: string; x: number; y: number; width: number; height: number }[];
+  fragments: {
+    /** The fragment's element path. */
+    element: string;
+    /** `alt`, `loop`... shown in the tab. */
+    kind: string;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    tab: { width: number; height: number };
+    /** Its parts, top to bottom: the first starts at the top, the others under a dashed line at `y`. */
+    parts: { y: number; guard?: string; element?: string }[];
+  }[];
 }
 
 export type NodeRole =
@@ -43,6 +74,8 @@ export interface ViewNode {
   width: number;
   height: number;
   ports: ViewPort[];
+  /** A sequence's participant (ADR-0027): its shape is the head, `head` high, with a lifeline under it. */
+  lifeline?: { head: number };
 }
 
 export interface ViewPort {

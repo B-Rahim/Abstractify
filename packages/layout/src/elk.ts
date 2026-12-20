@@ -1,5 +1,6 @@
 import ElkModule from 'elkjs/lib/elk.bundled.js';
 import type { ElkExtendedEdge, ElkNode, ElkPort, LayoutOptions } from 'elkjs/lib/elk-api.js';
+import { pointsUp } from '@abstractify/core';
 import { elementSize, textWidth } from './measure.js';
 import type { View, ViewEdge, ViewNode, ViewPort } from './types.js';
 import type { GraphNode, ViewGraph } from './views.js';
@@ -62,6 +63,8 @@ const elk = new ElkCtor();
  */
 export async function layoutGraph(g: ViewGraph, diagram: string): Promise<View> {
   const down = await layoutGraphIn(g, diagram, 'DOWN');
+  // Class diagrams read with parents above their children (ADR-0026).
+  if (g.edges.some((e) => pointsUp(e.connection.relation))) return down;
   const right = await layoutGraphIn(g, diagram, 'RIGHT');
   const fit = (v: View) => Math.min(PANE.width / Math.max(v.width, 1), PANE.height / Math.max(v.height, 1));
   return fit(right) > fit(down) * 1.05 ? right : down;
@@ -111,11 +114,11 @@ async function layoutGraphIn(g: ViewGraph, diagram: string, direction: 'DOWN' | 
   index(root);
   for (const e of g.edges) {
     const owner = commonFrame(e.source, e.target);
-    const edge: ElkExtendedEdge = {
-      id: e.id,
-      sources: [elkIdOf(e.source, e.sourcePort)],
-      targets: [elkIdOf(e.target, e.targetPort)],
-    };
+    // A child points up to its parent: ELK lays the edge out reversed, so the parent comes first.
+    const up = pointsUp(e.connection.relation);
+    const from = elkIdOf(e.source, e.sourcePort);
+    const to = elkIdOf(e.target, e.targetPort);
+    const edge: ElkExtendedEdge = { id: e.id, sources: [up ? to : from], targets: [up ? from : to] };
     if (e.connection.label) edge.labels = [{ text: e.connection.label, ...edgeLabelSize(e.connection.label) }];
     (owner ? elkNodes.get(owner.id)! : root).edges!.push(edge);
   }
@@ -158,6 +161,7 @@ async function layoutGraphIn(g: ViewGraph, diagram: string, direction: 'DOWN' | 
     for (const e of (en.edges ?? []) as ElkExtendedEdge[]) {
       const ge = g.edges.find((x) => x.id === e.id)!;
       const points = (e.sections ?? []).flatMap((s) => [s.startPoint, ...(s.bendPoints ?? []), s.endPoint]);
+      if (pointsUp(ge.connection.relation)) points.reverse();
       const ve: ViewEdge = {
         id: ge.id,
         connection: ge.connection.id,

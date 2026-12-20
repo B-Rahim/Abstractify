@@ -1,0 +1,179 @@
+/**
+ * Class members and relations (ADR-0026): reading a member string, the size of
+ * a class box from its rows, and what a relation looks like. Pure functions,
+ * shared by the layout (sizes) and the viewer (drawing), so the two agree.
+ */
+
+export type Visibility = '+' | '-' | '#' | '~';
+
+export interface Member {
+  /** The string as written. */
+  text: string;
+  visibility?: Visibility;
+  /** The name, with a method's `(params)`. */
+  name: string;
+  /** After `:`, without it. */
+  type?: string;
+  method: boolean;
+  abstract: boolean;
+  static: boolean;
+}
+
+/**
+ * Reads `{abstract} +pay(amount: Money): bool` or `-id: int`. Anything that
+ * does not fit is kept as its name, so a member is never refused.
+ */
+export function parseMember(text: string): Member {
+  let s = text.trim();
+  const m: Member = { text, name: s, method: false, abstract: false, static: false };
+  for (;;) {
+    const mod = /^\{(abstract|static)\}\s*/.exec(s);
+    if (!mod) break;
+    if (mod[1] === 'abstract') m.abstract = true;
+    else m.static = true;
+    s = s.slice(mod[0].length);
+  }
+  if (/^[+\-#~]/.test(s)) {
+    m.visibility = s[0] as Visibility;
+    s = s.slice(1).trim();
+  }
+  // A method's name runs to its closing parenthesis; the type follows the last `:` after it.
+  const close = s.indexOf('(') >= 0 ? matchParen(s, s.indexOf('(')) : -1;
+  const head = close >= 0 ? close + 1 : 0;
+  const colon = s.indexOf(':', head);
+  if (close >= 0) m.method = true;
+  if (colon >= 0) {
+    m.name = s.slice(0, colon).trim();
+    const t = s.slice(colon + 1).trim();
+    if (t) m.type = t;
+  } else {
+    m.name = s.trim();
+  }
+  return m;
+}
+
+function matchParen(s: string, open: number): number {
+  let depth = 0;
+  for (let i = open; i < s.length; i++) {
+    if (s[i] === '(') depth++;
+    else if (s[i] === ')' && --depth === 0) return i;
+  }
+  return s.length - 1;
+}
+
+/** The shapes drawn as a class box, with compartments. */
+export const CLASS_SHAPES: ReadonlySet<string> = new Set(['class', 'interface']);
+
+/** Row geometry of a class box, in pixels. */
+export const CLASS_ROW = 18;
+const PAD = 5;
+const NAME_H = 30;
+const STEREO_H = 15;
+const EMPTY_H = 12;
+
+export interface ClassBox {
+  /** Height of the name part (with its «stereotype» line). */
+  head: number;
+  /** Top of the field rows and of the method rows. */
+  fieldsTop: number;
+  methodsTop: number;
+  /** Where the line under the fields is drawn. */
+  divider: number;
+  height: number;
+  /** The width the rows need (without the minimum). */
+  contentWidth: number;
+}
+
+/**
+ * The layout of a class box. `measure` gives a text's width (the layout's
+ * estimate, or the browser's); rows are 12px, the name 13px bold.
+ */
+export function classBox(
+  label: string,
+  stereotype: string | undefined,
+  fields: readonly Member[],
+  methods: readonly Member[],
+  measure: (text: string, small: boolean) => number,
+): ClassBox {
+  const head = NAME_H + (stereotype ? STEREO_H : 0);
+  const part = (rows: readonly Member[]) => (rows.length ? rows.length * CLASS_ROW + PAD * 2 : EMPTY_H);
+  const fieldsTop = head + PAD;
+  const divider = head + part(fields);
+  const methodsTop = divider + PAD;
+  const height = divider + part(methods);
+  const rowText = (r: Member) => `${r.visibility ?? ''} ${r.name}${r.type ? `: ${r.type}` : ''}`;
+  const widest = Math.max(
+    measure(label, false) + 8,
+    stereotype ? measure(`«${stereotype}»`, true) : 0,
+    ...[...fields, ...methods].map((r) => measure(rowText(r), false) + 6),
+  );
+  return { head, fieldsTop, methodsTop, divider, height, contentWidth: Math.ceil(widest + 24) };
+}
+
+/** What a line means (ADR-0026). */
+export const RELATIONS = ['association', 'inheritance', 'realization', 'composition', 'aggregation', 'dependency'] as const;
+export type Relation = (typeof RELATIONS)[number];
+
+/** The heads a line can have, with D2's names where D2 has them. */
+export const ARROWHEADS = ['none', 'arrow', 'open', 'triangle', 'diamond', 'filled-diamond'] as const;
+export type Arrowhead = (typeof ARROWHEADS)[number];
+
+export interface LineLook {
+  source: Arrowhead;
+  target: Arrowhead;
+  dashed: boolean;
+}
+
+/**
+ * How a line looks: from its relation, else from its direction; `style`
+ * `source-arrowhead` / `target-arrowhead` win over both.
+ */
+export function lineLook(
+  direction: 'forward' | 'both' | 'none',
+  relation: string | undefined,
+  style: Record<string, string | number | boolean> = {},
+  message?: string,
+): LineLook {
+  let look: LineLook;
+  // A sequence's message (ADR-0027): a return is dashed, an async message has an open head.
+  const kind = message === 'return' ? 'return' : message === 'async' ? 'async' : relation;
+  switch (kind) {
+    case 'return':
+      look = { source: 'none', target: 'open', dashed: true };
+      break;
+    case 'async':
+      look = { source: 'none', target: 'open', dashed: false };
+      break;
+    case 'inheritance':
+      look = { source: 'none', target: 'triangle', dashed: false };
+      break;
+    case 'realization':
+      look = { source: 'none', target: 'triangle', dashed: true };
+      break;
+    case 'composition':
+      look = { source: 'filled-diamond', target: 'none', dashed: false };
+      break;
+    case 'aggregation':
+      look = { source: 'diamond', target: 'none', dashed: false };
+      break;
+    case 'dependency':
+      look = { source: 'none', target: 'open', dashed: true };
+      break;
+    case 'association':
+      look = { source: direction === 'both' ? 'open' : 'none', target: direction === 'none' ? 'none' : 'open', dashed: false };
+      break;
+    default:
+      look = { source: direction === 'both' ? 'arrow' : 'none', target: direction === 'none' ? 'none' : 'arrow', dashed: false };
+  }
+  const head = (v: unknown): Arrowhead | undefined => ((ARROWHEADS as readonly string[]).includes(String(v)) ? (String(v) as Arrowhead) : undefined);
+  const s = head(style['source-arrowhead']);
+  const t = head(style['target-arrowhead']);
+  if (s) look.source = s;
+  if (t) look.target = t;
+  return look;
+}
+
+/** Relations drawn with the parent above the child: the layout reverses them. */
+export function pointsUp(relation: string | undefined): boolean {
+  return relation === 'inheritance' || relation === 'realization';
+}

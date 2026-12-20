@@ -1,3 +1,4 @@
+import { insideSequence } from './sequence.js';
 import { findElement, parentPath, walkElements, type Connection, type Diagram, type Element, type Endpoint } from '@abstractify/core';
 
 /**
@@ -46,7 +47,7 @@ export interface ViewGraph {
 /** Every container of the diagram gets a view, plus the top level (''). So does each module defined in it, even an empty one. */
 export function viewIds(diagram: Diagram): string[] {
   const ids = [''];
-  for (const el of walkElements(diagram.elements)) if (el.children.length || el.definition) ids.push(el.path);
+  for (const el of walkElements(diagram.elements)) if ((el.children.length || el.definition) && !insideSequence(diagram, el.path)) ids.push(el.path);
   return ids;
 }
 
@@ -57,7 +58,8 @@ export function buildViewGraph(diagram: Diagram, viewId: string): ViewGraph {
 
   const toNode = (el: Element, parent: GraphNode | undefined, forceOpen: boolean): GraphNode => {
     // A module's own view shows it as a frame even while it is empty, to put parts in.
-    const open = (el.children.length > 0 || (forceOpen && !!el.definition)) && (forceOpen || !el.collapsed);
+    // A sequence is always one block here: its inside is laid out by time, in its own view (ADR-0027).
+    const open = (el.children.length > 0 || (forceOpen && !!el.definition)) && (forceOpen || !el.collapsed) && el.kind !== 'sequence';
     const node: GraphNode = {
       id: el.path,
       role: open ? 'frame' : el.children.length || el.instanceOf ? 'block' : 'element',

@@ -1,4 +1,5 @@
-import { walkElements, withDefinitions, type AttrValue, type Diagnostic, type Project, type StyleMap } from '@abstractify/core';
+import { CLASS_SHAPES, lineLook, walkElements, withDefinitions, type AttrValue, type Diagnostic, type LineLook, type Member, type Project, type StyleMap } from '@abstractify/core';
+import { classLayout } from './measure.js';
 import { layoutDiagram, type Sidecar } from './index.js';
 import type { View } from './types.js';
 
@@ -37,6 +38,16 @@ export interface ElementInfo {
   collapsed: boolean;
   children: string[];
   ports: { id: string; label: string; description?: string }[];
+  /** A class box's rows and where its parts start (ADR-0026); set on class-like shapes. */
+  classBox?: {
+    stereotype?: string;
+    fields: Member[];
+    methods: Member[];
+    head: number;
+    fieldsTop: number;
+    methodsTop: number;
+    divider: number;
+  };
   /** The view this element is shown in by default: its nearest collapsed ancestor's, or the top level. */
   home: string;
   source: { file: string; line: number };
@@ -51,6 +62,13 @@ export interface ConnectionInfo {
   direction: 'forward' | 'both' | 'none';
   label?: string;
   type?: string;
+  relation?: string;
+  /** In a sequence: `call`, `return` or `async` (ADR-0027). */
+  message?: string;
+  fromLabel?: string;
+  toLabel?: string;
+  /** Its heads and line, from its relation, direction and style (ADR-0026). */
+  look: LineLook;
   description?: string;
   tags: string[];
   style: StyleMap;
@@ -127,6 +145,10 @@ export async function buildBundle(project: Project, sidecars: Record<string, Sid
       };
       if (kind?.library) info.library = kind.library;
       if (el.definition) info.definition = true;
+      if (CLASS_SHAPES.has(el.shape)) {
+        const { contentWidth: _, height: __, ...box } = classLayout(el);
+        info.classBox = box;
+      }
       for (const k of ['description', 'tech', 'link', 'tooltip', 'instanceOf'] as const) if (el[k] !== undefined) info[k] = el[k]!;
       bundle.elements[viewKey(d.file, el.path)] = info;
     }
@@ -139,6 +161,7 @@ export async function buildBundle(project: Project, sidecars: Record<string, Sid
         from: c.from.path,
         to: c.to.path,
         direction: c.direction,
+        look: lineLook(c.direction, c.relation, style, c.message),
         tags: c.tags,
         style,
         metadata: c.metadata,
@@ -146,7 +169,7 @@ export async function buildBundle(project: Project, sidecars: Record<string, Sid
       };
       if (c.from.port) info.fromPort = c.from.port;
       if (c.to.port) info.toPort = c.to.port;
-      for (const k of ['label', 'type', 'description'] as const) if (c[k] !== undefined) info[k] = c[k]!;
+      for (const k of ['label', 'type', 'relation', 'message', 'fromLabel', 'toLabel', 'description'] as const) if (c[k] !== undefined) info[k] = c[k]!;
       bundle.connections[viewKey(d.file, c.id)] = info;
     }
   }

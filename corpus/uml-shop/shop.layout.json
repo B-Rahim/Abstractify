@@ -1,0 +1,321 @@
+{
+ "version": 2,
+ "views": {
+  "": {
+   "hash": "844aecd6",
+   "view": {
+    "id": "",
+    "diagram": "shop.abs",
+    "title": "",
+    "width": 641,
+    "height": 733,
+    "nodes": [
+     {
+      "id": "customer",
+      "role": "element",
+      "label": "Customer",
+      "drillable": false,
+      "x": 131,
+      "y": 24,
+      "width": 169,
+      "height": 104,
+      "ports": [],
+      "element": "customer"
+     },
+     {
+      "id": "order",
+      "role": "element",
+      "label": "Order",
+      "drillable": false,
+      "x": 104,
+      "y": 272,
+      "width": 223,
+      "height": 122,
+      "ports": [],
+      "element": "order"
+     },
+     {
+      "id": "line",
+      "role": "element",
+      "label": "OrderLine",
+      "drillable": false,
+      "x": 24,
+      "y": 466,
+      "width": 153,
+      "height": 86,
+      "ports": [],
+      "element": "line"
+     },
+     {
+      "id": "product",
+      "role": "element",
+      "label": "Product",
+      "drillable": false,
+      "x": 105,
+      "y": 623,
+      "width": 140,
+      "height": 86,
+      "ports": [],
+      "element": "product"
+     },
+     {
+      "id": "payment",
+      "role": "element",
+      "label": "Payment",
+      "drillable": false,
+      "x": 430,
+      "y": 458,
+      "width": 140,
+      "height": 101,
+      "ports": [],
+      "element": "payment"
+     },
+     {
+      "id": "card",
+      "role": "element",
+      "label": "CardPayment",
+      "drillable": false,
+      "x": 298,
+      "y": 623,
+      "width": 140,
+      "height": 86,
+      "ports": [],
+      "element": "card"
+     },
+     {
+      "id": "cash",
+      "role": "element",
+      "label": "CashPayment",
+      "drillable": false,
+      "x": 474,
+      "y": 623,
+      "width": 142,
+      "height": 86,
+      "ports": [],
+      "element": "cash"
+     },
+     {
+      "id": "payable",
+      "role": "element",
+      "label": "Payable",
+      "drillable": false,
+      "x": 454,
+      "y": 311,
+      "width": 140,
+      "height": 83,
+      "ports": [],
+      "element": "payable"
+     }
+    ],
+    "edges": [
+     {
+      "id": "customer->order",
+      "connection": "customer->order",
+      "source": "customer",
+      "target": "order",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 215,
+        "y": 128
+       },
+       {
+        "x": 215,
+        "y": 272
+       }
+      ],
+      "label": "places",
+      "labelBox": {
+       "x": 169,
+       "y": 192,
+       "width": 44,
+       "height": 16
+      }
+     },
+     {
+      "id": "order->line",
+      "connection": "order->line",
+      "source": "order",
+      "target": "line",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 160,
+        "y": 394
+       },
+       {
+        "x": 160,
+        "y": 416
+       },
+       {
+        "x": 101,
+        "y": 416
+       },
+       {
+        "x": 101,
+        "y": 466
+       }
+      ]
+     },
+     {
+      "id": "line->product",
+      "connection": "line->product",
+      "source": "line",
+      "target": "product",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 101,
+        "y": 552
+       },
+       {
+        "x": 101,
+        "y": 581
+       },
+       {
+        "x": 152,
+        "y": 581
+       },
+       {
+        "x": 152,
+        "y": 623
+       }
+      ]
+     },
+     {
+      "id": "order->payment",
+      "connection": "order->payment",
+      "source": "order",
+      "target": "payment",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 271,
+        "y": 394
+       },
+       {
+        "x": 271,
+        "y": 416
+       },
+       {
+        "x": 477,
+        "y": 416
+       },
+       {
+        "x": 477,
+        "y": 458
+       }
+      ]
+     },
+     {
+      "id": "card->payment",
+      "connection": "card->payment",
+      "source": "card",
+      "target": "payment",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 368,
+        "y": 623
+       },
+       {
+        "x": 368,
+        "y": 581
+       },
+       {
+        "x": 477,
+        "y": 581
+       },
+       {
+        "x": 477,
+        "y": 559
+       }
+      ]
+     },
+     {
+      "id": "cash->payment",
+      "connection": "cash->payment",
+      "source": "cash",
+      "target": "payment",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 545,
+        "y": 623
+       },
+       {
+        "x": 545,
+        "y": 581
+       },
+       {
+        "x": 524,
+        "y": 581
+       },
+       {
+        "x": 524,
+        "y": 559
+       }
+      ]
+     },
+     {
+      "id": "payment->payable",
+      "connection": "payment->payable",
+      "source": "payment",
+      "target": "payable",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 524,
+        "y": 458
+       },
+       {
+        "x": 524,
+        "y": 394
+       }
+      ]
+     },
+     {
+      "id": "order->product",
+      "connection": "order->product",
+      "source": "order",
+      "target": "product",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 215,
+        "y": 394
+       },
+       {
+        "x": 215,
+        "y": 416
+       },
+       {
+        "x": 250,
+        "y": 416
+       },
+       {
+        "x": 250,
+        "y": 581
+       },
+       {
+        "x": 199,
+        "y": 581
+       },
+       {
+        "x": 199,
+        "y": 623
+       }
+      ],
+      "label": "uses",
+      "labelBox": {
+       "x": 213,
+       "y": 501,
+       "width": 35,
+       "height": 16
+      }
+     }
+    ]
+   }
+  }
+ }
+}
