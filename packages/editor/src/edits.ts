@@ -25,8 +25,22 @@ export function uniqueId(taken: ReadonlySet<string>, base: string): string {
 
 /** Ids already used directly inside `parent` (`''` for the top level). */
 export function childIds(diagram: Diagram, parent: string): Set<string> {
-  const level = parent ? (findElement(diagram.elements, parent)?.children ?? []) : diagram.elements;
-  return new Set(level.map((e) => e.id));
+  const p = parent ? findElement(diagram.elements, parent) : undefined;
+  const level = parent ? (p?.children ?? []) : diagram.elements;
+  // A module's ports share its parts' names.
+  return new Set([...level.map((e) => e.id), ...(p?.definition ? p.ports.map((x) => x.id) : [])]);
+}
+
+/** A free module name for a label: `Mobile app` → `MobileApp`, numbered when taken. */
+export function moduleName(label: string, taken: ReadonlySet<string>): string {
+  const words = label
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .split(/[^A-Za-z0-9]+/)
+    .filter(Boolean);
+  let base = words.map((w) => w[0]!.toUpperCase() + w.slice(1)).join('') || 'Module';
+  if (!/^[A-Za-z_]/.test(base)) base = `M${base}`;
+  return uniqueId(taken, base);
 }
 
 /** Parent path of an element path. */

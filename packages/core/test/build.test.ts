@@ -26,13 +26,14 @@ describe('corpus', () => {
     it(`${name} builds without diagnostics`, () => {
       const p = loadProject(corpus(name));
       expect(errors(p)).toEqual([]);
-      expect(p.diagrams.length).toBe(1);
+      // The diagram, and the file of modules (its modules are its pages).
+      expect(p.diagrams.map((d) => d.file).sort()).toEqual([p.root, 'modules.abs'].sort());
     });
   }
 
   it('instantiates modules with ports and resolves port endpoints', () => {
     const p = loadProject(corpus('irrigation'));
-    const d = p.diagrams[0]!;
+    const d = p.diagrams.find((x) => x.file === p.root)!;
     const radio = findElement(d.elements, 'radio')!;
     expect(radio.instanceOf).toBe('RadioLink');
     expect(radio.collapsed).toBe(true);
@@ -44,7 +45,7 @@ describe('corpus', () => {
 
   it('applies tag styles, labels and attributes', () => {
     const p = loadProject(corpus('irrigation'));
-    const d = p.diagrams[0]!;
+    const d = p.diagrams.find((x) => x.file === p.root)!;
     const db = findElement(d.elements, 'backend.db')!;
     expect(db).toMatchObject({ kind: 'cylinder', shape: 'cylinder', label: 'Telemetry DB', tech: 'TimescaleDB', tags: ['store', 'critical'] });
     expect(findElement(d.elements, 'node.pwr')!.collapsed).toBe(true);

@@ -1,4 +1,4 @@
-import type { Diagram } from '@abstractify/core';
+import { withDefinitions, type Diagram } from '@abstractify/core';
 import { LAYOUT_FINGERPRINT, layoutGraph } from './elk.js';
 import type { View } from './types.js';
 import { measureView } from './measure-view.js';
@@ -58,7 +58,9 @@ export interface DiagramLayout {
   conflicts: Record<string, [string, string][]>;
 }
 
-export async function layoutDiagram(diagram: Diagram, previous?: Sidecar | SidecarV1): Promise<DiagramLayout> {
+export async function layoutDiagram(written: Diagram, previous?: Sidecar | SidecarV1): Promise<DiagramLayout> {
+  // The modules defined in the file are laid out with it, each in its own view.
+  const diagram = withDefinitions(written);
   const prev = upgradeSidecar(previous);
   const sidecar = emptySidecar();
   const views: View[] = [];

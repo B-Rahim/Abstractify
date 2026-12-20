@@ -3,7 +3,7 @@ import { ADVANCED_SHAPES, buildProject, type ProjectInput } from '@abstractify/c
 import { readFileSync } from 'node:fs';
 
 const LIBS = { file: 'libraries.abs', text: readFileSync(new URL('../../core/test/fixtures/libraries.abs', import.meta.url), 'utf8') };
-import { kindChoices, kindGroups, shapeChoices } from '../src/edits';
+import { kindChoices, kindGroups, moduleName, shapeChoices } from '../src/edits';
 
 describe('shapeChoices', () => {
   it('offers each core shape exactly once, and no domain kinds or modules', () => {
@@ -50,5 +50,14 @@ describe('palettes and the Kind list', () => {
       ['arrow-right', 'arrow-right', 'Arrow right'],
       ['or', 'or', 'Or'],
     ]);
+  });
+});
+
+describe('moduleName', () => {
+  it('makes a PascalCase name from a label, numbered when taken', () => {
+    expect(moduleName('Mobile app', new Set())).toBe('MobileApp');
+    expect(moduleName('Mobile app', new Set(['MobileApp']))).toBe('MobileApp2');
+    expect(moduleName('3D viewer', new Set())).toBe('M3DViewer');
+    expect(moduleName('—', new Set())).toBe('Module');
   });
 });
