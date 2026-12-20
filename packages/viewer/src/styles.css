@@ -247,3 +247,11 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
 /* Frames and guards draw over the lifelines and their bars. */
 .react-flow__viewport-portal:has(.seq-frames) { z-index: 1001; position: relative; }
 .seq-divider { stroke: var(--node-stroke); stroke-width: 1.1; stroke-dasharray: 5 4; }
+/* Drawing a sequence by hand (ADR-0027). */
+.react-flow__viewport-portal:has(.seq-tools) { z-index: 1002; position: relative; }
+.seq-lane { fill: transparent; pointer-events: all; cursor: crosshair; }
+.seq-lane:hover { fill: color-mix(in srgb, var(--accent) 10%, transparent); }
+.seq-msg { fill: transparent; pointer-events: all; cursor: ns-resize; }
+.seq-msg:hover { fill: color-mix(in srgb, var(--accent) 8%, transparent); }
+.seq-preview { stroke: var(--accent); stroke-width: 1.6; stroke-dasharray: 5 4; }
+.seq-label-input { height: 20px; padding: 0 5px; border: 1px solid var(--accent); border-radius: 4px; background: var(--node-bg); color: inherit; font: 12px system-ui, sans-serif; z-index: 10; pointer-events: auto; }

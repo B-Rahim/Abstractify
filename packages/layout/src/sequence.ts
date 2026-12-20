@@ -23,7 +23,7 @@ const GAP = 40;
 type Step =
   | { kind: 'message'; c: Connection }
   | { kind: 'note'; el: Element; on?: string }
-  | { kind: 'fragment'; el: Element; parts: { el?: Element; guard?: string; steps: Step[] }[] };
+  | { kind: 'fragment'; el: Element; parts: { owner: string; guard?: string; steps: Step[] }[] };
 
 export function isSequence(el: Element | undefined): boolean {
   return el?.kind === 'sequence';
@@ -50,7 +50,7 @@ export function layoutSequence(diagram: Diagram, seqPath: string): View {
       if (notes.has(el.path)) items.push({ at: el.span.offset, step: { kind: 'note', el, ...(noteOn.has(el.path) ? { on: noteOn.get(el.path)! } : {}) } });
       else if (FRAGMENT_KINDS.has(el.kind)) {
         const cases = el.children.filter((c) => c.kind === 'case');
-        const parts = cases.length ? cases.map((c) => ({ el: c, guard: c.label === c.id ? undefined : c.label, steps: stepsOf(c) })) : [{ guard: el.label === el.id ? undefined : el.label, steps: stepsOf(el) }];
+        const parts = cases.length ? cases.map((c) => ({ owner: c.path, guard: c.label === c.id ? undefined : c.label, steps: stepsOf(c) })) : [{ owner: el.path, guard: el.label === el.id ? undefined : el.label, steps: stepsOf(el) }];
         items.push({ at: el.span.offset, step: { kind: 'fragment', el, parts } });
       }
     }
@@ -101,8 +101,10 @@ export function layoutSequence(diagram: Diagram, seqPath: string): View {
   let y = PAD + headH + 24;
   const edges: ViewEdge[] = [];
   const noteNodes: ViewNode[] = [];
-  const decor: SequenceDecor = { activations: [], fragments: [] };
+  const decor: SequenceDecor = { slots: [], activations: [], fragments: [] };
   const open = new Map<string, number[]>(); // participant -> start y of its open bars, innermost last
+  // When each participant last sent a message: a call never answered ends its bar there.
+  const lastSent = new Map<string, number>();
   const depth = (p: string) => open.get(p)?.length ?? 0;
   const barX = (p: string, d = depth(p)) => xs[col.get(p)!]! + (d > 0 ? (d - 1) * 4 : 0);
   /** Where a line leaves or reaches a participant: the side of its bar, if one is open. */
@@ -119,8 +121,11 @@ export function layoutSequence(diagram: Diagram, seqPath: string): View {
     decor.activations.push({ participant: p, x: barX(p, d) - BAR / 2, y: s, width: BAR, height: Math.max(12, at - s) });
   };
 
-  const walk = (list: Step[], track: Set<string>) => {
+  const walk = (list: Step[], track: Set<string>, owner: string) => {
     for (const st of list) {
+      // The place in time before this statement: where a drop just above its row lands.
+      const before = st.kind === 'message' ? st.c.id : st.el.path;
+      decor.slots.push({ y: Math.round(y + (st.kind === 'message' ? ROW / 2 : 9)), owner, before });
       if (st.kind === 'message') {
         const c = st.c;
         const a = c.from.path;
@@ -128,6 +133,7 @@ export function layoutSequence(diagram: Diagram, seqPath: string): View {
         track.add(a), track.add(b), used.add(c.id);
         y += ROW;
         const kind = c.message ?? 'call';
+        lastSent.set(a, y + (a === b ? SELF_H : 0));
         let points: { x: number; y: number }[];
         if (a === b) {
           const x0 = edgeX(a, Infinity);
@@ -166,8 +172,8 @@ export function layoutSequence(diagram: Diagram, seqPath: string): View {
         const frame: SequenceDecor['fragments'][number] = { element: st.el.path, kind: st.el.kind, x: 0, y: top, width: 0, height: 0, tab: { width: textWidth(st.el.kind, true) + 24, height: TAB_H }, parts: [] };
         st.parts.forEach((p, i) => {
           if (i > 0) y += 24;
-          frame.parts.push({ y: i === 0 ? top : y - 14, ...(p.guard ? { guard: p.guard } : {}), ...(p.el ? { element: p.el.path } : {}) });
-          walk(p.steps, mine);
+          frame.parts.push({ y: i === 0 ? top : y - 14, ...(p.guard ? { guard: p.guard } : {}), ...(p.owner !== st.el.path ? { element: p.owner } : {}) });
+          walk(p.steps, mine, p.owner);
         });
         y += 18;
         frame.height = y - top;
@@ -182,11 +188,20 @@ export function layoutSequence(diagram: Diagram, seqPath: string): View {
         decor.fragments.push(frame);
       }
     }
+    // The end of this body: just under its last row inside a frame, so it stays apart from the place after the frame.
+    decor.slots.push({ y: Math.round(y + (owner === seqPath ? ROW / 2 : 4)), owner });
   };
-  walk(steps, new Set());
-  for (const p of open.keys()) while (depth(p)) close(p, y + 12);
+  walk(steps, new Set(), seqPath);
+  // Calls never answered: the bar runs to the participant's last message after it, or is short.
+  for (const p of open.keys())
+    while (depth(p)) {
+      const start = open.get(p)![depth(p) - 1]!;
+      const last = lastSent.get(p);
+      close(p, last !== undefined && last > start ? last + 10 : start + 18);
+    }
   // Outer fragments first, so inner ones draw on top; deeper frames are inset a little.
   decor.fragments.sort((a, b) => a.y - b.y || b.height - a.height);
+  decor.slots.sort((a, b) => a.y - b.y);
   const bottom = y + 40;
 
   const nodes: ViewNode[] = parts.map((p, i) => {

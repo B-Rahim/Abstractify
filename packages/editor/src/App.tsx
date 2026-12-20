@@ -53,6 +53,8 @@ export function App({ ws }: { ws: Workspace }) {
   /** What was typed on a selected shape to start renaming it (draw.io), if it started that way. */
   const [renameText, setRenameText] = useState<string>();
   const [menu, setMenu] = useState<{ target: ContextTarget; screen: { x: number; y: number } }>();
+  /** The message whose label is being typed, right after it was drawn in a sequence (ADR-0027). */
+  const [seqLabel, setSeqLabel] = useState<string>();
   /** A request to open a new row in a class box (menu, Ctrl+Enter, the bar under a selected class). */
   const [addRow, setAddRow] = useState<{ node: string; part: 'fields' | 'methods'; seq: number }>();
   const requestRow = useCallback((node: string, part: 'fields' | 'methods') => setAddRow((r) => ({ node, part, seq: (r?.seq ?? 0) + 1 })), []);
@@ -352,6 +354,34 @@ export function App({ ws }: { ws: Workspace }) {
       },
       addRow,
       requestRow,
+      sequence: view?.sequence
+        ? {
+            labeling: seqLabel,
+            addMessage(from, to, at) {
+              const seqPath = current.view;
+              const spot = { owner: at.owner, ...(at.before ? { before: at.before } : {}) };
+              const ops: EditOp[] = [];
+              let target: string;
+              if (typeof to === 'string') target = to;
+              else {
+                // Dropped on empty space: a new participant, at the end of the row (Visual Paradigm's Message -> Lifeline).
+                const { id, path } = freshPath(seqPath, 'Participant');
+                ops.push({ op: 'addElement', parent: seqPath, id, kind: 'rectangle', label: 'Participant' });
+                target = path;
+              }
+              ops.push({ op: 'insertMessage', from: { path: from }, to: { path: target }, at: spot });
+              const r = ws.edit(file, ops, { status: `added a message from ${elementOf(from)?.label ?? from}` });
+              if (r.ok && r.created.connections[0]) setSeqLabel(r.created.connections[0]);
+            },
+            moveMessage(id, at) {
+              ws.edit(file, [{ op: 'moveMessage', id, at: { owner: at.owner, ...(at.before ? { before: at.before } : {}) } }], { status: 'moved the message' });
+            },
+            setLabel(id, label) {
+              setSeqLabel(undefined);
+              if (label) ws.edit(file, [{ op: 'setConnectionLabel', id, label }], { status: `labelled the message ${label}` });
+            },
+          }
+        : undefined,
       editRows(nodeId, part, rows) {
         const path = elementAt(nodeId);
         if (!path) return;
@@ -520,7 +550,7 @@ export function App({ ws }: { ws: Workspace }) {
         ws.edit(file, [{ op: 'setAttribute', path, key: 'collapsed', ...(value !== undefined ? { value } : {}) }], { status: `${collapse ? 'collapsed' : 'expanded'} ${info.label}` });
       },
     };
-  }, [editable, view, ws, file, current.view, current.selected, elementOf, follow, create, renaming, renameText, selectedEdge, selectedArrow, select, diagramModel, selection, quickAdd, addRow, requestRow]);
+  }, [editable, view, ws, file, current.view, current.selected, elementOf, follow, create, renaming, renameText, selectedEdge, selectedArrow, select, diagramModel, selection, quickAdd, addRow, requestRow, seqLabel]);
 
   /** Parts of the selection that can be ordered, nudged or renamed: not stubs, not the frame of the open level. */
   const editableSelection = useMemo(() => selection.filter((id) => {
@@ -766,6 +796,13 @@ export function App({ ws }: { ws: Workspace }) {
         else up();
       } else if (typing) {
         return;
+      } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && (e.ctrlKey || e.metaKey) && e.shiftKey && editing && selectedEdge && view?.sequence) {
+        // Visual Paradigm's keys: a message swaps places with its neighbour (ADR-0027).
+        e.preventDefault();
+        const slots = view.sequence.slots;
+        const i = slots.findIndex((x) => x.before === selectedEdge);
+        const to = e.key === 'ArrowUp' ? slots[i - 1] : slots[i + 2];
+        if (i >= 0 && to) ws.edit(file, [{ op: 'moveMessage', id: selectedEdge, at: { owner: to.owner, ...(to.before ? { before: to.before } : {}) } }], { status: 'moved the message' });
       } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && editing && current.selected && CLASS_SHAPES.has(elementOf(nodeOf(current.selected)?.element)?.shape ?? '')) {
         // StarUML's Quick Edit keys: Ctrl+Enter adds a field, Ctrl+Shift+Enter a method (ADR-0026).
         e.preventDefault();
@@ -782,13 +819,48 @@ export function App({ ws }: { ws: Workspace }) {
     };
     addEventListener('keydown', onKey);
     return () => removeEventListener('keydown', onKey);
-  }, [current, select, up, open, nodeOf, elementOf, requestRow, picker, selectedEdge, selectedArrow, editing, remove, travel, menu, reorder, selectAll, editableSelection, selection, renaming, ws, file, duplicate]);
+  }, [current, select, up, open, nodeOf, elementOf, requestRow, view, picker, selectedEdge, selectedArrow, editing, remove, travel, menu, reorder, selectAll, editableSelection, selection, renaming, ws, file, duplicate]);
 
   /** The right-click menu's items, for what was clicked (draw.io's menu, trimmed to what the editor can do). */
   const menuItems = useMemo((): MenuItem[] => {
     if (!menu) return [];
     const t = menu.target;
     const del: MenuItem = { label: 'Delete', shortcut: 'Del', run: remove };
+    if (t.kind === 'edge' && view?.sequence) {
+      // A message of a sequence (ADR-0027): what it is, its return, a frame around it, a note.
+      const slots = view.sequence.slots;
+      const i = slots.findIndex((x) => x.before === t.id);
+      const here = slots[i];
+      const next = slots[i + 1];
+      const info = bundle.connections[key(current.file, t.id)];
+      const spot = (x: { owner: string; before?: string }) => ({ owner: x.owner, ...(x.before ? { before: x.before } : {}) });
+      const kind = info?.message ?? 'call';
+      const setKind = (k: string) => ws.edit(file, [{ op: 'setConnectionAttribute', id: t.id, key: 'message', ...(k === 'call' ? {} : { value: k }) }], { status: `made the message a ${k}` });
+      const wrap = (k: string, label: string) => {
+        if (!here) return;
+        const { id } = freshPath(here.owner, k);
+        ws.edit(file, [{ op: 'wrapMessages', ids: [t.id], kind: k, name: id, label }], { status: `put the message in a ${k}` });
+      };
+      return [
+        ...(info && next && info.from !== info.to
+          ? [{ label: 'Add the return', run: () => ws.edit(file, [{ op: 'insertMessage', from: { path: info.to }, to: { path: info.from }, message: 'return', at: spot(next) }], { status: 'added the return' }) }]
+          : []),
+        { label: 'Call (solid line)', disabled: kind === 'call', run: () => setKind('call') },
+        { label: 'Return (dashed)', disabled: kind === 'return', run: () => setKind('return') },
+        { label: 'Async (open head)', disabled: kind === 'async', run: () => setKind('async') },
+        'separator',
+        { label: 'Put in a loop', run: () => wrap('loop', 'repeat') },
+        { label: 'Put in alt (if / else)', run: () => wrap('alt', 'condition') },
+        { label: 'Put in opt (optional)', run: () => wrap('opt', 'condition') },
+        ...(here && info
+          ? [{ label: 'Add a note here', run: () => ws.edit(file, [{ op: 'addNote', id: freshPath(here.owner, 'note').id, label: 'Note', on: info.from, at: spot(here) }], { status: 'added a note' }) }]
+          : []),
+        { label: 'Move up', shortcut: 'Ctrl+Shift+↑', disabled: i < 1, run: () => slots[i - 1] && ws.edit(file, [{ op: 'moveMessage', id: t.id, at: spot(slots[i - 1]!) }], { status: 'moved the message up' }) },
+        { label: 'Move down', shortcut: 'Ctrl+Shift+↓', disabled: !slots[i + 2], run: () => slots[i + 2] && ws.edit(file, [{ op: 'moveMessage', id: t.id, at: spot(slots[i + 2]!) }], { status: 'moved the message down' }) },
+        'separator',
+        del,
+      ];
+    }
     if (t.kind === 'edge') {
       // A route shaped by hand goes back to the router's (ADR-0024).
       const shaped = !!view?.edges.find((e) => e.id === t.id)?.bends?.length;
@@ -855,7 +927,7 @@ export function App({ ws }: { ws: Workspace }) {
     }
     items.push(del);
     return items;
-  }, [menu, remove, ws, travel, selectAll, editableSelection, nodeOf, current.view, editing, open, reorder, arrange, view, file, elementOf, makeModule, cutSelection, copySelection, duplicate, pasteFromMenu, requestRow]);
+  }, [menu, remove, ws, travel, selectAll, editableSelection, nodeOf, current.view, editing, open, reorder, arrange, view, file, elementOf, makeModule, cutSelection, copySelection, duplicate, pasteFromMenu, requestRow, bundle, current.file, freshPath]);
 
   /** The module the canvas shows, when it shows one's definition: edits there change every instance. */
   const shownModule = useMemo(() => {
@@ -977,7 +1049,7 @@ export function App({ ws }: { ws: Workspace }) {
                 Module <b>{shownModule.label}</b> ({shownModule.name}): {shownModule.uses === 0 ? 'not placed anywhere yet.' : `changes here apply to ${shownModule.uses === 1 ? 'its instance' : `all ${shownModule.uses} instances`}.`}
               </div>
             )}
-            <div className="canvas-wrap">{view && <Canvas key={key(current.file, current.view)} bundle={bundle} view={view} selected={current.selected} hovered={hovered} actions={actions} centerOn={centerOn} editing={view.sequence ? undefined : editing} />}</div>
+            <div className="canvas-wrap">{view && <Canvas key={key(current.file, current.view)} bundle={bundle} view={view} selected={current.selected} hovered={hovered} actions={actions} centerOn={centerOn} editing={editing} />}</div>
             {quick && editing && (
               <QuickPicker
                 shapes={shapeChoices(choices, 'Basic')}
@@ -1055,6 +1127,7 @@ export function App({ ws }: { ws: Workspace }) {
             <ConnectionProperties
               key={selectedConn.id}
               conn={selectedConn}
+              inSequence={!!view?.sequence}
               style={bundle.connections[key(current.file, selectedConn.id)]?.style ?? selectedConn.style}
               tagStyles={diagramModel.tagStyles}
               fromLabel={elementOf(selectedConn.from.path)?.label ?? selectedConn.from.path}

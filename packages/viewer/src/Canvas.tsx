@@ -42,6 +42,18 @@ const Actions = createContext<CanvasActions | null>(null);
  * are view node ids; positions are view coordinates.
  */
 export interface CanvasEditing {
+  /**
+   * Drawing a sequence by hand (ADR-0027): a message drawn from one lifeline to
+   * another (or the same, or to empty space for a new participant) at a place in
+   * time; a message dragged to another place; the label being typed for a new one.
+   */
+  sequence?: {
+    addMessage(from: string, to: string | { x: number }, at: SequenceSlot): void;
+    moveMessage(id: string, at: SequenceSlot): void;
+    /** The message whose label is being typed, just after it was drawn. */
+    labeling?: string | undefined;
+    setLabel(id: string, label: string | undefined): void;
+  };
   /** A class box's rows were edited in place (ADR-0026): the whole new list of that part. */
   editRows?(nodeId: string, part: 'fields' | 'methods', rows: string[]): void;
   /** Asks a class box to open a new row at the end of a part (the menu, Ctrl+Enter); `seq` tells requests apart. */
@@ -191,6 +203,8 @@ interface Rewire {
   at: { x: number; y: number };
 }
 
+export type SequenceSlot = { y: number; owner: string; before?: string };
+
 const Editing = createContext<{
   editing: CanvasEditing | undefined;
   dropTarget: string | undefined;
@@ -198,6 +212,8 @@ const Editing = createContext<{
   startRewire?: StartRewire;
   /** The box a resize ended at, as snapping left it (view coordinates); read once. */
   resized?: (id: string) => Box | undefined;
+  /** A sequence's view: shapes are renamed, but not moved or quick-added (ADR-0027). */
+  inSequence?: boolean;
 }>({ editing: undefined, dropTarget: undefined, viewId: '' });
 
 type NodeData = {
@@ -329,8 +345,8 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
           data,
           zIndex: zOf.get(n.id) ?? 100,
           // Per node, these override the canvas's own settings: they follow the tool too.
-          draggable: selecting,
-          connectable: selecting,
+          draggable: selecting && !view.sequence,
+          connectable: selecting && !view.sequence,
           // Stubs stand for parts elsewhere, and the frame of the open level is its background.
           selectable: selecting && n.role !== 'stub' && n.element !== view.id,
           selected: picked,
@@ -533,7 +549,9 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
     addEventListener('keydown', key, true);
     endRewire.current = stop;
   }, []);
-  const editingCtx = useMemo(() => ({ editing, dropTarget, viewId: view.id, startRewire, resized }), [editing, dropTarget, view.id, startRewire, resized]);
+  // In a sequence, places come from time (ADR-0027): its shapes are renamed, but not dragged, resized or quick-added.
+  const inSequence = !!view.sequence;
+  const editingCtx = useMemo(() => ({ editing, dropTarget, viewId: view.id, startRewire, resized, inSequence }), [editing, dropTarget, view.id, startRewire, resized, inSequence]);
 
   const edges: Edge<EdgeData>[] = useMemo(
     () =>
@@ -784,8 +802,9 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
         {editing && <ToolBar tool={tool} onTool={setTool} grid={grid} onGrid={toggleGrid} />}
         {(hints.guides.length > 0 || hints.gaps.length > 0) && <Guides guides={hints.guides} gaps={hints.gaps} />}
         {/* Stays mounted while an end is dragged: the handle holds the pointer capture. */}
-        {selecting && editing?.selectedEdge && !rewire && <SegmentHandles edge={shown.edges.find((e) => e.id === editing.selectedEdge)} pointer={pointer} grid={grid} onPreview={(id, pts) => setPreview(pts ? { ...view, edges: view.edges.map((e) => (e.id === id ? { ...e, points: pts } : e)) } : undefined)} onDone={(id, pts) => editing.bend(id, pts)} />}
-        {editing?.selectedEdge && <EdgeEnds edge={shown.edges.find((e) => e.id === editing.selectedEdge)} start={startRewire} dragging={rewire?.edge === editing.selectedEdge ? rewire.end : undefined} />}
+        {view.sequence && editing?.sequence && <SequenceTools view={view} tools={editing.sequence} pointer={pointer} selectEdge={editing.selectEdge} menu={editing.contextMenu} />}
+        {selecting && !view.sequence && editing?.selectedEdge && !rewire && <SegmentHandles edge={shown.edges.find((e) => e.id === editing.selectedEdge)} pointer={pointer} grid={grid} onPreview={(id, pts) => setPreview(pts ? { ...view, edges: view.edges.map((e) => (e.id === id ? { ...e, points: pts } : e)) } : undefined)} onDone={(id, pts) => editing.bend(id, pts)} />}
+        {!view.sequence && editing?.selectedEdge && <EdgeEnds edge={shown.edges.find((e) => e.id === editing.selectedEdge)} start={startRewire} dragging={rewire?.edge === editing.selectedEdge ? rewire.end : undefined} />}
         {view.sequence && <SequenceFrames frames={view.sequence.fragments} />}
         {shown.arrows?.length ? <Arrows arrows={shown.arrows} editing={selecting ? editing : undefined} rewire={rewire?.kind === 'arrow' ? rewire : undefined} start={startRewire} pointer={pointer} /> : null}
         {rewire?.kind === 'edge' && (
@@ -832,11 +851,11 @@ function AbsNode({ id, data, width: liveW, height: liveH }: NodeProps<Node<NodeD
   const node = liveW && liveH && (liveW !== data.node.width || liveH !== data.node.height) ? { ...data.node, width: liveW, height: liveH } : data.node;
   const flow = useReactFlow();
   const actions = useContext(Actions);
-  const { editing, dropTarget, viewId, resized } = useContext(Editing);
+  const { editing, dropTarget, viewId, resized, inSequence } = useContext(Editing);
   const cls = `abs-node role-${node.role} state-${state}${dropTarget === node.id ? ' drop-target' : ''}${data.over ? ` drop-over${data.over === true ? ' drop-float' : ''}` : ''}`;
   const style = info?.style ?? {};
   const shape = node.role === 'block' ? 'rectangle' : node.role === 'frame' ? 'rectangle' : (info?.shape ?? 'rectangle');
-  const canEdit = !!editing && node.role !== 'stub';
+  const canEdit = !!editing && node.role !== 'stub' && !inSequence;
   // A module instance is connected through its declared ports (ADR-0006): they are its points.
   // Anything else, collapsed or not, has draw.io's points on its outline.
   const instance = !!info?.instanceOf;
@@ -972,7 +991,7 @@ function AbsNode({ id, data, width: liveW, height: liveH }: NodeProps<Node<NodeD
           {data.bars?.map((b, i) => <rect key={i} className="activation" x={b.x} y={b.y} width={b.width} height={b.height} fill="var(--node-bg)" stroke={stroke} strokeWidth={1.2} />)}
         </svg>
         <div className="node-text" style={{ height: head, bottom: 'auto', paddingTop: actorish ? head - 16 : hi.top, paddingLeft: 4, paddingRight: 4, justifyContent: actorish ? 'flex-start' : 'center' }}>
-          <div className="node-label" style={look}>{node.label}</div>
+          {editing?.renaming === node.id ? <RenameBox initial={node.label} typed={editing.renameText} onDone={(v) => editing.rename(node.id, v)} /> : <div className="node-label" style={look}>{node.label}</div>}
         </div>
       </div>
     );
@@ -1604,6 +1623,125 @@ function endLabels(pts: { x: number; y: number }[], from: string | undefined, to
   place('from', from, pts[0]!, pts[1]!);
   place('to', to, pts[pts.length - 1]!, pts[pts.length - 2]!);
   return out;
+}
+
+/**
+ * Drawing a sequence by hand (ADR-0027), as sequencediagram.org does: drag from
+ * a lifeline to another to add a message at that height, down the same one for
+ * a self-message, or to empty space for a new participant; drag a message up or
+ * down to move it in time. A new message's label is typed where it shows.
+ */
+function SequenceTools({ view, tools, pointer, selectEdge, menu }: {
+  view: View;
+  tools: NonNullable<CanvasEditing['sequence']>;
+  pointer: (e: { clientX: number; clientY: number }) => { x: number; y: number };
+  selectEdge: (id: string | undefined) => void;
+  menu: CanvasEditing['contextMenu'];
+}) {
+  const seq = view.sequence!;
+  const lanes = view.nodes.filter((n) => n.lifeline);
+  const [drag, setDrag] = useState<{ kind: 'draw'; from: string; x: number; y: number; at: { x: number; y: number } } | { kind: 'move'; id: string; y0: number; y: number }>();
+  const slotAt = (y: number) => seq.slots.reduce((b, s) => (Math.abs(s.y - y) < Math.abs(b.y - y) ? s : b), seq.slots[0]!);
+  const laneAt = (x: number) => lanes.find((n) => Math.abs(n.x + n.width / 2 - x) < Math.max(24, n.width / 2 - 6));
+  const follow = (e: React.PointerEvent, start: NonNullable<typeof drag>) => {
+    const el = e.currentTarget as Element;
+    el.setPointerCapture(e.pointerId);
+    let cur = start;
+    setDrag(cur);
+    const move = (m: PointerEvent) => {
+      const p = pointer(m);
+      cur = cur.kind === 'draw' ? { ...cur, at: p } : { ...cur, y: p.y };
+      setDrag(cur);
+    };
+    const up = (u: PointerEvent) => {
+      el.removeEventListener('pointermove', move as EventListener);
+      el.removeEventListener('pointerup', up as EventListener);
+      setDrag(undefined);
+      const p = pointer(u);
+      if (cur.kind === 'move') {
+        if (Math.abs(p.y - cur.y0) < 8) return selectEdge(cur.id);
+        const s = slotAt(p.y);
+        return tools.moveMessage(cur.id, s);
+      }
+      const slot = slotAt(cur.y);
+      const lane = laneAt(p.x);
+      if (lane && lane.id === cur.from) {
+        if (Math.abs(p.y - cur.y) > 14) tools.addMessage(cur.from, cur.from, slot);
+      } else if (lane) tools.addMessage(cur.from, lane.id, slot);
+      else if (Math.abs(p.x - cur.x) > 40) tools.addMessage(cur.from, { x: p.x }, slot);
+    };
+    el.addEventListener('pointermove', move as EventListener);
+    el.addEventListener('pointerup', up as EventListener);
+  };
+  const labeling = tools.labeling ? view.edges.find((e) => e.id === tools.labeling) : undefined;
+  return (
+    <ViewportPortal>
+      <svg className="seq-tools" style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible', pointerEvents: 'none' }}>
+        {lanes.map((n) => {
+          const head = n.lifeline!.head;
+          return (
+            <rect
+              key={n.id}
+              className="seq-lane nodrag nopan"
+              x={n.x + n.width / 2 - 12}
+              y={n.y + head}
+              width={24}
+              height={n.height - head}
+              onPointerDown={(e) => {
+                if (e.button !== 0) return;
+                e.stopPropagation();
+                const p = pointer(e);
+                follow(e, { kind: 'draw', from: n.id, x: n.x + n.width / 2, y: p.y, at: p });
+              }}
+            >
+              <title>Drag to another lifeline: a message here. Down this one: a self-message. To empty space: a new participant.</title>
+            </rect>
+          );
+        })}
+        {view.edges.map((e) => {
+          const ys = e.points.map((p) => p.y);
+          const xs = e.points.map((p) => p.x);
+          const x = Math.min(...xs);
+          return (
+            <rect
+              key={e.id}
+              className="seq-msg nodrag nopan"
+              x={x}
+              y={Math.min(...ys) - 7}
+              width={Math.max(...xs) - x}
+              height={Math.max(...ys) - Math.min(...ys) + 14}
+              onPointerDown={(ev) => {
+                if (ev.button !== 0) return;
+                ev.stopPropagation();
+                const p = pointer(ev);
+                follow(ev, { kind: 'move', id: e.id, y0: p.y, y: p.y });
+              }}
+              onContextMenu={(ev) => (ev.preventDefault(), ev.stopPropagation(), selectEdge(e.id), menu({ kind: 'edge', id: e.id }, { x: ev.clientX, y: ev.clientY }))}
+            >
+              <title>Drag up or down to move it in time; right-click for more</title>
+            </rect>
+          );
+        })}
+        {drag?.kind === 'draw' && <line className="seq-preview" x1={drag.x} y1={drag.y} x2={drag.at.x} y2={drag.at.y} />}
+        {drag?.kind === 'move' && Math.abs(drag.y - drag.y0) >= 8 && <line className="seq-preview" x1={0} y1={slotAt(drag.y).y} x2={view.width} y2={slotAt(drag.y).y} />}
+      </svg>
+      {labeling && (
+        <input
+          key={labeling.id}
+          className="seq-label-input nodrag nopan"
+          autoFocus
+          placeholder="message"
+          style={{ position: 'absolute', left: Math.min(...labeling.points.map((p) => p.x)), top: labeling.points[0]!.y - 22, width: Math.max(120, Math.abs(labeling.points[labeling.points.length - 1]!.x - labeling.points[0]!.x)) }}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.key === 'Enter') tools.setLabel(labeling.id, e.currentTarget.value.trim() || undefined);
+            else if (e.key === 'Escape') tools.setLabel(labeling.id, undefined);
+          }}
+          onBlur={(e) => tools.setLabel(labeling.id, e.currentTarget.value.trim() || undefined)}
+        />
+      )}
+    </ViewportPortal>
+  );
 }
 
 /**

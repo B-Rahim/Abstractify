@@ -20,6 +20,11 @@ export interface View {
 
 /** What a sequence view draws besides its participants, messages and notes (ADR-0027). */
 export interface SequenceDecor {
+  /**
+   * The places in time a new or moved message can go, top to bottom: in the
+   * body `owner`, before the statement `before` (or at the body's end), at height `y`.
+   */
+  slots: { y: number; owner: string; before?: string }[];
   activations: { participant: string; x: number; y: number; width: number; height: number }[];
   fragments: {
     /** The fragment's element path. */

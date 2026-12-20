@@ -1,4 +1,4 @@
-import { CLASS_SHAPES, RELATIONS, type AttrValue, type Connection, type EditOp, type EditResult, type Element, type Scalar, type StyleMap } from '@abstractify/core';
+import { CLASS_SHAPES, MESSAGE_KINDS, RELATIONS, type AttrValue, type Connection, type EditOp, type EditResult, type Element, type Scalar, type StyleMap } from '@abstractify/core';
 import { RelationGlyph, relationLabel } from './relations';
 import type { ElementInfo } from '@abstractify/viewer/data';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -425,7 +425,7 @@ export function ElementProperties({
 
 // ---------------------------------------------------------------- connection
 
-export function ConnectionProperties({ conn, style, tagStyles, fromLabel, toLabel, edit, onClose }: { conn: Connection; style: StyleMap; tagStyles: Record<string, StyleMap>; fromLabel: string; toLabel: string; edit: Edit; onClose: () => void }) {
+export function ConnectionProperties({ conn, style, tagStyles, fromLabel, toLabel, edit, onClose, inSequence }: { conn: Connection; style: StyleMap; tagStyles: Record<string, StyleMap>; fromLabel: string; toLabel: string; edit: Edit; onClose: () => void; inSequence?: boolean }) {
   const id = conn.id;
   const inherited = inheritedStyle(undefined, conn.tags, tagStyles);
   const src = (k: string) => sourceOf(k, conn.style, inherited);
@@ -456,6 +456,33 @@ export function ConnectionProperties({ conn, style, tagStyles, fromLabel, toLabe
           <Row label="Label">
             <Field label="Label" value={conn.label ?? ''} placeholder="none" onCommit={(t) => edit([{ op: 'setConnectionLabel', id, ...(t.trim() ? { label: t.trim() } : {}) }], t.trim() ? `labelled the connection ${t.trim()}` : 'cleared the label of the connection')} />
           </Row>
+          {inSequence ? (
+            <>
+          {/* A sequence's message (ADR-0027): what kind it is, as pictures. */}
+          <div className="p-row p-wide">
+            <span className="p-label">Message</span>
+            <div className="p-relations" role="radiogroup" aria-label="Message kind">
+              {MESSAGE_KINDS.map((k) => {
+                const on = (conn.message ?? 'call') === k;
+                return (
+                  <button
+                    key={k}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    className={on ? 'on' : ''}
+                    onClick={() => !on && edit([{ op: 'setConnectionAttribute', id, key: 'message', ...(k === 'call' ? {} : { value: k }) }], `made the message a ${k}`)}
+                  >
+                    <RelationGlyph relation={k === 'call' ? 'plain' : k === 'return' ? 'dependency' : 'association'} />
+                    <span>{k === 'call' ? 'Call (solid line)' : k === 'return' ? 'Return (dashed)' : 'Async (open head)'}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+            </>
+          ) : (
+            <>
           {/* What the line means, as pictures (ADR-0026): the line and its head, with the name beside. */}
           <div className="p-row p-wide">
             <span className="p-label">Relation</span>
@@ -487,6 +514,8 @@ export function ConnectionProperties({ conn, style, tagStyles, fromLabel, toLabe
               <option key={m} value={m} />
             ))}
           </datalist>
+            </>
+          )}
           <Row label="Type">
             <Field label="Type" value={conn.type ?? ''} placeholder="none" title="A free-form type, such as a protocol" onCommit={attr('type', 'type')} />
           </Row>

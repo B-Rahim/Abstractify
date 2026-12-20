@@ -4,5 +4,5 @@ export { ADVANCED_SHAPES, CORE_SHAPES, FRAGMENT_KINDS, MESSAGE_KINDS, ORDERED_KI
 export { parseFile, type ParsedFile } from './parse.js';
 export { formatText, type FormatResult } from './format.js';
 export { buildProject, type ProjectInput, type SourceFile } from './build.js';
-export { applyEdit, applyEdits, comments, copyElements, type CopyResult, type EditOp, type EditResult, type EditSuccess, type EditFailure } from './edit.js';
+export { applyEdit, applyEdits, comments, copyElements, type CopyResult, type EditOp, type EditResult, type EditSuccess, type EditFailure, type SequenceSpot } from './edit.js';
 export * from './members.js';

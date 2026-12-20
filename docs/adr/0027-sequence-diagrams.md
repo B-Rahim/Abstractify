@@ -51,3 +51,16 @@ login = sequence "Login" {
 - **PlantUML's keywords (`alt … else … end`, `activate`).** Rejected for now: a grammar change, and blocks already say where a fragment starts and ends.
 - **A separate view listing messages between elements declared elsewhere.** Kept as a later option: a message to an outside element already makes it a participant.
 - **`type: return`.** Rejected: `type` holds protocol names (ADR-0026).
+
+## Drawing them by hand (step 4, 2026-12-20)
+
+As in sequencediagram.org and Visual Paradigm:
+
+- **Drag from a lifeline to another** to add a message at that height. It goes in the text at that place in time, inside a fragment if dropped in one, and a box opens to type its label. **Drag down the same lifeline** for a self-message. **Drag into empty space** for a new participant ("Participant", renamed by double-click or F2) and the message to it.
+- **Drag a message up or down** to move it in time, into or out of a fragment. **Ctrl+Shift+↑/↓** moves the selected message one place.
+- **Right-click a message:** Add the return, Call / Return / Async, Put in a loop / alt / opt, Add a note here, Move up / down, Delete.
+- **The side panel** shows Call / Return / Async as pictures for a message, in place of the class relations.
+- Shapes in a sequence are renamed but not dragged: their places come from the order.
+- New edits in core: `insertMessage` and `addNote` at a place in time (`{ owner, before }`), `moveMessage` and `wrapMessages`. The layout reports these places (`sequence.slots`), so a drop height maps to a place in the text.
+- A call that is never answered ends its bar at the participant's last message after it, or right after the call.
+- Not done: dragging a participant sideways to move its column, and wrapping several selected messages at once (a frame takes one message, and more can be dragged into it).
