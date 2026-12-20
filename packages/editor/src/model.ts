@@ -17,7 +17,33 @@ export interface ModelState {
   configError?: string;
   /** Last thing that happened, for the status line. */
   status: string;
+  /** What Undo and Redo would take back or do again, if anything. */
+  history: { undo?: string; redo?: string };
 }
+
+/**
+ * One step of the undo history: a diagram file's text and layout as they were
+ * before (on the undo stack) or after (on the redo stack) a change. Undo puts
+ * them back whole, so comments, ids and pins come back exactly as they were;
+ * no edit has to know its own inverse.
+ */
+interface Step {
+  file: string;
+  text: string;
+  layout: Sidecar | undefined;
+  /** What the change was, for the status line ("added Cache"). */
+  label: string;
+  /** Typing in the DSL panel: steps close together merge into one. */
+  typing: boolean;
+  at: number;
+}
+
+/** Undo steps kept; older ones are forgotten. */
+export const HISTORY_LIMIT = 200;
+/** Typing in the DSL panel within this many ms of the last keystroke is one undo step. */
+export const TYPING_MERGE_MS = 1000;
+/** Typing is built, laid out and saved once the keys have been still this long. */
+export const TYPING_IDLE_MS = 300;
 
 /** A fixed attachment point for an end of a connection (by its model id). */
 export interface AnchorSet {
@@ -117,6 +143,12 @@ export class EditorModel {
   private gen = 0;
   private last: { project: Project; bundle: ViewerBundle } | undefined;
   private snap!: Snapshot;
+  /** One history for the whole project, canvas and text alike (newest last). */
+  private undoSteps: Step[] = [];
+  private redoSteps: Step[] = [];
+  /** Files typed into since they were last built and saved. */
+  private typed = new Set<string>();
+  private typingTimer: ReturnType<typeof setTimeout> | undefined;
   state: ModelState | undefined;
 
   constructor(
@@ -134,6 +166,8 @@ export class EditorModel {
     // Edits not yet confirmed stay: their saves are queued or on their way, and
     // will meet any newer text on the server as a conflict.
     const keep = new Map([...this.dirty].map((f) => [f, { text: this.files.get(f), version: this.versions[f], layout: this.sidecars[f] }]));
+    // Undo must not put back what someone else changed while we were away.
+    for (const f of snap.project.files) if (!this.dirty.has(f.file) && this.files.has(f.file) && this.files.get(f.file) !== f.text) this.forget(f.file);
     this.snap = snap;
     this.files = new Map(snap.project.files.map((f) => [f.file, f.text]));
     this.versions = { ...snap.versions };
@@ -154,6 +188,11 @@ export class EditorModel {
 
   text(file: string): string | undefined {
     return this.files.get(file);
+  }
+
+  /** The project's DSL files (diagrams and modules), sorted. */
+  fileNames(): string[] {
+    return [...this.files.keys()].sort();
   }
 
   /** Builds and lays out the project, then places what was dropped and saves changed layouts. */
@@ -196,12 +235,132 @@ export class EditorModel {
     this.publish({ project, bundle, ...common, status });
   }
 
+  // ------------------------------------------------------------ undo history
+
+  /**
+   * Takes back the last change, canvas, layout or text, whichever file it was
+   * in: the file's text and layout go back to what they were (and are saved).
+   * Returns what was undone, or undefined when there is nothing to undo.
+   */
+  undo(): { file: string; label: string } | undefined {
+    return this.travel(this.undoSteps, this.redoSteps, 'undid');
+  }
+
+  /** Does again the last change undone. */
+  redo(): { file: string; label: string } | undefined {
+    return this.travel(this.redoSteps, this.undoSteps, 'redid');
+  }
+
+  private travel(from: Step[], to: Step[], verb: string): { file: string; label: string } | undefined {
+    this.flushTyping();
+    const step = from.pop();
+    if (!step) {
+      if (this.state) this.publish({ ...this.state, status: verb === 'undid' ? 'nothing to undo' : 'nothing to redo' });
+      return undefined;
+    }
+    to.push(this.stepOf(step.file, step.label, false));
+    this.putText(step.file, step.text, step.layout);
+    // Drops still waiting to be placed belong to the change being taken back or redone.
+    this.pending = this.pending.filter((p) => p.file !== step.file);
+    void this.rebuild(`${verb} ${step.label}`);
+    return { file: step.file, label: step.label };
+  }
+
+  private stepOf(file: string, label: string, typing: boolean): Step {
+    return { file, text: this.files.get(file) ?? '', layout: this.sidecars[file], label, typing, at: Date.now() };
+  }
+
+  /** Remembers a file as it is now, before a change: Undo comes back here. A new change clears Redo. */
+  private record(file: string, label: string, typing = false): void {
+    const top = this.undoSteps[this.undoSteps.length - 1];
+    const now = Date.now();
+    this.redoSteps = [];
+    if (typing && top?.typing && top.file === file && now - top.at < TYPING_MERGE_MS) {
+      top.at = now; // one step for a run of typing: its start is what Undo comes back to
+      return;
+    }
+    this.undoSteps.push(this.stepOf(file, label, typing));
+    if (this.undoSteps.length > HISTORY_LIMIT) this.undoSteps.shift();
+  }
+
+  /** Someone else changed this file (disk, another tab, a refused save): undoing past that would overwrite them. */
+  private forget(file: string): void {
+    this.undoSteps = this.undoSteps.filter((s) => s.file !== file);
+    this.redoSteps = this.redoSteps.filter((s) => s.file !== file);
+  }
+
+  /**
+   * Sets a file's text and its layout, and queues the text's save. Every change
+   * to the text goes through here, so a refused save knows which layout to restore.
+   */
+  private putText(file: string, text: string, layout: Sidecar | undefined): void {
+    if (this.files.get(file) === text) {
+      this.sidecars[file] = layout;
+      return;
+    }
+    if (!this.dirty.has(file)) {
+      this.confirmed.set(file, this.sidecars[file]);
+      this.layoutOf.set(file, new Map());
+    }
+    this.files.set(file, text);
+    this.sidecars[file] = layout;
+    this.layoutOf.get(file)!.set(text, layout);
+    this.saveText(file);
+  }
+
+  /**
+   * A layout-only change (move, resize, attachment point, loose arrow): one undo
+   * step, then laid out and saved. Every layout edit goes through here, so it
+   * can be undone; later ones (draw order, route bends) must too.
+   */
+  private changeLayout(file: string, label: string, next: Sidecar): void {
+    if (next === this.sidecars[file]) return;
+    this.record(file, label);
+    this.sidecars[file] = next;
+    void this.rebuild(label);
+  }
+
+  // ------------------------------------------------------------ the DSL panel
+
+  /**
+   * Text typed in the DSL panel. It is the file's text at once, so a canvas
+   * edit made meanwhile starts from it; it is built, laid out and saved when
+   * the keys are still. A run of typing is one undo step.
+   */
+  type(file: string, text: string): void {
+    if (!this.files.has(file) || this.files.get(file) === text) return;
+    this.record(file, `typing in ${file}`, true);
+    // Saved with the build below, not on every key.
+    if (!this.dirty.has(file)) {
+      this.confirmed.set(file, this.sidecars[file]);
+      this.layoutOf.set(file, new Map());
+    }
+    this.files.set(file, text);
+    this.layoutOf.get(file)!.set(text, this.sidecars[file]);
+    this.dirty.add(file);
+    this.typed.add(file);
+    clearTimeout(this.typingTimer);
+    this.typingTimer = setTimeout(() => this.flushTyping(), TYPING_IDLE_MS);
+  }
+
+  /** Builds and saves what was typed, now. */
+  flushTyping(): void {
+    if (!this.typed.size) return;
+    clearTimeout(this.typingTimer);
+    this.typingTimer = undefined;
+    const files = [...this.typed];
+    this.typed.clear();
+    for (const f of files) this.saveText(f);
+    void this.rebuild('edited the text');
+  }
+
   /**
    * Applies canvas edits to one diagram file: the text changes at once (and is
    * saved), the layout follows renamed and moved elements, and `place` puts
    * new or re-parented nodes where they were dropped.
    */
   edit(file: string, ops: EditOp[], opts: { status?: string; place?: (r: Extract<EditResult, { ok: true }>) => Placement | undefined } = {}): EditResult {
+    this.flushTyping(); // the panel's last keys decide whether the text parses
     if (this.state?.stale.length) return { ok: false, error: 'Fix the syntax error first: editing is paused while a file does not parse.' };
     const text = this.files.get(file);
     if (text === undefined) return { ok: false, error: `no file ${file}` };
@@ -212,14 +371,9 @@ export class EditorModel {
       return r;
     }
     if (!r.changed && r.text === text) return r;
-    if (!this.dirty.has(file)) {
-      this.confirmed.set(file, this.sidecars[file]);
-      this.layoutOf.set(file, new Map());
-    }
-    this.files.set(file, r.text);
+    this.record(file, opts.status ?? 'an edit');
     const sc = this.sidecars[file];
-    if (sc) this.sidecars[file] = applyIdDeltas(sc, r.idDeltas, r.connectionDeltas);
-    this.layoutOf.get(file)!.set(r.text, this.sidecars[file]);
+    this.putText(file, r.text, sc && applyIdDeltas(sc, r.idDeltas, r.connectionDeltas));
     // Drops still waiting to be placed follow renames and moves.
     const follow = (id: string) => (id in r.idDeltas ? r.idDeltas[id] : id);
     const followConn = (id: string) => (id in r.connectionDeltas ? r.connectionDeltas[id] : id);
@@ -233,7 +387,6 @@ export class EditorModel {
             anchors: (p.anchors ?? []).flatMap((a) => (followConn(a.connection) ? [{ ...a, connection: followConn(a.connection)! }] : [])),
           },
     );
-    this.saveText(file);
     const place = opts.place?.(r);
     void this.rebuild(opts.status ?? 'edited', place ? { file, ...place } : undefined);
     return r;
@@ -246,8 +399,7 @@ export class EditorModel {
     const ids = new Set(sc?.views[view]?.view.nodes.map((n) => n.id) ?? []);
     const known = moves.filter((m) => ids.has(m.id));
     if (!sc || !known.length) return;
-    this.sidecars[file] = moveNodes(sc, view, known);
-    void this.rebuild('moved');
+    this.changeLayout(file, known.length > 1 ? `moved ${known.length} elements` : 'moved an element', moveNodes(sc, view, known));
   }
 
   /**
@@ -267,8 +419,7 @@ export class EditorModel {
   resize(file: string, view: string, id: string, rect: { x: number; y: number; width: number; height: number }): void {
     const sc = this.sidecars[file];
     if (!sc?.views[view]?.view.nodes.some((n) => n.id === id)) return;
-    this.sidecars[file] = resizeNode(sc, view, id, rect);
-    void this.rebuild('resized');
+    this.changeLayout(file, 'resized an element', resizeNode(sc, view, id, rect));
   }
 
   /** Fixes an end of an edge to a point on its node's border, or lets it float (layout only). */
@@ -278,8 +429,7 @@ export class EditorModel {
     const next = setAnchor(sc, view, edgeId, end, anchor);
     // Refused: a port (or the frame it leaves inwards) decides where this end attaches.
     if (next === sc) return void this.rebuild('this end attaches through its port, not a point');
-    this.sidecars[file] = next;
-    void this.rebuild(anchor ? 'attached' : 'detached');
+    this.changeLayout(file, anchor ? 'attached a connection end' : 'let a connection end float', next);
   }
 
   /** Adds, moves or removes loose arrows (layout only). Returns the id of an added arrow. */
@@ -289,11 +439,12 @@ export class EditorModel {
     if (!sc || !v) return undefined;
     if (c.op !== 'add' && !(c.op === 'remove' ? c.ids : [c.id]).some((id) => v.arrows?.some((a) => a.id === id))) return undefined;
     let id: string | undefined;
-    if (c.op === 'add') ({ sidecar: this.sidecars[file], id } = addArrow(sc, view, c.source, c.target));
-    else if (c.op === 'end') this.sidecars[file] = setArrowEnd(sc, view, c.id, c.end, c.to);
-    else if (c.op === 'move') this.sidecars[file] = moveArrow(sc, view, c.id, c.dx, c.dy);
-    else this.sidecars[file] = removeArrows(sc, view, c.ids);
-    void this.rebuild(c.op === 'add' ? 'added an arrow' : c.op === 'remove' ? 'deleted an arrow' : 'moved an arrow');
+    let next: Sidecar;
+    if (c.op === 'add') ({ sidecar: next, id } = addArrow(sc, view, c.source, c.target));
+    else if (c.op === 'end') next = setArrowEnd(sc, view, c.id, c.end, c.to);
+    else if (c.op === 'move') next = moveArrow(sc, view, c.id, c.dx, c.dy);
+    else next = removeArrows(sc, view, c.ids);
+    this.changeLayout(file, c.op === 'add' ? 'added an arrow' : c.op === 'remove' ? 'deleted an arrow' : 'moved an arrow', next);
     return id;
   }
 
@@ -308,6 +459,7 @@ export class EditorModel {
         this.saved[file] = JSON.stringify(parsed);
         this.replaced[file] = (this.replaced[file] ?? 0) + 1;
         if (c.version) this.versions[c.file] = c.version;
+        this.forget(file);
       } catch {
         return;
       }
@@ -316,6 +468,7 @@ export class EditorModel {
     }
     // Our own unsaved edit of this file will meet the change as a conflict, and take it then.
     if (this.dirty.has(c.file)) return;
+    this.forget(c.file);
     if (c.text === null) {
       this.files.delete(c.file);
       delete this.versions[c.file];
@@ -329,12 +482,16 @@ export class EditorModel {
 
   /** Resolves once everything queued is saved (for tests and for leaving the page). */
   flush(): Promise<void> {
+    this.flushTyping();
     return this.queue;
   }
 
-  private publish(s: ModelState): void {
-    this.state = s;
-    this.emit(s);
+  private publish(s: Omit<ModelState, 'history'> & { history?: ModelState['history'] }): void {
+    const u = this.undoSteps[this.undoSteps.length - 1];
+    const r = this.redoSteps[this.redoSteps.length - 1];
+    s = { ...s, history: { ...(u ? { undo: u.label } : {}), ...(r ? { redo: r.label } : {}) } };
+    this.state = s as ModelState;
+    this.emit(this.state);
   }
 
   private enqueue(job: () => Promise<void>): void {
@@ -362,6 +519,7 @@ export class EditorModel {
         // what the layout learned from our edits (renamed ids, drops to place).
         this.sidecars[file] = before;
         this.pending = this.pending.filter((p) => p.file !== file);
+        this.forget(file);
         if (r.text === null) this.files.delete(file);
         else this.files.set(file, r.text);
         if (r.version) this.versions[file] = r.version;
@@ -403,6 +561,7 @@ export class EditorModel {
       if (!('conflict' in r)) return this.publish({ ...this.state!, status: `could not save the layout of ${file}: ${r.error}` });
       // Changed elsewhere: take their layout.
       this.replaced[file] = (this.replaced[file] ?? 0) + 1;
+      this.forget(file);
       if (r.version) this.versions[path] = r.version;
       else delete this.versions[path];
       try {

@@ -1,4 +1,5 @@
 import react from '@vitejs/plugin-react';
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 
 // `pnpm dev` here talks to a running `abstractify serve` started with the same
@@ -15,7 +16,11 @@ export default defineConfig({
       transformIndexHtml: (html) => html.replace('</head>', `<meta name="abstractify-token" content="${token}"></head>`),
     },
   ],
-  resolve: { conditions: ['source'] },
+  resolve: {
+    conditions: ['source'],
+    // Monaco's own modules, for the parts of it the DSL panel loads (src/monaco.ts).
+    alias: { 'monaco-esm': fileURLToPath(new URL('./node_modules/monaco-editor/esm/vs', import.meta.url)) },
+  },
   server: { port: 5190, proxy: {
       '/api': {
         target: api,
