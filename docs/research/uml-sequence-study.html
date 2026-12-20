@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UML and sequence study</title>
+<meta name="claude:search" content="A study page comparing how UML class diagrams and sequence diagrams look in D2, PlantUML and Mermaid, and how draw.io, sequencediagram.org, StarUML and Visual Paradigm let you draw them by hand. It shows screenshots side by side, a ranked list of what to copy, open questions about the diagram language, and current gaps. Reads like a design research report.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@112,800&family=Archivo:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#eee);--mute:light-dark(#666,#9a9a9a);--line:light-dark(#ddd,#2c2c2c);--red:#e4002b;--card:light-dark(#f4f4f4,#181818)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px);border-top:6px solid var(--ink)}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2{font-family:Archivo,system-ui,sans-serif;font-stretch:112%;font-weight:800;line-height:1.05;margin:0 0 16px}
+h1{font-size:clamp(32px,5vw,52px)}
+h2{font-size:clamp(26px,3.4vw,38px)}
+h3{font-size:19px;margin:28px 0 8px}
+p,li{max-width:70ch}
+.lead{font-size:18px}
+.mute{color:var(--mute);font-size:14px}
+.nav{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:20px}
+.nav a{color:var(--ink);font-weight:600;text-decoration:none;border-bottom:2px solid var(--red)}
+.grid{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));margin:18px 0}
+.grid.two{grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr))}
+figure{margin:0;background:var(--card);padding:10px;border-radius:4px}
+figure .pic{background:#fff;border-radius:2px;overflow:auto;max-height:620px}
+figure img{display:block;max-width:100%;height:auto;margin:0 auto}
+figcaption{font-size:14px;margin-top:8px}
+figcaption b{color:var(--red)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;margin:12px 0}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:14px}
+.rank{display:grid;gap:22px;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))}
+.rank ol{padding-left:22px;margin:0}
+.rank li{margin-bottom:8px}
+.rank h3{margin-top:0;border-top:3px solid var(--red);padding-top:8px}
+.q{border-top:1px solid var(--line);padding:14px 0}
+.q h3{margin:0 0 8px}
+.q ul{margin:0;padding-left:20px}
+.pick{color:var(--red);font-weight:600}
+code{font-size:14px;background:var(--card);padding:1px 4px;border-radius:3px;overflow-wrap:anywhere}
+.hero{display:grid;gap:20px;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));align-items:start;margin-top:24px}
+</style>
+</head>
+<body>
+
+<section class="band" style="border-top-width:10px">
+<div class="wrap">
+<h1>UML class and sequence diagrams: what they must look like, and how people draw them</h1>
+<p class="lead">This is step 0, a study only. Our UML and Sequence palettes look like UML, but they don't mean anything yet. A real class box lists its fields and methods. Its arrows say "extends" or "owns". A real sequence diagram is ordered by time. Below are the target pictures, how four tools let you draw them, what we copy (ranked), the language questions to decide, and what is missing today. <b>Please approve or adjust before building starts.</b></p>
+<div class="hero">
+<figure><div class="pic"><img src="img/plantuml-shop.svg" alt="PlantUML class diagram of the shop example"></div><figcaption><b>Target, class:</b> boxes with field and method rows, and arrows that carry meaning (PlantUML).</figcaption></figure>
+<figure><div class="pic"><img src="img/mermaid-login.svg" alt="Mermaid sequence diagram of the login example"></div><figcaption><b>Target, sequence:</b> time runs down, one message per row, with bars, frames and notes (Mermaid).</figcaption></figure>
+</div>
+<nav class="nav">
+<a href="#class-look">Class look</a><a href="#seq-look">Sequence look</a><a href="#drawing">How tools let you draw</a><a href="#copy">What we copy</a><a href="#dsl">DSL questions</a><a href="#gaps">Gaps today</a>
+</nav>
+</div>
+</section>
+
+<section class="band" id="class-look">
+<div class="wrap">
+<h2>What real UML class diagrams look like</h2>
+<p>The same shop example (Customer, Order, OrderLine, Product, an abstract Payment with two kinds, and a Payable interface) in three text tools. Sources are in <code>docs/research/uml-examples/</code>.</p>
+<div class="grid">
+<figure><div class="pic"><img src="img/plantuml-shop.svg" alt="PlantUML shop"></div><figcaption><b>PlantUML</b>: the closest to the standard. Hollow triangles, a filled diamond for composition and a hollow one for aggregation, numbers at the ends, abstract names in italics.</figcaption></figure>
+<figure><div class="pic"><img src="img/mermaid-shop.svg" alt="Mermaid shop"></div><figcaption><b>Mermaid</b>: clean. «abstract» and «interface» lines, and sibling inheritance lines merged into one trunk. Parents sit above their children.</figcaption></figure>
+<figure><div class="pic"><img src="img/d2-shop.svg" alt="D2 shop"></div><figcaption><b>D2</b>: the nicest box (types in a right-hand column). But D2 has no relationship words, every head is set by hand, and the layout went sideways.</figcaption></figure>
+</div>
+<h3>The rules the pictures share</h3>
+<ul>
+<li>A box in three parts: name, fields, methods. Each row starts with <code>+</code> public, <code>-</code> private, <code>#</code> protected, or <code>~</code> package. A field reads <code>name: Type</code> and a method reads <code>name(params): Return</code>.</li>
+<li>Numbers such as <code>1</code>, <code>0..*</code> and <code>1..*</code> sit next to each end. A name such as "places" sits in the middle.</li>
+</ul>
+<div class="scroll"><table>
+<thead><tr><th>Relationship</th><th>Line</th><th>Head, and where it goes</th></tr></thead>
+<tbody>
+<tr><td>Association</td><td>solid</td><td>none, or an open arrow if it goes one way</td></tr>
+<tr><td>Inheritance (extends)</td><td>solid</td><td>hollow triangle at the parent</td></tr>
+<tr><td>Realization (implements)</td><td>dashed</td><td>hollow triangle at the interface</td></tr>
+<tr><td>Composition (owns)</td><td>solid</td><td>filled diamond at the owner</td></tr>
+<tr><td>Aggregation (has)</td><td>solid</td><td>hollow diamond at the owner</td></tr>
+<tr><td>Dependency (uses)</td><td>dashed</td><td>open arrow at the thing used</td></tr>
+</tbody></table></div>
+</div>
+</section>
+
+<section class="band" id="seq-look">
+<div class="wrap">
+<h2>What real sequence diagrams look like</h2>
+<p>The same login example: User (a person), Browser, AuthService and Database. It has calls, dashed returns, one async message, activation bars, an alt (ok or wrong password), a loop, a note and a self-message.</p>
+<div class="grid">
+<figure><div class="pic"><img src="img/plantuml-login.svg" alt="PlantUML login"></div><figcaption><b>PlantUML</b>: the alt frame has a tab, and its two cases are split by a dashed line. The database is drawn as a cylinder.</figcaption></figure>
+<figure><div class="pic"><img src="img/mermaid-login.svg" alt="Mermaid login"></div><figcaption><b>Mermaid</b>: wide and readable. Activation bars come from <code>+</code> and <code>-</code> on arrows.</figcaption></figure>
+<figure><div class="pic"><img src="img/d2-login.svg" alt="D2 login"></div><figcaption><b>D2</b>: the order of the lines is the order of time, and a "span" makes a bar. But its fragments are shaded groups with no tab and no divider.</figcaption></figure>
+</div>
+<h3>The rules the pictures share</h3>
+<ul>
+<li>Heads in a row at the top, with dashed lifelines down from them. <b>Time runs down:</b> one evenly spaced row per message, in written order, never placed by a graph layout.</li>
+<li>A call is a solid line with a filled head. A return is dashed. Async has an open head. A self-message loops back into the same line.</li>
+<li>Thin activation bars run from a call to its return. Frames have a tab (<code>alt</code>, <code>loop</code>, <code>opt</code>, <code>par</code>) and a guard in brackets, and span only the lifelines they cover. A note gets its own row.</li>
+</ul>
+</div>
+</section>
+
+<section class="band" id="drawing">
+<div class="wrap">
+<h2>How tools let you draw them</h2>
+<h3>draw.io, tried by hand</h3>
+<div class="grid two">
+<figure><div class="pic"><img src="img/drawio-class-rows.jpg" alt="draw.io class with a new row"></div><figcaption><b>Rows:</b> click the class, click a row, and <b>Ctrl+Enter</b> adds a copy under it. The box grows, and F2 edits the text. Here we typed <code>- total: Money</code>.</figcaption></figure>
+<figure><div class="pic"><img src="img/drawio-relation.jpg" alt="draw.io two classes connected"></div><figcaption><b>Connect:</b> select two classes, then click a relationship tile, and they are joined with the end numbers already in place. Start and end dropdowns change the heads.</figcaption></figure>
+<figure><div class="pic"><img src="img/drawio-relation-tile.png" alt="draw.io relation tile"></div><figcaption>Relationship types are ready-made line tiles ("Relation 2", "Aggregation 1", and others).</figcaption></figure>
+<figure><div class="pic"><img src="img/drawio-arrowheads.jpg" alt="draw.io arrowhead menu"></div><figcaption>The heads menu. A weak point: the meaning lives only in the style.</figcaption></figure>
+</div>
+<h3>sequencediagram.org, tried by hand</h3>
+<div class="grid two">
+<figure><div class="pic"><img src="img/seqorg-drag-message.jpg" alt="Dragging a message"></div><figcaption><b>Drag from one lifeline to another</b> and a message appears at that height. A box asks for its label right away.</figcaption></figure>
+<figure><div class="pic"><img src="img/seqorg-alt-self.jpg" alt="Alt fragment and self message"></div><figcaption><b>Drag a message up</b> to reorder it: here it moved into the alt, and the text on the left changed too. <b>Drag down one lifeline</b> for a self-message (<code>check()</code>).</figcaption></figure>
+<figure><div class="pic"><img src="img/seqorg-fragment-menu.jpg" alt="Fragment menu"></div><figcaption>Right-click a message, then fragment: alt, opt, loop, par and others go in at that point.</figcaption></figure>
+<figure><div class="pic"><img src="img/seqorg-lifeline-menu.jpg" alt="Lifeline menu"></div><figcaption>Right-click a lifeline to add a note, activation, fragment, divider or space.</figcaption></figure>
+</div>
+<h3>StarUML (from its guide)</h3>
+<ul>
+<li>One toolbox tool per relationship. You drag from child to parent, or from part to whole.</li>
+<li><b>Quick Edit</b> opens with Enter on a class. Ctrl+Enter adds a field, Ctrl+Shift+Enter adds a method, and Ctrl+Up or Ctrl+Down moves one. You type <code>+name: Type</code> and it is understood.</li>
+<li>Double-click a line end to set its number and its diamond. For sequences, drag a message between lifelines, and click one lifeline for a self-message. "Add reply message" makes the return.</li>
+</ul>
+<h3>Visual Paradigm (from its guide)</h3>
+<ul>
+<li><b>Resource Catalog:</b> drag from a shape's small icon into empty space and pick "Composition → Class" (or another). Type the name, and a new class appears, already connected. Drop onto a shape instead and it adds just the line.</li>
+<li>After one field, Enter adds the next.</li>
+<li>For sequences, "Message → Lifeline" makes a new participant plus the message to it. <b>Ctrl+Shift+Up/Down swaps two messages.</b> Select messages, then "Create Combined Fragment".</li>
+</ul>
+</div>
+</section>
+
+<section class="band" id="copy">
+<div class="wrap">
+<h2>What we copy</h2>
+<p>Ranked. Number 1 in each column comes first.</p>
+<div class="rank">
+<div><h3>Class output (step 1)</h3><ol>
+<li>Class box drawn from rows: name (with «stereotype», italics when abstract), fields, methods. Sized to the longest row, with a column for the sign.</li>
+<li>Six relationship looks: hollow triangle, filled or hollow diamond, open arrow, dashed or solid. One name picks the look.</li>
+<li>End numbers, and a name in the middle.</li>
+<li>Parents placed above their children.</li>
+<li>Later: one shared inheritance trunk, and hiding empty parts.</li>
+</ol></div>
+<div><h3>Class drawing (step 2)</h3><ol>
+<li>Double-click a row to edit it. Enter adds the next row, Delete removes it, Alt+arrows move it. <code>+name: Type</code> is understood.</li>
+<li>Drop a line between two classes and a small menu of six pictures appears to choose the relationship. You can change it later.</li>
+<li>Our quick-add arrows (already like VP's catalog) offer "Subclass", "Part", "Has" and "Linked class".</li>
+<li>Click near a line end to choose 1, 0..1, 0..* or 1..*.</li>
+<li>Select two classes and pick a relationship to connect them.</li>
+</ol></div>
+<div><h3>Sequence output (step 3)</h3><ol>
+<li>A layout of its own, by time: heads in a row, one row per message.</li>
+<li>Call, return, async and self-loop looks.</li>
+<li>Activation bars worked out from each call and its return.</li>
+<li>Frames with a tab and a guard, alt cases split by a dashed line, nesting.</li>
+<li>Notes on their own row, person and database heads.</li>
+</ol></div>
+<div><h3>Sequence drawing (step 4)</h3><ol>
+<li>Drag from lifeline to lifeline to put a message at that height, then type its label.</li>
+<li>Drag down one lifeline for a self-message.</li>
+<li>Drag a message up or down to reorder it (or Ctrl+Shift+arrows).</li>
+<li>Right-click to wrap in alt, loop, opt or par, add a note, or add a return.</li>
+<li>Drag from a lifeline into empty space to get a new participant plus a message. Add or move participants.</li>
+</ol></div>
+</div>
+</div>
+</section>
+
+<section class="band" id="dsl">
+<div class="wrap">
+<h2>DSL questions to decide</h2>
+<p>Options for how each thing could be written, mostly inspired by D2. <span class="pick">Red</span> marks my suggestion. Each choice gets an ADR when its step starts.</p>
+<div class="q"><h3>1. Fields and methods</h3><ul>
+<li class="pick">Lists, with no grammar change: <code>fields: ["-id: int", "+name: string"]</code> and <code>methods: ["+placeOrder(): Order"]</code></li>
+<li>Quoted keys, like D2: <code>"+name": string</code></li>
+<li>Member lines, like PlantUML: <code>+ name: string</code> straight in the body (needs a new grammar rule)</li></ul></div>
+<div class="q"><h3>2. Relationship type</h3><ul>
+<li class="pick">A name on the line: <code>order -> line { type: composition }</code>. It sets the line and the heads.</li>
+<li>New arrow signs: <code>&lt;|--</code>, <code>*--</code>, <code>o--</code>, <code>..&gt;</code>. Short, but cryptic.</li>
+<li>Heads spelled out, like D2: <code>target-arrowhead: { shape: diamond, filled: true }</code>. Good alongside the first option, for other kinds of diagram.</li></ul></div>
+<div class="q"><h3>3. End numbers (multiplicities)</h3><ul>
+<li class="pick"><code>{ from-label: "1", to-label: "0..*" }</code>: neutral words that also serve other diagrams</li>
+<li>D2: <code>source-arrowhead: "1"</code></li>
+<li>Inline, like Mermaid: <code>customer "1" -> "0..*" order</code> (grammar change)</li></ul></div>
+<div class="q"><h3>4. Message order</h3><ul>
+<li class="pick">The order of the lines inside a sequence block is the order of time, as in D2. Inserting is just a new line.</li>
+<li>Numbers: <code>{ order: 3 }</code>. Every insert renumbers.</li>
+<li>A separate view over the existing elements (design.md "Later"). This combines well with the first option.</li></ul></div>
+<div class="q"><h3>5. Call, return, async</h3><ul>
+<li class="pick"><code>type: return</code> or <code>type: async</code> on the message, with a call as the default</li>
+<li>New arrow signs: <code>--&gt;</code> and <code>-&gt;&gt;</code>, like Mermaid</li>
+<li>Style only (<code>stroke-dash</code>). That loses the meaning.</li></ul></div>
+<div class="q"><h3>6. Fragments (alt, loop, opt)</h3><ul>
+<li class="pick">Nested blocks, like D2 groups: <code>check = alt "password ok" { ... }</code> then <code>else "wrong password" { ... }</code></li>
+<li>Keywords, like PlantUML: <code>alt … else … end</code></li>
+<li>A frame that names its first and last message. Fragile.</li></ul></div>
+<div class="q"><h3>7. Activation bars</h3><ul>
+<li class="pick">Worked out on their own from a call and its return, so there is nothing to write</li>
+<li>D2 spans: <code>auth.t</code></li>
+<li><code>activate auth</code> and <code>deactivate auth</code> lines (PlantUML)</li></ul></div>
+</div>
+</section>
+
+<section class="band" id="gaps">
+<div class="wrap">
+<h2>Gaps in Abstractify today</h2>
+<div class="scroll"><table>
+<thead><tr><th>Part</th><th>What is missing</th></tr></thead>
+<tbody>
+<tr><td>Language</td><td>Shapes accept only a fixed list of keys, so there is nowhere to put fields or methods. A line knows only its direction. Its <code>type</code> is free text that changes nothing in the drawing. There are no end numbers and no message order.</td></tr>
+<tr><td>Drawing</td><td>The class shape is a box split into empty thirds, with no rows. Every line gets the same closed arrowhead: no triangles, no diamonds, no open arrows.</td></tr>
+<tr><td>Layout</td><td>Everything goes through the graph layout (ELK), top to bottom. Lifeline, activation and fragment are plain boxes, and messages are ordinary lines between boxes. Nothing knows that time runs down. Kept hand positions would fight a time order.</td></tr>
+<tr><td>Editor</td><td>No row editing, no relationship choice, no message insert or reorder. Good base: the quick-add arrows already create a connected shape in empty space.</td></tr>
+<tr><td>Issues</td><td>#48 (class box from fields and methods) is step 1. #27 (sequence diagrams as views) is steps 3 and 4. #49 (more palettes) is separate.</td></tr>
+</tbody></table></div>
+<p class="mute">Method: hands-on in draw.io and sequencediagram.org (no sign-in), StarUML and Visual Paradigm user guides summarized, examples rendered by each tool's own engine through kroki.io. Full notes: <code>docs/research/uml-sequence-study.md</code>.</p>
+</div>
+</section>
+
+</body>
+</html>

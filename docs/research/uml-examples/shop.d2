@@ -1,0 +1,65 @@
+direction: right
+Customer: {
+  shape: class
+  -id: int
+  +name: string
+  +placeOrder(): Order
+}
+Order: {
+  shape: class
+  -id: int
+  -date: Date
+  +total(): Money
+  +addLine(p Product, qty int)
+}
+OrderLine: {
+  shape: class
+  -qty: int
+  +subtotal(): Money
+}
+Product: {
+  shape: class
+  -sku: string
+  #price: Money
+}
+Payment: {
+  shape: class
+  label: "<<abstract>>\nPayment"
+  #amount: Money
+  +pay(): bool
+}
+CardPayment: {
+  shape: class
+  -cardNo: string
+  +pay(): bool
+}
+CashPayment: {
+  shape: class
+  -tendered: Money
+  +pay(): bool
+}
+Payable: {
+  shape: class
+  label: "<<interface>>\nPayable"
+  +pay(): bool
+}
+Customer -> Order: places {
+  source-arrowhead: 1
+  target-arrowhead: "0..*"
+}
+Order -> OrderLine: {
+  source-arrowhead: {shape: diamond; style.filled: true}
+  target-arrowhead: "1..*"
+}
+OrderLine -> Product: {
+  source-arrowhead: "0..*"
+  target-arrowhead: 1
+}
+Order -> Payment: {
+  source-arrowhead: {shape: diamond; label: 1}
+  target-arrowhead: "0..*"
+}
+CardPayment -> Payment: {target-arrowhead: {shape: triangle; style.filled: false}}
+CashPayment -> Payment: {target-arrowhead: {shape: triangle; style.filled: false}}
+Payment -> Payable: {style.stroke-dash: 4; target-arrowhead: {shape: triangle; style.filled: false}}
+Order -> Product: uses {style.stroke-dash: 4}

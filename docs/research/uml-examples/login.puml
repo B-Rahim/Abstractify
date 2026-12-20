@@ -1,0 +1,27 @@
+@startuml
+actor User
+participant Browser
+participant AuthService
+database Database
+User -> Browser : enter credentials
+Browser -> AuthService : login(user, pw)
+activate AuthService
+AuthService -> AuthService : hash(pw)
+AuthService -> Database : findUser(user)
+activate Database
+Database --> AuthService : row
+deactivate Database
+alt password ok
+  AuthService --> Browser : token
+  AuthService ->> Database : logLogin(user)
+else wrong password
+  AuthService --> Browser : 401 error
+end
+deactivate AuthService
+loop for each widget
+  Browser -> AuthService : loadWidget()
+  AuthService --> Browser : widget
+end
+note right of Browser : session kept in memory
+Browser --> User : show dashboard
+@enduml

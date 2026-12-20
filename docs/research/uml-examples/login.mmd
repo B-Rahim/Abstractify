@@ -1,0 +1,23 @@
+sequenceDiagram
+  actor User
+  participant Browser
+  participant AuthService
+  participant Database
+  User->>Browser: enter credentials
+  Browser->>+AuthService: login(user, pw)
+  AuthService->>AuthService: hash(pw)
+  AuthService->>+Database: findUser(user)
+  Database-->>-AuthService: row
+  alt password ok
+    AuthService-->>Browser: token
+    AuthService-)Database: logLogin(user)
+  else wrong password
+    AuthService-->>Browser: 401 error
+  end
+  deactivate AuthService
+  loop for each widget
+    Browser->>AuthService: loadWidget()
+    AuthService-->>Browser: widget
+  end
+  Note right of Browser: session kept in memory
+  Browser-->>User: show dashboard
