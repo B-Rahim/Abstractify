@@ -590,11 +590,17 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
   const userMoved = useRef(false);
   const latest = useRef(view);
   latest.current = view;
+  /** Fit the view; one with no shapes yet (a sequence with only a frame) fits its own size. */
+  const fitAll = () => {
+    const v = latest.current;
+    if (v.nodes.length) void flow.fitView({ padding: 0.06, maxZoom: 1.1 });
+    else void flow.fitBounds({ x: 0, y: 0, width: v.width, height: v.height }, { padding: 0.06 });
+  };
   useEffect(() => {
     const fit = (animate: boolean) => {
       const target = centerOn ? latest.current.nodes.find((n) => n.id === centerOn) : undefined;
       if (target && interactive) void flow.fitView({ nodes: [{ id: target.id }], padding: 1.4, maxZoom: 1.1, duration: animate ? 250 : 0 });
-      else void flow.fitView({ padding: 0.06, maxZoom: 1.1 });
+      else fitAll();
     };
     const t = setTimeout(() => fit(true), 30);
     const ro = new ResizeObserver(() => !userMoved.current && fit(false));
@@ -812,7 +818,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
       >
         {/* With the grid on, it is drawn as lines (draw.io): what is snapped to is what is seen. */}
         {interactive && (editing && grid ? <Background variant={BackgroundVariant.Lines} gap={GRID} lineWidth={0.5} color="color-mix(in srgb, var(--grid) 60%, transparent)" bgColor="var(--bg)" /> : <Background variant={BackgroundVariant.Dots} gap={GRID} size={1.2} color="var(--grid)" bgColor="var(--bg)" />)}
-        {interactive && <Controls showInteractive={false} position="bottom-left" />}
+        {interactive && <Controls showInteractive={false} position="bottom-left" onFitView={() => !latest.current.nodes.length && fitAll()} />}
         {editing && <ToolBar tool={tool} onTool={setTool} grid={grid} onGrid={toggleGrid} />}
         {(hints.guides.length > 0 || hints.gaps.length > 0) && <Guides guides={hints.guides} gaps={hints.gaps} />}
         {/* Stays mounted while an end is dragged: the handle holds the pointer capture. */}

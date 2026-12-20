@@ -1158,7 +1158,7 @@ export function App({ ws }: { ws: Workspace }) {
                 <b>An empty page.</b> Drag a shape from the left onto it to start.
               </div>
             )}
-            {editing && view?.sequence && !view.nodes.some((n) => n.lifeline) && (
+            {editing && view?.sequence && !view.nodes.length && !view.sequence.fragments.length && (
               <div className="canvas-empty" role="status">
                 <b>An empty sequence.</b> Drag a <b>Participant</b> or an <b>Actor</b> from the left onto it to start.
               </div>

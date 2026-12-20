@@ -21,6 +21,14 @@ describe('sequence diagrams', () => {
     expect(bad.diagnostics.map(formatDiagnostic)).toEqual([expect.stringContaining('unknown page type `sequense`. Did you mean `sequence`?')]);
   });
 
+  it('shows a frame dropped on a sequence with no participants yet', async () => {
+    const p = build('s = sequence "S" {\n  f = loop "again" {}\n}\n');
+    const { views } = await layoutDiagram(p.diagrams[0]!, undefined);
+    const f = views.find((x) => x.id === 's')!.sequence!.fragments[0]!;
+    for (const n of [f.x, f.y, f.width, f.height]) expect(Number.isFinite(n)).toBe(true);
+    expect(f.width).toBeGreaterThan(100);
+  });
+
   it('reads message kinds and refuses a misspelt one', () => {
     const p = build('s = sequence {\n a = rectangle\n b = rectangle\n a -> b "x" { message: return }\n a -> b { message: retrun }\n}');
     expect(p.diagrams[0]!.connections[0]!.message).toBe('return');

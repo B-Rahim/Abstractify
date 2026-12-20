@@ -182,9 +182,15 @@ export function layoutSequence(diagram: Diagram, seqPath: string): View {
         const lo = cols.length ? Math.min(...cols) : 0;
         const hi = cols.length ? Math.max(...cols) : 0;
         const guards = Math.max(0, ...frame.parts.map((p) => (p.guard ? textWidth(`[${p.guard}]`, true) : 0)));
-        frame.x = xs[lo]! - Math.max(36, widthOf(parts[lo]!) / 2 - 10);
-        const right = xs[hi]! + Math.max(36, widthOf(parts[hi]!) / 2 - 10) + (rightRoom[hi] && hi === parts.length - 1 ? rightRoom[hi]! : 0);
-        frame.width = Math.max(right - frame.x, frame.tab.width + guards + 30);
+        if (parts.length) {
+          frame.x = xs[lo]! - Math.max(36, widthOf(parts[lo]!) / 2 - 10);
+          const right = xs[hi]! + Math.max(36, widthOf(parts[hi]!) / 2 - 10) + (rightRoom[hi] && hi === parts.length - 1 ? rightRoom[hi]! : 0);
+          frame.width = Math.max(right - frame.x, frame.tab.width + guards + 30);
+        } else {
+          // No participants yet (a new sequence page): the frame still shows, across the page.
+          frame.x = PAD;
+          frame.width = Math.max(EMPTY_W - 2 * PAD, frame.tab.width + guards + 30);
+        }
         decor.fragments.push(frame);
       }
     }
