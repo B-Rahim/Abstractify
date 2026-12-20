@@ -26,7 +26,7 @@ import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRe
 import { segmentHandles, slideSegment, type Pt } from './bends';
 import { GRID, snapBox, snapResize, type Box, type Gap, type Guide } from './snap';
 import { dropParent, key, type Anchor, type Arrow, type ConnectionInfo, type ElementInfo, type View, type ViewNode, type ViewerBundle } from './data';
-import { labelInsets, ShapeOutline } from './shapes';
+import { labelInsets, ShapeOutline, SILENT_SHAPES } from './shapes';
 
 interface CanvasActions {
   open(nodeId: string): void;
@@ -114,7 +114,7 @@ export const ARROW_MIME = 'application/x-abstractify-arrow';
 export function connectionPoints(shape: string): Anchor[] {
   const three = [0.25, 0.5, 0.75];
   const per: Partial<Record<Anchor['side'], number[]>> =
-    ['circle', 'oval', 'diamond', 'hexagon', 'person', 'or', 'sum', 'sort', 'cross'].includes(shape) ? { top: [0.5], right: [0.5], bottom: [0.5], left: [0.5] }
+    ['circle', 'oval', 'diamond', 'hexagon', 'person', 'or', 'sum', 'sort', 'cross', 'initial', 'final', 'destroy', 'actor'].includes(shape) ? { top: [0.5], right: [0.5], bottom: [0.5], left: [0.5] }
     : shape === 'parallelogram' ? { top: three, bottom: three }
     : shape === 'manual-input' ? { right: three, bottom: three, left: [0.5, 0.75] }
     : shape === 'loop-limit' ? { top: [0.5], right: [0.5, 0.75], bottom: three, left: [0.5, 0.75] }
@@ -894,7 +894,7 @@ function AbsNode({ id, data, width: liveW, height: liveH }: NodeProps<Node<NodeD
 
   if (node.role === 'frame') {
     return (
-      <div className={cls} style={frameStyle(style)}>
+      <div className={`${cls}${info?.shape === 'fragment' ? ' frame-fragment' : ''}`} style={frameStyle(style)}>
         {handles}
         <div className="frame-title">
           {collapse}
@@ -924,19 +924,21 @@ function AbsNode({ id, data, width: liveW, height: liveH }: NodeProps<Node<NodeD
   const strokeWidth = Number(style['stroke-width'] ?? (node.role === 'block' ? 1.6 : 1.3));
   const dash = style['stroke-dash'] !== undefined ? String(style['stroke-dash']) : undefined;
   const radius = style['border-radius'] !== undefined ? Number(style['border-radius']) : undefined;
-  const ins = labelInsets(shape);
+  const ins = labelInsets(shape, node.height);
+  const silent = SILENT_SHAPES.has(shape) && editing?.renaming !== node.id;
   const sub = [kindText(info), info?.tech].filter(Boolean).join(' · ');
   const textStyle: React.CSSProperties = {
     paddingTop: ins.top,
     paddingBottom: ins.bottom,
     paddingLeft: ins.side,
     paddingRight: ins.side,
+    ...(ins.start ? { alignItems: 'flex-start', justifyContent: 'flex-start', textAlign: 'start' } : {}),
   };
   // On the label itself: its own CSS size and weight would win over inherited ones.
   const look = textLook(style);
 
   return (
-    <div className={cls} style={{ opacity: style.opacity !== undefined ? Number(style.opacity) : undefined, ['--tint' as string]: fill }} title={info?.tooltip}>
+    <div className={`${cls} shape-${shape}`} style={{ opacity: style.opacity !== undefined ? Number(style.opacity) : undefined, ['--tint' as string]: fill }} title={info?.tooltip ?? (silent ? node.label : undefined)}>
       {handles}
       <svg className={`shape${style.shadow ? ' shadow' : ''}`} width={node.width} height={node.height} overflow="visible">
         {/* A collapsed block reads as a stack: there is more inside. */}
@@ -947,7 +949,7 @@ function AbsNode({ id, data, width: liveW, height: liveH }: NodeProps<Node<NodeD
         )}
         <ShapeOutline shape={shape} w={node.width} h={node.height} fill="var(--tint)" stroke={stroke} strokeWidth={strokeWidth} dash={dash} radius={radius} />
       </svg>
-      <div className={`node-text ${node.role === 'block' ? 'block-text' : ''}`} style={textStyle}>
+      <div className={`node-text ${node.role === 'block' ? 'block-text' : ''}`} style={textStyle} hidden={silent}>
         {editing?.renaming === node.id ? <RenameBox initial={node.label} typed={editing.renameText} onDone={(v) => editing.rename(node.id, v)} /> : <div className="node-label" style={look}>{node.label}</div>}
         {sub && <div className="node-sub">{sub}</div>}
       </div>

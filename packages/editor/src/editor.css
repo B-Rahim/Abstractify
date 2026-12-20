@@ -69,8 +69,8 @@
 
 /* Shape palette in the explorer: drag a shape onto the canvas. */
 .library { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 6px; }
-.shape-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 4px; padding: 0 10px 10px !important; }
-.shape-grid li { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px 4px; border-radius: 6px; cursor: grab; color: var(--text, inherit); font-size: 11px; text-align: center; line-height: 1.15; }
+.shape-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(48px, 1fr)); gap: 2px; padding: 0 10px 10px !important; }
+.shape-grid li { display: flex; align-items: center; justify-content: center; padding: 4px 2px; border-radius: 6px; cursor: grab; color: var(--text, inherit); }
 .shape-grid li svg { color: var(--muted); overflow: visible; }
 .shape-grid li:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .shape-grid li:hover svg { color: var(--accent); }
@@ -264,8 +264,8 @@ select.p-input { padding: 0 4px; }
 .p-add-btn:disabled { opacity: 0.45; cursor: default; }
 .p-text-link { margin-top: 14px; padding: 0; border: 0; background: none; color: var(--accent); cursor: pointer; font: inherit; font-size: 12.5px; text-decoration: underline; text-underline-offset: 3px; }
 .p-conn-title { font-size: 18px; }
-.library-more { border-top: 1px solid var(--line); padding-top: 6px; }
-.library-more.open .section-toggle .chevron { transform: rotate(90deg); }
+.library-group + .library-group { border-top: 1px solid var(--line); padding-top: 6px; }
+.library-group.open .section-toggle .chevron { transform: rotate(90deg); }
 /* The loose arrow's panel: what it is, and its delete button. */
 .p-note { margin: 0 14px 6px; font-size: 12px; color: var(--muted); line-height: 1.4; }
 .p-delete { align-self: flex-start; margin: 10px 0 4px; color: var(--accent); }

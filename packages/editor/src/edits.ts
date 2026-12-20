@@ -1,4 +1,4 @@
-import { ADVANCED_SHAPES, CORE_SHAPES, findElement, type Diagram, type Project } from '@abstractify/core';
+import { CORE_SHAPES, findElement, SHAPE_CATEGORIES, type Diagram, type Project } from '@abstractify/core';
 
 /**
  * Pure helpers for canvas editing: which frame a drop lands in, fresh ids,
@@ -79,32 +79,44 @@ export function kindChoices(project: Project): KindChoice[] {
 }
 
 /**
- * What the library palette offers: the neutral core shapes, each once, in
- * draw.io's two palettes: General, then Advanced (its symbols). Domain kinds
- * and modules repeat these looks with other colours and meanings; they are
- * reached through the quick picker.
+ * The shapes of the palettes. With a palette name (`Basic`, `Advanced`, `UML`,
+ * `Sequence`: core SHAPE_CATEGORIES), its shapes in order, each under the
+ * name it has there (UML's "Use case" is an oval). With `all`, every core
+ * shape once, under its own name. Domain kinds and modules repeat these looks
+ * with other colours and meanings; they are reached through the quick picker.
  */
-export function shapeChoices(choices: KindChoice[], palette: 'general' | 'advanced' | 'all' = 'all'): KindChoice[] {
-  const order = Object.keys(CORE_SHAPES);
-  const inPalette = (name: string) => palette === 'all' || (palette === 'advanced') === ADVANCED_SHAPES.includes(name);
-  return choices.filter((c) => c.group === 'shape' && inPalette(c.name)).sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name));
+export function shapeChoices(choices: KindChoice[], palette: string = 'all'): KindChoice[] {
+  const byName = new Map(choices.filter((c) => c.group === 'shape').map((c) => [c.name, c]));
+  if (palette === 'all') {
+    const order = Object.keys(CORE_SHAPES);
+    return [...byName.values()].sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name));
+  }
+  const cat = SHAPE_CATEGORIES.find((c) => c.name === palette);
+  return (cat?.items ?? []).flatMap((it) => {
+    const c = byName.get(it.kind);
+    return c ? [{ ...c, ...(it.label ? { label: it.label } : {}) }] : []; // a copy each: the same shape may be in several palettes
+  });
+}
+
+/** Every palette with its shapes (see shapeChoices), in order. */
+export function palettes(choices: KindChoice[]): { name: string; items: KindChoice[] }[] {
+  return SHAPE_CATEGORIES.map((c) => ({ name: c.name, items: shapeChoices(choices, c.name) })).filter((p) => p.items.length);
 }
 
 /**
- * The Kind list of the properties panel: draw.io's General shapes, then its
- * Advanced ones. A domain kind or module is offered only when it is the
- * element's own kind ("Current"), so changing it away stays possible but the
- * list holds no look twice.
+ * The Kind list of the properties panel: the palettes' shapes, each kind once
+ * under its own name, in the first palette that has it. A domain kind or
+ * module is offered only when it is the element's own kind ("Current"), so
+ * changing it away stays possible but the list holds no look twice.
  */
 export function kindGroups(choices: KindChoice[], current: { name: string; label: string }): { label: string; kinds: { name: string; label: string }[] }[] {
-  const general = shapeChoices(choices, 'general');
-  const advanced = shapeChoices(choices, 'advanced');
-  const isShape = [...general, ...advanced].some((c) => c.name === current.name);
-  return [
-    ...(isShape ? [] : [{ label: 'Current', kinds: [current] }]),
-    { label: 'General', kinds: general },
-    { label: 'Advanced', kinds: advanced },
-  ];
+  const seen = new Set<string>();
+  const own = new Map(choices.map((c) => [c.name, c.label]));
+  const groups = SHAPE_CATEGORIES.map((cat) => ({
+    label: cat.name,
+    kinds: cat.items.filter((it) => own.has(it.kind) && !seen.has(it.kind) && seen.add(it.kind)).map((it) => ({ name: it.kind, label: own.get(it.kind)! })),
+  })).filter((g) => g.kinds.length);
+  return [...(seen.has(current.name) ? [] : [{ label: 'Current', kinds: [current] }]), ...groups];
 }
 
 /** Picker search: every word must appear in the label, name or group. */
