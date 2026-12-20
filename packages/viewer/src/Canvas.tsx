@@ -321,6 +321,8 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
     return new Map([...frames.map((n, i) => [n.id, Math.min(i, 49)] as const), ...ordered.filter((n) => n.role !== 'frame').map((n, i) => [n.id, 100 + i] as const)]);
   }, [view, byId]);
 
+  // Bumped after a head is dragged in a sequence: the nodes are rebuilt at their places from the view.
+  const [epoch, setEpoch] = useState(0);
   const nodes: Node<NodeData>[] = useMemo(
     () =>
       view.nodes.map((n) => {
@@ -345,14 +347,16 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
           data,
           zIndex: zOf.get(n.id) ?? 100,
           // Per node, these override the canvas's own settings: they follow the tool too.
-          draggable: selecting && !view.sequence,
+          // In a sequence only a participant's head moves, sideways: its column (ADR-0027).
+          draggable: selecting && (!view.sequence || !!n.lifeline),
           connectable: selecting && !view.sequence,
           // Stubs stand for parts elsewhere, and the frame of the open level is its background.
           selectable: selecting && n.role !== 'stub' && n.element !== view.id,
           selected: picked,
         };
       }),
-    [view, byId, bundle, focus, lit, interactive, editing, chosen, selecting, over, zOf],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [view, byId, bundle, focus, lit, interactive, editing, chosen, selecting, over, zOf, epoch],
   );
 
   // Dragging moves the nodes here; the drop is laid out by the editor and comes back as a new view.
@@ -715,6 +719,16 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
           cancelAnimationFrame(previewFrame.current);
           previewFrame.current = 0;
           if (!d || !editing) return setPreview(undefined);
+          if (view.sequence) {
+            // A participant's head: its column is where the pointer let go, not where snapping left it (ADR-0027).
+            // The heads are then redrawn from the view, so one dropped where nothing changes goes back.
+            setEpoch((x) => x + 1);
+            const vn = view.nodes.find((x) => x.id === node.id);
+            if (!vn?.lifeline) return;
+            const p = pointer(clientOf(e));
+            if (Math.abs(p.x - (vn.x + vn.width / 2)) < 8) return;
+            return editing.move([{ id: node.id, x: Math.round(p.x - vn.width / 2), y: vn.y }]);
+          }
           const moves = dragging.flatMap((n) => {
             const p = absolute(n.id);
             const s0 = d.start.get(n.id);

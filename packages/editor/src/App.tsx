@@ -323,8 +323,19 @@ export function App({ ws }: { ws: Workspace }) {
       return port ? `${name} (${el?.ports?.find((p) => p.id === port)?.label ?? port})` : name;
     };
     return {
-      previewMove: (moves) => ws.previewMove(file, current.view, moves),
+      previewMove: (moves) => (view?.sequence ? undefined : ws.previewMove(file, current.view, moves)),
       move(moves, into) {
+        if (view?.sequence) {
+          // A participant dragged sideways takes the column where it was dropped (ADR-0027).
+          const m = moves[0];
+          const n = m && view.nodes.find((x) => x.id === m.id && x.lifeline);
+          if (!m || !n) return;
+          const center = m.x + n.width / 2;
+          const others = view.nodes.filter((x) => x.lifeline && x.id !== n.id).sort((a, b) => a.x - b.x);
+          const before = others.find((x) => x.x + x.width / 2 > center);
+          ws.edit(file, [{ op: 'moveParticipant', path: n.id, ...(before ? { before: before.id } : {}) }], { status: `moved ${n.label}` });
+          return;
+        }
         const path = into && elementAt(into.node);
         if (!into || !path) return ws.move(file, current.view, moves);
         const r = ws.edit(file, [{ op: 'move', path, parent: into.parent }], {

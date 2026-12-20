@@ -51,6 +51,8 @@ export type EditOp =
   | { op: 'moveMessage'; id: string; at: SequenceSpot }
   /** Puts consecutive messages of one body into a new fragment `name` of `kind` (an `alt` gets one `case`). */
   | { op: 'wrapMessages'; ids: string[]; kind: string; name: string; label?: string }
+  /** Moves a participant's column: its statement goes before participant `before`, or after the last one (ADR-0027). */
+  | { op: 'moveParticipant'; path: string; before?: string }
   /** A note at a place in time, linked to a participant. */
   | { op: 'addNote'; id: string; label: string; on: string; at: SequenceSpot };
 
@@ -620,6 +622,28 @@ function planEdit(idx: Index, op: EditOp): Plan {
       const lbl = op.label !== undefined ? ' ' + quote(op.label) : '';
       const block = op.kind === 'alt' || op.kind === 'par' ? `${op.name} = ${op.kind} {\ncase1 = case${lbl} {\n${body}\n}\n}\n` : `${op.name} = ${op.kind}${lbl} {\n${body}\n}\n`;
       return { text: splice(idx.text, [{ start: ranges[0]!.start, end: ranges[ranges.length - 1]!.end, text: block }]), ...none, expect: { kind: 'paste', roots: [path] } };
+    }
+    case 'moveParticipant': {
+      const el = idx.element(op.path);
+      const seq = el.parent;
+      if (idx.allElements.find((e) => e.path === seq)?.kind !== 'sequence') throw new EditError(`\`${op.path}\` is not a participant of a sequence`);
+      if (op.before === op.path) return { text: idx.text, ...none, expect: { kind: 'remap', map: (p) => p } };
+      const r = idx.stmtRange(el.node);
+      const stmt = el.node.$cstNode!.text;
+      let at: number;
+      if (op.before) {
+        const b = idx.element(op.before);
+        if (b.parent !== seq) throw new EditError(`\`${op.before}\` is not in the same sequence`);
+        at = idx.stmtRange(b.node).start;
+      } else {
+        // After the last participant: right after its statement.
+        const parts = [...idx.elems.values()].filter((e) => e.parent === seq && e.path !== op.path && !FRAGMENT_KINDS.has(e.node.kind) && e.node.kind !== 'note');
+        const last = parts.sort((a, b) => b.node.$cstNode!.offset - a.node.$cstNode!.offset)[0];
+        if (!last) return { text: idx.text, ...none, expect: { kind: 'remap', map: (p) => p } };
+        at = idx.stmtRange(last.node).end;
+      }
+      if (at >= r.start && at <= r.end) return { text: idx.text, ...none, expect: { kind: 'remap', map: (p) => p } };
+      return { text: splice(idx.text, [{ ...r, text: '' }, { start: at, end: at, text: `${stmt}\n` }]), ...none, expect: { kind: 'remap', map: (p) => p } };
     }
     case 'addNote': {
       checkId(op.id);

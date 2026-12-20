@@ -63,4 +63,5 @@ As in sequencediagram.org and Visual Paradigm:
 - Shapes in a sequence are renamed but not dragged: their places come from the order.
 - New edits in core: `insertMessage` and `addNote` at a place in time (`{ owner, before }`), `moveMessage` and `wrapMessages`. The layout reports these places (`sequence.slots`), so a drop height maps to a place in the text.
 - A call that is never answered ends its bar at the participant's last message after it, or right after the call.
-- Not done: dragging a participant sideways to move its column, and wrapping several selected messages at once (a frame takes one message, and more can be dragged into it).
+- **Drag a participant's head sideways** to move its column (`moveParticipant`): it goes where the pointer lets go, and a drop that changes nothing puts it back.
+- Not done: wrapping several selected messages at once (a frame takes one message, and more can be dragged into it).

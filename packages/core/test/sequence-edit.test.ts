@@ -55,3 +55,13 @@ describe('sequence edits', () => {
     expect(r.ok).toBe(false);
   });
 });
+
+describe('moving a participant', () => {
+  const order = (text: string) => buildProject({ ...project, files: [{ file: 'login.abs', text }] }).diagrams[0]!.elements[0]!.children.filter((c) => !['alt', 'loop', 'note'].includes(c.kind)).map((c) => c.id);
+  it('moves a column left, to the end, and keeps the messages', () => {
+    expect(order(run({ op: 'moveParticipant', path: 'login.db', before: 'login.browser' }).text)).toEqual(['user', 'db', 'browser', 'auth']);
+    const end = run({ op: 'moveParticipant', path: 'login.user' });
+    expect(order(end.text)).toEqual(['browser', 'auth', 'db', 'user']);
+    expect(labels(end.text)).toEqual(labels(TEXT));
+  });
+});
