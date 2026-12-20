@@ -12,6 +12,8 @@ export interface View {
   edges: ViewEdge[];
   /** Loose arrows drawn on the canvas (layout only, not in the DSL). */
   arrows?: Arrow[];
+  /** Draw order, once the user changed it: every node id back to front, a container right before its contents (order.ts). */
+  order?: string[];
 }
 
 export type NodeRole =

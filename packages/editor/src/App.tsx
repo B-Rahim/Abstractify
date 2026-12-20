@@ -1,12 +1,14 @@
 import type { Diagnostic, EditOp, Element } from '@abstractify/core';
+import type { OrderChange } from '@abstractify/layout';
 import { Details, Search } from '@abstractify/viewer/app';
-import { ARROW_MIME, Canvas, KIND_MIME, type CanvasEditing } from '@abstractify/viewer/canvas';
+import { ARROW_MIME, Canvas, KIND_MIME, type CanvasEditing, type ContextTarget } from '@abstractify/viewer/canvas';
 import { key, readHash, writeHash, type ArrowEnd, type Place } from '@abstractify/viewer/data';
 import { ShapeOutline } from '@abstractify/viewer/shapes';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BottomPanel, type PanelTab } from './BottomPanel';
 import type { TextFocus } from './DslEditor';
 import { childIds, kindChoices, matchKinds, parentOf, shapeChoices, slug, uniqueId, type KindChoice } from './edits';
+import { ContextMenu, type MenuItem } from './ContextMenu';
 import type { AnchorSet } from './model';
 import type { Workspace } from './workspace';
 
@@ -42,6 +44,9 @@ export function App({ ws }: { ws: Workspace }) {
   /** Nodes selected along with the main selection (box select, Shift-click), in the view they were picked in. */
   const [also, setAlso] = useState<{ view: string; ids: string[] }>();
   const [renaming, setRenaming] = useState<string>();
+  /** What was typed on a selected shape to start renaming it (draw.io), if it started that way. */
+  const [renameText, setRenameText] = useState<string>();
+  const [menu, setMenu] = useState<{ target: ContextTarget; screen: { x: number; y: number } }>();
   const [picker, setPicker] = useState<{ screen: { x: number; y: number }; at: { x: number; y: number }; parent: string }>();
   /** Elements created here and not named yet: naming them also sets their id. */
   const fresh = useRef(new Set<string>());
@@ -198,6 +203,7 @@ export function App({ ws }: { ws: Workspace }) {
     setSelectedEdge(undefined);
     setSelectedArrow(undefined);
     setRenaming(undefined);
+    setMenu(undefined);
   }, [current.file, current.view]);
 
   const editing: CanvasEditing | undefined = useMemo(() => {
@@ -301,12 +307,14 @@ export function App({ ws }: { ws: Workspace }) {
       },
       paneDoubleClick: (at, parent, screen) => setPicker({ at, parent, screen }),
       renaming,
+      renameText,
       startRename: (id) => {
         const n = view?.nodes.find((x) => x.id === id);
-        if (n?.element && n.role !== 'stub') setRenaming(id);
+        if (n?.element && n.role !== 'stub') (setRenameText(undefined), setRenaming(id));
       },
       rename(id, label) {
         setRenaming(undefined);
+        setRenameText(undefined);
         const path = elementAt(id);
         if (!path || label === undefined) return;
         const name = label.trim();
@@ -345,6 +353,25 @@ export function App({ ws }: { ws: Workspace }) {
         select(main);
         setAlso({ view: current.view, ids: top.filter((id) => id !== main) });
       },
+      contextMenu(target, screen) {
+        // Right-click acts on what is under the pointer: it becomes the selection unless it already is part of it (draw.io).
+        if (target.kind === 'node' && !selection.includes(target.id)) {
+          const n = view?.nodes.find((x) => x.id === target.id);
+          if (!n?.element || n.role === 'stub') return;
+          setSelectedEdge(undefined);
+          setSelectedArrow(undefined);
+          select(target.id);
+        } else if (target.kind === 'edge') {
+          select(undefined);
+          setSelectedArrow(undefined);
+          setSelectedEdge(target.id);
+        } else if (target.kind === 'arrow') {
+          select(undefined);
+          setSelectedEdge(undefined);
+          setSelectedArrow(target.id);
+        }
+        setMenu({ target, screen });
+      },
       toggleCollapse(id) {
         const path = elementAt(id);
         const info = elementOf(path);
@@ -356,7 +383,15 @@ export function App({ ws }: { ws: Workspace }) {
         ws.edit(file, [{ op: 'setAttribute', path, key: 'collapsed', ...(value !== undefined ? { value } : {}) }], { status: `${collapse ? 'collapsed' : 'expanded'} ${info.label}` });
       },
     };
-  }, [editable, view, ws, file, current.view, current.selected, elementOf, follow, create, renaming, selectedEdge, selectedArrow, select, diagramModel, selection]);
+  }, [editable, view, ws, file, current.view, current.selected, elementOf, follow, create, renaming, renameText, selectedEdge, selectedArrow, select, diagramModel, selection]);
+
+  /** Parts of the selection that can be ordered, nudged or renamed: not stubs, not the frame of the open level. */
+  const editableSelection = useMemo(() => selection.filter((id) => {
+    const n = nodeOf(id);
+    return !!n?.element && n.role !== 'stub' && n.element !== current.view;
+  }), [selection, nodeOf, current.view]);
+  const reorder = useCallback((how: OrderChange) => editing && editableSelection.length > 0 && ws.reorder(file, current.view, editableSelection, how), [editing, editableSelection, ws, file, current.view]);
+  const selectAll = useCallback(() => editing?.setSelection((view?.nodes ?? []).filter((n) => n.element && n.role !== 'stub' && n.element !== current.view).map((n) => n.id)), [editing, view, current.view]);
 
   const remove = useCallback(() => {
     if (!editing) return;
@@ -408,11 +443,42 @@ export function App({ ws }: { ws: Workspace }) {
         setPanel((t) => (t ? undefined : 'dsl'));
         return;
       }
+      if (!typing && editing) {
+        // Draw order (draw.io: Ctrl+Shift+F / Ctrl+Shift+B; Figma: Ctrl+] / Ctrl+[).
+        const order: OrderChange | undefined = !mod ? undefined : e.shiftKey && e.code === 'KeyF' ? 'front' : e.shiftKey && e.code === 'KeyB' ? 'back' : !e.shiftKey && e.code === 'BracketRight' ? 'forward' : !e.shiftKey && e.code === 'BracketLeft' ? 'backward' : undefined;
+        if (order) {
+          e.preventDefault();
+          reorder(order);
+          return;
+        }
+        if (mod && !e.shiftKey && e.code === 'KeyA') {
+          e.preventDefault();
+          selectAll();
+          return;
+        }
+        // Arrow keys nudge the selection: 1 px, 10 px with Shift (draw.io).
+        const dir = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, [number, number]>)[e.key];
+        if (dir && !mod && !e.altKey && (editableSelection.length || selectedArrow)) {
+          e.preventDefault();
+          const step = e.shiftKey ? 10 : 1;
+          if (selectedArrow) ws.arrows(file, current.view, { op: 'move', id: selectedArrow, dx: dir[0] * step, dy: dir[1] * step });
+          else ws.nudge(file, current.view, editableSelection, dir[0] * step, dir[1] * step);
+          return;
+        }
+        // Typing on one selected shape starts editing its label with that character (draw.io).
+        if (!mod && !e.altKey && e.key.length === 1 && e.key !== ' ' && editableSelection.length === 1 && selection.length === 1 && !renaming) {
+          e.preventDefault();
+          setRenameText(e.key);
+          setRenaming(editableSelection[0]);
+          return;
+        }
+      }
       if ((e.key === 'k' && (e.ctrlKey || e.metaKey)) || (e.key === '/' && !typing)) {
         e.preventDefault();
         searchRef.current?.focus();
       } else if (e.key === 'Escape') {
         if (typing) (e.target as HTMLInputElement).blur();
+        else if (menu) setMenu(undefined);
         else if (picker) setPicker(undefined);
         else if (selectedArrow) setSelectedArrow(undefined);
         else if (selectedEdge) setSelectedEdge(undefined);
@@ -432,7 +498,43 @@ export function App({ ws }: { ws: Workspace }) {
     };
     addEventListener('keydown', onKey);
     return () => removeEventListener('keydown', onKey);
-  }, [current, select, up, open, nodeOf, picker, selectedEdge, selectedArrow, editing, remove, travel]);
+  }, [current, select, up, open, nodeOf, picker, selectedEdge, selectedArrow, editing, remove, travel, menu, reorder, selectAll, editableSelection, selection, renaming, ws, file]);
+
+  /** The right-click menu's items, for what was clicked (draw.io's menu, trimmed to what the editor can do). */
+  const menuItems = useMemo((): MenuItem[] => {
+    if (!menu) return [];
+    const t = menu.target;
+    const del: MenuItem = { label: 'Delete', shortcut: 'Del', run: remove };
+    if (t.kind === 'edge' || t.kind === 'arrow') return [del];
+    if (t.kind === 'pane') {
+      return [
+        { label: 'Add a shape here…', shortcut: 'Double-click', run: () => setPicker({ at: t.at, parent: t.parent, screen: menu.screen }) },
+        'separator',
+        { label: ws.history.undo ? `Undo ${ws.history.undo}` : 'Undo', shortcut: 'Ctrl+Z', disabled: !ws.history.undo, run: () => travel(true) },
+        { label: ws.history.redo ? `Redo ${ws.history.redo}` : 'Redo', shortcut: 'Ctrl+Y', disabled: !ws.history.redo, run: () => travel(false) },
+        'separator',
+        { label: 'Select all', shortcut: 'Ctrl+A', run: selectAll },
+      ];
+    }
+    const one = editableSelection.length === 1 ? nodeOf(editableSelection[0]) : undefined;
+    const container = !!one && (one.role === 'frame' || one.role === 'block') && one.element !== current.view;
+    const items: MenuItem[] = [];
+    if (one) {
+      items.push({ label: 'Edit label', shortcut: 'F2', run: () => editing?.startRename(one.id) });
+      if (one.drillable) items.push({ label: 'Open this level', shortcut: 'Enter', run: () => open(one.id) });
+      if (container) items.push({ label: one.role === 'frame' ? 'Collapse' : 'Expand here', run: () => editing?.toggleCollapse(one.id) });
+      items.push('separator');
+    }
+    items.push(
+      { label: 'To front', shortcut: 'Ctrl+Shift+F', run: () => reorder('front') },
+      { label: 'To back', shortcut: 'Ctrl+Shift+B', run: () => reorder('back') },
+      { label: 'Bring forward', shortcut: 'Ctrl+]', run: () => reorder('forward') },
+      { label: 'Send backward', shortcut: 'Ctrl+[', run: () => reorder('backward') },
+      'separator',
+      del,
+    );
+    return items;
+  }, [menu, remove, ws.history, travel, selectAll, editableSelection, nodeOf, current.view, editing, open, reorder]);
 
   const crumbs = useMemo(() => {
     const out = [{ label: bundle.diagrams.find((d) => d.file === current.file)?.title || current.file, view: '' }];
@@ -533,6 +635,7 @@ export function App({ ws }: { ws: Workspace }) {
               </div>
             )}
             <div className="canvas-wrap">{view && <Canvas key={key(current.file, current.view)} bundle={bundle} view={view} selected={current.selected} hovered={hovered} actions={actions} centerOn={centerOn} editing={editing} />}</div>
+            {menu && menuItems.length > 0 && <ContextMenu items={menuItems} screen={menu.screen} onClose={() => setMenu(undefined)} />}
             {picker && (
               <Picker
                 choices={choices}

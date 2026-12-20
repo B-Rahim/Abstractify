@@ -1,5 +1,5 @@
 import type { EditOp, EditResult } from '@abstractify/core';
-import type { Anchor, NodeMove, View } from '@abstractify/layout';
+import type { Anchor, NodeMove, OrderChange, View } from '@abstractify/layout';
 import { useEffect, useRef, useState } from 'react';
 import { loadSnapshot, watchChanges, writeFile } from './api';
 import { EditorModel, type ArrowChange, type ModelState, type Placement } from './model';
@@ -19,6 +19,10 @@ export interface Workspace extends ModelState {
   anchor(file: string, view: string, edgeId: string, end: 'source' | 'target', anchor: Anchor | undefined): void;
   /** Changes the loose arrows of a view (layout only); returns an added arrow's id. */
   arrows(file: string, view: string, change: ArrowChange): string | undefined;
+  /** Moves nodes by a few pixels (arrow keys); a run of nudges is one undo step. */
+  nudge(file: string, view: string, ids: string[], dx: number, dy: number): void;
+  /** Changes the draw order of nodes among their siblings (layout only). */
+  reorder(file: string, view: string, ids: string[], how: OrderChange): void;
   /** A file's current text (what the DSL panel shows). */
   text(file: string): string | undefined;
   /** The project's DSL files. */
@@ -92,6 +96,8 @@ export function useWorkspace(): { ws?: Workspace; error?: string } {
       resize: (file, view, id, rect) => m.resize(file, view, id, rect),
       anchor: (file, view, edgeId, end, anchor) => m.anchor(file, view, edgeId, end, anchor),
       arrows: (file, view, change) => m.arrows(file, view, change),
+      reorder: (file, view, ids, how) => m.reorder(file, view, ids, how),
+      nudge: (file, view, ids, dx, dy) => m.nudge(file, view, ids, dx, dy),
       text: (file) => m.text(file),
       fileNames: () => m.fileNames(),
       type: (file, text) => m.type(file, text),

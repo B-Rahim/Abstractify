@@ -1,5 +1,5 @@
 import { applyEdits, buildProject, type Diagnostic, type EditOp, type EditResult, type Project, type SourceFile } from '@abstractify/core';
-import { addArrow, applyIdDeltas, buildBundle, moveArrow, moveNodes, removeArrows, resizeNode, setAnchor, setArrowEnd, upgradeSidecar, type Anchor, type ArrowEnd, type NodeMove, type Sidecar, type View, type ViewerBundle } from '@abstractify/layout';
+import { addArrow, applyIdDeltas, buildBundle, moveArrow, moveNodes, removeArrows, reorderNodes, resizeNode, setAnchor, type OrderChange, setArrowEnd, upgradeSidecar, type Anchor, type ArrowEnd, type NodeMove, type Sidecar, type View, type ViewerBundle } from '@abstractify/layout';
 import type { Change, LayoutFor, Snapshot, WriteResult } from './api';
 
 /** Layout sidecar of a diagram file: `system.abs` → `system.layout.json` (as the CLI names it). */
@@ -33,14 +33,14 @@ interface Step {
   layout: Sidecar | undefined;
   /** What the change was, for the status line ("added Cache"). */
   label: string;
-  /** Typing in the DSL panel: steps close together merge into one. */
-  typing: boolean;
+  /** Repeated changes of one kind (typing, arrow-key nudges): steps close together merge into one. */
+  merge?: 'typing' | 'nudge';
   at: number;
 }
 
 /** Undo steps kept; older ones are forgotten. */
 export const HISTORY_LIMIT = 200;
-/** Typing in the DSL panel within this many ms of the last keystroke is one undo step. */
+/** Typing in the DSL panel (or nudging with the arrow keys) within this many ms of the last key is one undo step. */
 export const TYPING_MERGE_MS = 1000;
 /** Typing is built, laid out and saved once the keys have been still this long. */
 export const TYPING_IDLE_MS = 300;
@@ -258,7 +258,7 @@ export class EditorModel {
       if (this.state) this.publish({ ...this.state, status: verb === 'undid' ? 'nothing to undo' : 'nothing to redo' });
       return undefined;
     }
-    to.push(this.stepOf(step.file, step.label, false));
+    to.push(this.stepOf(step.file, step.label));
     this.putText(step.file, step.text, step.layout);
     // Drops still waiting to be placed belong to the change being taken back or redone.
     this.pending = this.pending.filter((p) => p.file !== step.file);
@@ -266,20 +266,20 @@ export class EditorModel {
     return { file: step.file, label: step.label };
   }
 
-  private stepOf(file: string, label: string, typing: boolean): Step {
-    return { file, text: this.files.get(file) ?? '', layout: this.sidecars[file], label, typing, at: Date.now() };
+  private stepOf(file: string, label: string, merge?: Step['merge']): Step {
+    return { file, text: this.files.get(file) ?? '', layout: this.sidecars[file], label, ...(merge ? { merge } : {}), at: Date.now() };
   }
 
   /** Remembers a file as it is now, before a change: Undo comes back here. A new change clears Redo. */
-  private record(file: string, label: string, typing = false): void {
+  private record(file: string, label: string, merge?: Step['merge']): void {
     const top = this.undoSteps[this.undoSteps.length - 1];
     const now = Date.now();
     this.redoSteps = [];
-    if (typing && top?.typing && top.file === file && now - top.at < TYPING_MERGE_MS) {
-      top.at = now; // one step for a run of typing: its start is what Undo comes back to
+    if (merge && top?.merge === merge && top.file === file && now - top.at < TYPING_MERGE_MS) {
+      top.at = now; // one step for a run of keys: its start is what Undo comes back to
       return;
     }
-    this.undoSteps.push(this.stepOf(file, label, typing));
+    this.undoSteps.push(this.stepOf(file, label, merge));
     if (this.undoSteps.length > HISTORY_LIMIT) this.undoSteps.shift();
   }
 
@@ -313,9 +313,9 @@ export class EditorModel {
    * step, then laid out and saved. Every layout edit goes through here, so it
    * can be undone; later ones (draw order, route bends) must too.
    */
-  private changeLayout(file: string, label: string, next: Sidecar): void {
+  private changeLayout(file: string, label: string, next: Sidecar, merge?: Step['merge']): void {
     if (next === this.sidecars[file]) return;
-    this.record(file, label);
+    this.record(file, label, merge);
     this.sidecars[file] = next;
     void this.rebuild(label);
   }
@@ -329,7 +329,7 @@ export class EditorModel {
    */
   type(file: string, text: string): void {
     if (!this.files.has(file) || this.files.get(file) === text) return;
-    this.record(file, `typing in ${file}`, true);
+    this.record(file, `typing in ${file}`, 'typing');
     // Saved with the build below, not on every key.
     if (!this.dirty.has(file)) {
       this.confirmed.set(file, this.sidecars[file]);
@@ -430,6 +430,36 @@ export class EditorModel {
     // Refused: a port (or the frame it leaves inwards) decides where this end attaches.
     if (next === sc) return void this.rebuild('this end attaches through its port, not a point');
     this.changeLayout(file, anchor ? 'attached a connection end' : 'let a connection end float', next);
+  }
+
+  /**
+   * Moves nodes by a few pixels (arrow keys), from where they are in the layout
+   * now, so quick repeats add up. A run of nudges is one undo step.
+   */
+  nudge(file: string, view: string, ids: string[], dx: number, dy: number): void {
+    const sc = this.sidecars[file];
+    const nodes = new Map(sc?.views[view]?.view.nodes.map((n) => [n.id, n]) ?? []);
+    const inside = (id: string): boolean => {
+      for (let p = nodes.get(id)?.parent; p; p = nodes.get(p)?.parent) if (ids.includes(p)) return true;
+      return false;
+    };
+    // A part inside a nudged container goes with it.
+    const moves = ids.flatMap((id) => {
+      const n = nodes.get(id);
+      return n && !inside(id) ? [{ id, x: n.x + dx, y: n.y + dy }] : [];
+    });
+    if (!sc || !moves.length) return;
+    this.changeLayout(file, moves.length > 1 ? `nudged ${moves.length} elements` : 'nudged an element', moveNodes(sc, view, moves), 'nudge');
+  }
+
+  /** Changes the draw order of nodes among their siblings (layout only). */
+  reorder(file: string, view: string, ids: string[], how: OrderChange): void {
+    const sc = this.sidecars[file];
+    const known = new Set(sc?.views[view]?.view.nodes.map((n) => n.id) ?? []);
+    const nodes = ids.filter((id) => known.has(id));
+    if (!sc || !nodes.length) return;
+    const label = { front: 'brought to front', back: 'sent to back', forward: 'brought forward', backward: 'sent backward' }[how];
+    this.changeLayout(file, nodes.length > 1 ? `${label} ${nodes.length} elements` : label, reorderNodes(sc, view, nodes, how));
   }
 
   /** Adds, moves or removes loose arrows (layout only). Returns the id of an added arrow. */

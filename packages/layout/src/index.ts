@@ -4,6 +4,7 @@ import type { View } from './types.js';
 import { measureView } from './measure-view.js';
 import { reconcile } from './reconcile.js';
 import { fitArrows } from './arrows.js';
+import { keepOrder } from './order.js';
 import { buildViewGraph, viewIds, type ViewGraph } from './views.js';
 
 export * from './types.js';
@@ -89,6 +90,8 @@ export async function layoutDiagram(diagram: Diagram, previous?: Sidecar | Sidec
     }
     // Loose arrows are drawings, not structure: they carry over, their attached ends following the nodes.
     if (old?.view.arrows?.length && view !== old.view) view = { ...view, arrows: old.view.arrows };
+    // So is the draw order, for the nodes still there.
+    if (view !== old?.view) view = keepOrder(view, old?.view.order);
     view = fitArrows(view);
     views.push(view);
     sidecar.views[id] = { hash, view, ...(pinned.length ? { pinned } : {}), ...(sized.length ? { sized } : {}) };
@@ -102,13 +105,15 @@ export async function layoutDiagram(diagram: Diagram, previous?: Sidecar | Sidec
  */
 export async function relayoutView(diagram: Diagram, sidecar: Sidecar, viewId: string): Promise<Sidecar> {
   const graph = buildViewGraph(diagram, viewId);
-  const view = await layoutGraph(graph, diagram.file);
+  // The draw order is a choice, not a position: Re-layout keeps it.
+  const view = keepOrder(await layoutGraph(graph, diagram.file), sidecar.views[viewId]?.view.order);
   return { ...sidecar, views: { ...sidecar.views, [viewId]: { hash: structureHash(graph), view } } };
 }
 
 export { moveNodes, resizeNode, setAnchor, applyIdDeltas, type NodeMove } from './edit.js';
 export { anchorPoint, anchorable } from './reconcile.js';
 export { addArrow, fitArrows, moveArrow, removeArrows, setArrowEnd } from './arrows.js';
+export { paintOrder, reorderNodes, type OrderChange } from './order.js';
 
 /**
  * Everything the stored view holds besides coordinates: nodes, roles, labels,
