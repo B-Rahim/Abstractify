@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, watch, writeFileSync, type FSWatcher } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import type { ProjectInput, SourceFile } from '@abstractify/core';
-import { builtinLibraries, readConfig, readSources } from '@abstractify/core/node';
+import { readConfig, readSources } from '@abstractify/core/node';
 
 /**
  * The project folder as the editor sees it (ADR-0012): the files it may read
@@ -127,7 +127,7 @@ export class Workspace {
       }
     }
     return {
-      project: { ...config, files, builtinLibraries: builtinLibraries(), ...(yml !== null ? { configFile: 'abstractify.yml' } : {}) },
+      project: { ...config, files, ...(yml !== null ? { configFile: 'abstractify.yml' } : {}) },
       ...(configError ? { configError } : {}),
       versions,
       sidecars,

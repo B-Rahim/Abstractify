@@ -3,7 +3,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { applyEdits, buildProject, type EditOp } from '@abstractify/core';
-import { builtinLibraries, readConfig } from '@abstractify/core/node';
+import { readConfig } from '@abstractify/core/node';
 import { layoutDiagram, moveNodes, type Sidecar, type View } from '../src/index.js';
 
 const here = import.meta.dirname;
@@ -11,7 +11,7 @@ const dir = join(here, '../../../corpus/irrigation');
 const cfg = readConfig(dir);
 const modules = readFileSync(join(dir, 'modules.abs'), 'utf8');
 const base = readFileSync(join(dir, 'system.abs'), 'utf8');
-const project = (t: string) => ({ name: cfg.name, root: 'system.abs', files: [{ file: 'system.abs', text: t }, { file: 'modules.abs', text: modules }], libraries: cfg.libraries, builtinLibraries: builtinLibraries() });
+const project = (t: string) => ({ name: cfg.name, root: 'system.abs', files: [{ file: 'system.abs', text: t }, { file: 'modules.abs', text: modules }], libraries: cfg.libraries });
 const diagram = (t: string) => buildProject(project(t)).diagrams[0]!;
 
 function svg(v: View, highlight: Set<string>, pinned: Set<string>, moved: Set<string>): string {

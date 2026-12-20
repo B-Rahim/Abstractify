@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { applyEdit as coreEdit, buildProject, walkElements, type AttrValue, type EditOp, type Endpoint, type ProjectInput } from '../src/index.js';
-import { builtinLibraries, readConfig } from '../src/node.js';
+import { readConfig } from '../src/node.js';
 
 export { comments } from '../src/edit.js';
 
@@ -44,7 +44,6 @@ export function projectFor(file: string, text: string): ProjectInput {
       { file: 'modules.abs', text: readFileSync(join(dir, 'modules.abs'), 'utf8') },
     ],
     libraries: cfg.libraries,
-    builtinLibraries: builtinLibraries(),
   };
 }
 

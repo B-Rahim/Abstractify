@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { buildProject, findElement, formatDiagnostic, type Project } from '../src/index.js';
-import { builtinLibraries, loadProject } from '../src/node.js';
+import { readFileSync } from 'node:fs';
+import { loadProject } from '../src/node.js';
+
+// Nothing is built in (ADR-0008): the library mechanism is tested with libraries a project writes.
+const LIBS = { file: 'libraries.abs', text: readFileSync(new URL('./fixtures/libraries.abs', import.meta.url), 'utf8') };
 
 const corpus = (name: string) => new URL(`../../../corpus/${name}/`, import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 
@@ -8,9 +12,8 @@ function build(text: string, extra: Record<string, string> = {}): Project {
   return buildProject({
     name: 't',
     root: 'main.abs',
-    files: [{ file: 'main.abs', text }, ...Object.entries(extra).map(([file, t]) => ({ file, text: t }))],
+    files: [{ file: 'main.abs', text }, LIBS, ...Object.entries(extra).map(([file, t]) => ({ file, text: t }))],
     libraries: ['software', 'hardware'],
-    builtinLibraries: builtinLibraries(),
   });
 }
 
@@ -39,14 +42,19 @@ describe('corpus', () => {
     expect(d.connections).toContainEqual(expect.objectContaining({ from: { path: 'radio', port: 'uart' }, to: { path: 'radio.tx' }, owner: 'radio' }));
   });
 
-  it('applies library kinds, labels and attributes', () => {
+  it('applies tag styles, labels and attributes', () => {
     const p = loadProject(corpus('irrigation'));
     const d = p.diagrams[0]!;
     const db = findElement(d.elements, 'backend.db')!;
-    expect(db).toMatchObject({ kind: 'datastore', kindLabel: 'Data store', shape: 'cylinder', label: 'Telemetry DB', tech: 'TimescaleDB', tags: ['critical'] });
+    expect(db).toMatchObject({ kind: 'cylinder', shape: 'cylinder', label: 'Telemetry DB', tech: 'TimescaleDB', tags: ['store', 'critical'] });
     expect(findElement(d.elements, 'node.pwr')!.collapsed).toBe(true);
     expect(findElement(d.elements, 'node')!.collapsed).toBe(false);
-    expect(d.tagStyles).toEqual({ critical: { 'stroke-width': 3 } });
+    expect(d.tagStyles).toMatchObject({ critical: { 'stroke-width': 3 }, store: { fill: '#dff5f2', stroke: '#0f9488' } });
+  });
+
+  it("applies a project library's kinds", () => {
+    const db = findElement(build('db = datastore "Telemetry DB"').diagrams[0]!.elements, 'db')!;
+    expect(db).toMatchObject({ kind: 'datastore', kindLabel: 'Data store', shape: 'cylinder' });
   });
 });
 
@@ -134,7 +142,7 @@ describe('check errors', () => {
   });
 
   it('reports unknown libraries in the config', () => {
-    const p = buildProject({ name: 't', root: 'main.abs', files: [{ file: 'main.abs', text: '' }], libraries: ['hardwar'], builtinLibraries: builtinLibraries() });
+    const p = buildProject({ name: 't', root: 'main.abs', files: [{ file: 'main.abs', text: '' }, LIBS], libraries: ['hardwar'] });
     expect(p.diagnostics[0]!.message).toContain('Did you mean `hardware`?');
   });
 
@@ -158,7 +166,7 @@ describe('deferred M1 findings', () => {
 
   it('accepts `root: ./x.abs` and backslashes', () => {
     for (const root of ['./main.abs', '.\\main.abs']) {
-      const p = buildProject({ name: 'p', root, files: [{ file: 'main.abs', text: 'a = rectangle\n' }], libraries: [], builtinLibraries: builtinLibraries() });
+      const p = buildProject({ name: 'p', root, files: [{ file: 'main.abs', text: 'a = rectangle\n' }], libraries: [] });
       expect(p.diagnostics).toEqual([]);
       expect(p.root).toBe('main.abs');
     }

@@ -60,14 +60,14 @@ describe('formatText', () => {
   });
 
   it('aligns consecutive one-line declarations', () => {
-    expect(fmt('mcu = rectangle "Controller" { tech: "ESP32" }\nsoil = sensor "Soil"\nvalve = actuator')).toBe(
-      'mcu   = rectangle "Controller" { tech: "ESP32" }\nsoil  = sensor    "Soil"\nvalve = actuator\n',
+    expect(fmt('mcu = rectangle "Controller" { tech: "ESP32" }\nsoil = rounded "Soil"\nvalve = rounded')).toBe(
+      'mcu   = rectangle "Controller" { tech: "ESP32" }\nsoil  = rounded   "Soil"\nvalve = rounded\n',
     );
   });
 
   it('keeps comments with the statement they precede or trail', () => {
-    const src = '# the controller\nmcu = rectangle # main chip\n\n# a sensor\nsoil = sensor\n# end of file\n';
-    expect(fmt(src)).toBe('# the controller\nmcu = rectangle # main chip\n\n# a sensor\nsoil = sensor\n\n# end of file\n');
+    const src = '# the controller\nmcu = rectangle # main chip\n\n# a sensor\nsoil = rounded\n# end of file\n';
+    expect(fmt(src)).toBe('# the controller\nmcu = rectangle # main chip\n\n# a sensor\nsoil = rounded\n\n# end of file\n');
   });
 
   it('moves a connection into the smallest container holding both ends', () => {

@@ -4,18 +4,18 @@ title: "Smart irrigation system"
 node = container "Field node" {
   description: "Solar-powered unit, one per field zone"
 
-  mcu   = mcu      "Controller"    { tech: "ESP32" }
-  soil  = sensor   "Soil moisture" { tech: "Capacitive probe" }
-  rain  = sensor   "Rain gauge"
-  valve = actuator "Water valve"   { tech: "12 V solenoid" }
+  mcu   = rectangle "Controller"    { tech: "ESP32", tags: [controller] }
+  soil  = rounded   "Soil moisture" { tech: "Capacitive probe", tags: [sensor] }
+  rain  = rounded   "Rain gauge"    { tags: [sensor] }
+  valve = rounded   "Water valve"   { tech: "12 V solenoid", tags: [actuator] }
 
   pwr = container "Power" {
     collapsed: true
 
     panel = rectangle "Solar panel"       { tech: "6 W" }
-    mppt  = regulator "Charge controller"
+    mppt  = rectangle "Charge controller" { tags: [power] }
     batt  = rectangle "Battery"           { tech: "LiFePO4 3.2 V" }
-    ldo   = regulator "3.3 V regulator"
+    ldo   = rectangle "3.3 V regulator"   { tags: [power] }
 
     panel -> mppt
     mppt -> batt
@@ -33,11 +33,11 @@ radio = RadioLink "LoRa link"
 backend = container "Cloud backend" {
   description: "Receives telemetry, decides when to water"
 
-  gateway = service   "Network server" { tech: "ChirpStack" }
-  api     = service   "Ingest API"     { tech: "Go" }
-  db      = datastore "Telemetry DB"   { tech: "TimescaleDB", tags: [critical] }
-  rules   = service   "Rules engine"   { tech: "Python" }
-  queue   = queue     "Commands"       { tech: "MQTT" }
+  gateway = rounded  "Network server" { tech: "ChirpStack", tags: [service] }
+  api     = rounded  "Ingest API"     { tech: "Go", tags: [service] }
+  db      = cylinder "Telemetry DB"   { tech: "TimescaleDB", tags: [store, critical] }
+  rules   = rounded  "Rules engine"   { tech: "Python", tags: [service] }
+  queue   = queue    "Commands"       { tech: "MQTT" }
 
   gateway -> api "decoded uplinks"
   api -> db "writes"
@@ -61,5 +61,11 @@ farmer -> app
 app -> backend.api "HTTPS" { type: "REST" }
 
 styles {
+  tag controller { fill: "#e2f5e7", stroke: "#22964a" }
+  tag sensor { fill: "#dff3fa", stroke: "#0e8fb8" }
+  tag actuator { fill: "#ffe8e3", stroke: "#e0482b" }
+  tag power { fill: "#fff4d6", stroke: "#c98a00" }
+  tag service { fill: "#e3edff", stroke: "#2f6fe4" }
+  tag store { fill: "#dff5f2", stroke: "#0f9488" }
   tag critical { stroke-width: 3 }
 }

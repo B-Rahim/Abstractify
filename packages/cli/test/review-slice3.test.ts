@@ -4,7 +4,7 @@ import { request, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { buildProject } from '@abstractify/core';
-import { builtinLibraries, readConfig, readSources } from '@abstractify/core/node';
+import { readConfig, readSources } from '@abstractify/core/node';
 import { buildBundle } from '@abstractify/layout';
 import { afterEach, describe, expect, it } from 'vitest';
 import { serve } from '../src/serve.js';
@@ -184,7 +184,7 @@ describe('review: slice 3 editor logic', () => {
     const dir = project();
     const ok = 'a = rectangle {\n  b = rectangle {\n    c = rectangle\n    d = rectangle\n  }\n}\ne = rectangle\n';
     writeFileSync(join(dir, 'main.abs'), ok);
-    const input = () => ({ ...readConfig(dir), files: readSources(dir), builtinLibraries: builtinLibraries() });
+    const input = () => ({ ...readConfig(dir), files: readSources(dir) });
     const good = await buildBundle(buildProject(input()));
     const saved = good.sidecars['main.abs']!;
     // Same file with a typo inside a.b, as the editor sees it on first load.

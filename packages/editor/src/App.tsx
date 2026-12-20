@@ -1,4 +1,5 @@
 import type { Diagnostic, EditOp, Element } from '@abstractify/core';
+import { ADVANCED_SHAPES } from '@abstractify/core';
 import type { ElementInfo } from '@abstractify/viewer/data';
 import type { Arrange, OrderChange } from '@abstractify/layout';
 import { Details, Search } from '@abstractify/viewer/app';
@@ -742,7 +743,7 @@ export function App({ ws }: { ws: Workspace }) {
             {menu && menuItems.length > 0 && <ContextMenu items={menuItems} screen={menu.screen} onClose={() => setMenu(undefined)} />}
             {picker && (
               <Picker
-                choices={choices}
+                choices={shapeChoices(choices)}
                 screen={picker.screen}
                 onPick={(c) => {
                   setPicker(undefined);
@@ -1050,7 +1051,7 @@ function Picker({ choices, screen, onPick, onClose }: { choices: KindChoice[]; s
           <li key={c.name}>
             <button className={n === i ? 'active' : ''} onMouseDown={(e) => e.preventDefault()} onClick={() => onPick(c)}>
               {c.label}
-              <span className="k-group">{c.group}</span>
+              {ADVANCED_SHAPES.includes(c.name) && <span className="k-group">advanced</span>}
             </button>
           </li>
         ))}

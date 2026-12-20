@@ -17,8 +17,6 @@ export interface ProjectInput {
   files: SourceFile[];
   /** Names of enabled libraries. */
   libraries: string[];
-  /** Library files shipped with the tool; only the enabled ones are used. */
-  builtinLibraries?: SourceFile[];
   /** Where to report problems found in the project settings. */
   configFile?: string;
 }
@@ -98,11 +96,8 @@ class Builder {
   private collectLibraries(): void {
     const enabled = new Set(this.input.libraries);
     const found = new Set<string>();
-    const libFiles = [
-      ...(this.input.builtinLibraries ?? []).map((f) => parseFile(f.file, f.text)),
-      ...this.parsed,
-    ];
-    for (const pf of libFiles) {
+    // Libraries are the project's own: nothing is built in (ADR-0008).
+    for (const pf of this.parsed) {
       for (const item of pf.ast.items) {
         if (!ast.isLibrary(item)) continue;
         found.add(item.name);

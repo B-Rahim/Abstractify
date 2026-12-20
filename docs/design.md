@@ -168,14 +168,14 @@ Rules:
 
 ### Domain neutrality
 
-The core offers neutral shapes only, in draw.io's two palettes. General: rectangle, rounded rectangle, circle/oval, diamond, hexagon, cylinder, parallelogram, document, cloud, person, package, queue. Advanced (added 2026-12-20): manual input, loop limit, off-page connector, delay, display, tape data, arrows (left, right, up, down, double, vertical double), cross, corner, tee, or, sum, sort, collate, switch. Domain kinds come from data-defined libraries ([ADR-0008](./adr/0008-domain-neutral-core.md)). Connections stay generic.
+The core offers neutral shapes only, in draw.io's two palettes. General: rectangle, rounded rectangle, circle/oval, diamond, hexagon, cylinder, parallelogram, document, cloud, person, package, queue. Advanced (added 2026-12-20): manual input, loop limit, off-page connector, delay, display, tape data, arrows (left, right, up, down, double, vertical double), cross, corner, tee, or, sum, sort, collate, switch. Nothing domain-specific is built in: a project gives meaning with tags and its own tag styles, or writes its own library ([ADR-0008](./adr/0008-domain-neutral-core.md)). Connections stay generic.
 
 ### Editor
 
 Screen layout, borrowing from draw.io, Figma, Vivado and VS Code:
 
 - **Top bar:** breadcrumbs, validation status, Re-layout, Export, a theme switch (System, Light, Dark, as draw.io's Appearance; kept in the browser), and a Ctrl+K command palette.
-- **Left:** a files and hierarchy tree (Vivado hierarchy pane, Figma layers) and a library of the core shapes: the General palette, then a folded Advanced one (draw.io). The properties panel's Kind list offers the same two groups; a domain kind or module shows there only as the element's current kind, since it repeats a shape's look.
+- **Left:** a files and hierarchy tree (Vivado hierarchy pane, Figma layers) and a library of the core shapes: the General palette, then a folded Advanced one (draw.io). The properties panel's Kind list offers the same two groups; the double-click picker lists the same shapes. A kind from a project library or a module shows in the Kind list only as the element's current kind.
 - **Center:** the canvas.
 - **Right:** a properties panel with label, kind, tags, description, metadata, and a full Style section visible by default (draw.io).
 - **Bottom:** a closable, resizable panel (Ctrl+J) with the DSL text (Monaco) and the Problems list, as in VS Code. The text is parsed by `core` in the page (ADR-0022); a language server (completion, go to definition) is later.
@@ -256,7 +256,7 @@ Order rationale: [ADR-0017](./adr/0017-viewer-before-editor.md).
 ### Milestone 1: agents can write, humans can read
 
 - The DSL as specified above: elements, containers, `collapsed`, connections, modules and ports, inferred ports, attributes, `metadata`, tags, styles, inline style, comments.
-- The library mechanism, the neutral core shapes, and **two sample libraries from different domains** (for example software and embedded).
+- The library mechanism, the neutral core shapes, and **two sample libraries from different domains** (for example software and embedded). The sample libraries were removed on 2026-12-20: they repeated the core shapes, so the corpus uses shapes and tags (ADR-0008).
 - CLI `check`, `fmt`, `export`, `guide`, and a read-only `serve` with live reload.
 - ELK auto-layout and the layout sidecar.
 - The viewer: drill-down, breadcrumbs, pan/zoom, details, focus highlight, peek, search.

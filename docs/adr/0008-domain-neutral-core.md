@@ -14,3 +14,7 @@ The core shapes follow draw.io's palettes. General holds the everyday shapes. Ad
 
 The editor's palette and its Kind list offer core shapes only. Library kinds and modules repeat those looks with a domain meaning, so listing them again there was noise; they stay reachable through the double-click picker, and an element of such a kind shows it as its current kind.
 
+## Update: no built-in libraries (2026-12-20)
+
+The two sample libraries (`software`, `hardware`) are gone. Each of their kinds was a core shape plus a colour, so they repeated the palette with a domain name, which is the bias this ADR rules out. Nothing domain-specific ships with the tool now. A project gives meaning with tags styled in its own `styles { }` block, as the corpus does (`tags: [sensor]`, `tag sensor { fill: …, stroke: … }`). A project can still write its own library, so the mechanism stays, but the earlier consequence "the MVP ships at least two sample libraries" no longer holds.
+

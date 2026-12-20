@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { ADVANCED_SHAPES, buildProject, type ProjectInput } from '@abstractify/core';
-import { builtinLibraries } from '@abstractify/core/node';
+import { readFileSync } from 'node:fs';
+
+const LIBS = { file: 'libraries.abs', text: readFileSync(new URL('../../core/test/fixtures/libraries.abs', import.meta.url), 'utf8') };
 import { kindChoices, kindGroups, shapeChoices } from '../src/edits';
 
 describe('shapeChoices', () => {
   it('offers each core shape exactly once, and no domain kinds or modules', () => {
-    const project = buildProject({ name: 't', root: 'main.abs', libraries: ['hardware', 'software'], files: [{ file: 'main.abs', text: 'a = rectangle\n' }], builtinLibraries: builtinLibraries() } as unknown as ProjectInput);
+    const project = buildProject({ name: 't', root: 'main.abs', libraries: ['hardware', 'software'], files: [{ file: 'main.abs', text: 'a = rectangle\n' }, LIBS] } as unknown as ProjectInput);
     const all = kindChoices(project);
     expect(all.some((c) => c.group === 'hardware')).toBe(true); // the picker still has them
     const shapes = shapeChoices(all);
@@ -18,7 +20,7 @@ describe('shapeChoices', () => {
 });
 
 describe('palettes and the Kind list', () => {
-  const project = buildProject({ name: 't', root: 'main.abs', libraries: ['hardware', 'software'], files: [{ file: 'main.abs', text: 'a = rectangle\nb = arrow-right "Next"\nc = or\n' }], builtinLibraries: builtinLibraries() } as unknown as ProjectInput);
+  const project = buildProject({ name: 't', root: 'main.abs', libraries: ['hardware', 'software'], files: [{ file: 'main.abs', text: 'a = rectangle\nb = arrow-right "Next"\nc = or\n' }, LIBS] } as unknown as ProjectInput);
   const all = kindChoices(project);
 
   it("splits the core shapes into draw.io's General and Advanced palettes", () => {

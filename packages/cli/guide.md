@@ -6,7 +6,7 @@ Abstractify describes architecture and block diagrams as text. Write `.abs` file
 
 ```
 my-system/
-  abstractify.yml     # name, root diagram, enabled libraries
+  abstractify.yml     # name, root diagram, enabled libraries (optional)
   system.abs          # a diagram (the root)
   modules.abs         # reusable modules, visible project-wide
 ```
@@ -14,7 +14,6 @@ my-system/
 ```yaml
 name: Smart irrigation
 root: system.abs
-libraries: [software, hardware]
 ```
 
 ## Elements
@@ -24,25 +23,30 @@ id = kind "Label" { attributes and children }
 ```
 
 - `id`: letters, digits, `_`, and `-` between them. Unique within its container.
-- `kind`: a core shape, a library kind, or a module name.
+- `kind`: a core shape, a kind from one of the project's libraries, or a module name.
 - `"Label"`: optional, defaults to the id. Always double quotes.
 - Braces are optional. An element with children is a container.
 
 ```
 backend = container "Cloud backend" {
   description: "Receives telemetry"
-  api = service   "Ingest API"   { tech: "Go" }
-  db  = datastore "Telemetry DB" { tech: "PostgreSQL", tags: [critical] }
+  api = rounded  "Ingest API"   { tech: "Go", tags: [service] }
+  db  = cylinder "Telemetry DB" { tech: "PostgreSQL", tags: [critical] }
   api -> db "writes"
 }
 ```
 
 **Core shapes:** rectangle, rounded, circle, oval, diamond, hexagon, cylinder, parallelogram, document, cloud, person, package, queue, and `container` (a neutral frame).
 
-**Built-in libraries.** Enable them in `abstractify.yml`:
+**Advanced shapes** (draw.io's Advanced palette): manual-input, loop-limit, off-page, delay, display, tape, arrow-left, arrow-right, arrow-up, arrow-down, double-arrow, double-arrow-v, cross, corner, tee, or, sum, sort, collate, switch.
 
-- `software`: service, datastore, client, function, topic
-- `hardware`: mcu, sensor, actuator, regulator, ipblock, bus, connector
+Nothing domain-specific is built in. Give elements a meaning with tags and style the tags (see Styles by tag). A project that wants its own kinds can write a library in any of its files and enable it in `abstractify.yml`:
+
+```
+library lab "Lab" {
+  kind probe "Probe" { shape: rounded, style { fill: "#dff3fa", stroke: "#0e8fb8" } }
+}
+```
 
 ## Attributes
 
@@ -128,7 +132,7 @@ The effective style is the kind's style, then the tag styles, then inline `style
 ## How to write a good diagram
 
 - Keep each level to roughly 5–12 elements. Group the rest into containers and set `collapsed: true` on the details readers can open later.
-- Use library kinds for meaning (`sensor`, `service`) and `tech:` for the technology, not the label.
+- Use tags for meaning (`tags: [sensor]`) and `tech:` for the technology, not the label.
 - Label connections with what flows ("ADC", "writes", "AXI-Stream"). Use `type:` for the protocol.
 
 ## Errors
