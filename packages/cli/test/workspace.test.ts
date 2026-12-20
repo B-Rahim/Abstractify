@@ -39,6 +39,19 @@ describe('workspace', () => {
     expect(readFileSync(join(dir, 'main.abs'), 'utf8')).toBe('a = rectangle\nb = rectangle\n');
   });
 
+  it('deletes a page with its layout, never the main page, and only at the version seen (pages)', () => {
+    const dir = project({ 'abstractify.yml': YML, 'main.abs': 'a = rectangle\n', 'flow.abs': 'b = rectangle\n', 'flow.layout.json': '{}' });
+    const ws = new Workspace(dir);
+    const v = ws.snapshot().versions;
+    expect(ws.remove('main.abs', v['main.abs']!).ok).toBe(false);
+    expect(existsSync(join(dir, 'main.abs'))).toBe(true);
+    expect(ws.remove('flow.abs', 'stale')).toEqual({ ok: false, conflict: true, text: 'b = rectangle\n', version: v['flow.abs'] });
+    expect(ws.remove('flow.layout.json', v['flow.layout.json']!).ok).toBe(false);
+    expect(ws.remove('flow.abs', v['flow.abs']!).ok).toBe(true);
+    expect(existsSync(join(dir, 'flow.abs'))).toBe(false);
+    expect(existsSync(join(dir, 'flow.layout.json'))).toBe(false);
+  });
+
   it('creates a new file only when told it does not exist yet', () => {
     const dir = project({ 'abstractify.yml': YML, 'main.abs': '' });
     const ws = new Workspace(dir);

@@ -50,6 +50,18 @@ describe('sequence edits', () => {
     expect(r.text).toMatch(/n1 += note "checks the hash"\n\s*n1 -- auth\n\s*auth -> db "findUser\(user\)"/);
   });
 
+  it('puts an empty fragment at a place in time, and messages can then go into it', () => {
+    const r = run({ op: 'insertFragment', kind: 'loop', name: 'retry', label: 'up to 3 times', at: { owner: 'login', before: 'login.auth->login.db' } });
+    expect(r.text).toMatch(/retry = loop "up to 3 times" \{\s*\}\s*auth -> db "findUser\(user\)"/);
+    const p2 = { ...project, files: [{ file: 'login.abs', text: r.text }] };
+    const into = applyEdits(p2, 'login.abs', [{ op: 'moveMessage', id: 'login.auth->login.db', at: { owner: 'login.retry' } }]);
+    if (!into.ok) throw new Error(into.error);
+    expect(labels(into.text, 'login.retry')).toEqual(['findUser(user)']);
+    const alt = run({ op: 'insertFragment', kind: 'alt', name: 'choice', label: 'cached', at: { owner: 'login' } });
+    expect(alt.text).toMatch(/choice = alt \{\s*case1 = case "cached" \{\s*\}\s*\}/);
+    expect(applyEdits(project, 'login.abs', [{ op: 'insertFragment', kind: 'rectangle', name: 'x', at: { owner: 'login' } }]).ok).toBe(false);
+  });
+
   it('refuses messages outside a sequence', () => {
     const r = applyEdits(project, 'login.abs', [{ op: 'insertMessage', from: { path: 'login.user' }, to: { path: 'login.db' }, at: { owner: '' } }]);
     expect(r.ok).toBe(false);

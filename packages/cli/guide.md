@@ -164,7 +164,7 @@ The effective style is the kind's style, then the tag styles, then inline `style
 
 ## Files
 
-- A file is a diagram. An optional `title: "..."` goes at the top.
+- A file is a diagram (a page in the editor). An optional `title: "..."` goes at the top, and an optional `page: sequence` or `page: class` says what kind of page it is: a sequence page holds one `sequence` and the editor opens straight on it.
 - Elements are local to their file. To reuse a part in several diagrams, make it a module.
 - Comments start with `#`.
 

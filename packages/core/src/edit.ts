@@ -54,7 +54,9 @@ export type EditOp =
   /** Moves a participant's column: its statement goes before participant `before`, or after the last one (ADR-0027). */
   | { op: 'moveParticipant'; path: string; before?: string }
   /** A note at a place in time, linked to a participant. */
-  | { op: 'addNote'; id: string; label: string; on: string; at: SequenceSpot };
+  | { op: 'addNote'; id: string; label: string; on: string; at: SequenceSpot }
+  /** An empty fragment `name` of `kind` at a place in time, to drag messages into (an `alt` or `par` gets one `case`). */
+  | { op: 'insertFragment'; kind: string; name: string; label?: string; at: SequenceSpot };
 
 /** A place in a sequence's time: in a body, before one of its statements or at its end. */
 export interface SequenceSpot {
@@ -482,7 +484,7 @@ function attrText(key: string, v: AttrValue): string {
   // Tags are names, written bare as in the docs (`tags: [critical]`) when they can be.
   if (key === 'tags' && Array.isArray(v) && v.every((t) => typeof t === 'string' && ID.test(t))) return `tags: [${v.join(', ')}]`;
   // A relation is a word of the language, written bare (`relation: composition`, ADR-0026).
-  if ((key === 'relation' || key === 'message') && typeof v === 'string' && ID.test(v)) return `${key}: ${v}`;
+  if ((key === 'relation' || key === 'message' || key === 'page') && typeof v === 'string' && ID.test(v)) return `${key}: ${v}`;
   return v !== null && typeof v === 'object' && !Array.isArray(v) ? `${key} ${valueText(v)}` : `${key}: ${valueText(v)}`;
 }
 
@@ -653,6 +655,16 @@ function planEdit(idx: Index, op: EditOp): Plan {
       if (idx.elems.has(path)) throw new EditError(`\`${op.id}\` is already used here`);
       const on = op.on.startsWith(seq + '.') ? op.on.slice(seq.length + 1) : op.on;
       return { text: splice(idx.text, [atSpot(idx, op.at, `${op.id} = note ${quote(op.label)}\n${op.id} -- ${on}`)]), ...none, expect: { kind: 'paste', roots: [path] } };
+    }
+    case 'insertFragment': {
+      checkId(op.name);
+      if (!FRAGMENT_KINDS.has(op.kind)) throw new EditError(`\`${op.kind}\` is not a fragment; use one of ${[...FRAGMENT_KINDS].join(', ')}`);
+      sequenceOf(idx, op.at.owner);
+      const path = join(op.at.owner, op.name);
+      if (idx.elems.has(path)) throw new EditError(`\`${op.name}\` is already used here`);
+      const lbl = op.label !== undefined ? ' ' + quote(op.label) : '';
+      const block = op.kind === 'alt' || op.kind === 'par' ? `${op.name} = ${op.kind} {\ncase1 = case${lbl} {\n}\n}` : `${op.name} = ${op.kind}${lbl} {\n}`;
+      return { text: splice(idx.text, [atSpot(idx, op.at, block)]), ...none, expect: { kind: 'paste', roots: [path] } };
     }
   }
 }
@@ -1306,6 +1318,7 @@ function verify(idx: Index, plan: Plan, file: string, text: string, after: Proje
   const ex = plan.expect;
 
   if (ex.kind === 'diagram' && ex.field === 'title' && diagram.title !== (ex.value ?? diagram.title)) refuse('the title would not come out as written');
+  if (ex.kind === 'diagram' && ex.field === 'page' && (diagram.page ?? undefined) !== (ex.value ?? undefined)) refuse('the page type would not come out as written');
 
   // Elements.
   const map = ex.kind === 'remap' ? ex.map : (p: string) => p;

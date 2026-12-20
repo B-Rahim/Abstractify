@@ -15,18 +15,12 @@
 .workbench { display: grid; grid-template-columns: 260px 1fr 320px; min-height: 0; }
 .explorer, .properties { background: var(--panel); overflow-y: auto; min-height: 0; }
 .explorer { border-right: 1px solid var(--line); padding: 10px 0 0; display: flex; flex-direction: column; overflow: hidden; }
-/* Each section scrolls on its own: Diagrams on top, Shapes fill the middle, Hierarchy docks at the bottom. */
+/* Each section scrolls on its own: Shapes fill the panel, Hierarchy docks at the bottom (pages are tabs under the canvas). */
 .explorer > section { min-height: 0; }
-.explorer > section:first-child { flex: none; max-height: 30%; overflow-y: auto; }
 .explorer > .library { flex: 1 1 auto; overflow-y: auto; }
 .properties { border-left: 1px solid var(--line); }
 .explorer h3 { font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin: 8px 14px 6px; }
 .explorer ul { list-style: none; margin: 0; padding: 0; }
-.files button { display: grid; width: 100%; text-align: left; background: none; border: 0; padding: 6px 14px; cursor: pointer; }
-.files button:hover { background: color-mix(in srgb, var(--accent) 6%, transparent); }
-.files button.active { background: color-mix(in srgb, var(--accent) 10%, transparent); box-shadow: inset 3px 0 0 var(--accent); }
-.f-title { font-weight: 600; }
-.f-name { color: var(--muted); font-size: 12px; }
 .tree-section { flex: none; margin-top: auto; border-top: 1px solid var(--line); display: flex; flex-direction: column; }
 .tree-section.open { flex: 0 1 45%; }
 .tree-section .section-body { overflow-y: auto; min-height: 0; padding-bottom: 8px; }
@@ -284,3 +278,53 @@ select.p-input { padding: 0 4px; }
 .p-relations button { display: flex; align-items: center; gap: 10px; height: 28px; padding: 0 6px; border: 1px solid transparent; border-radius: 6px; background: none; color: inherit; font-size: 12.5px; text-align: start; cursor: pointer; }
 .p-relations button:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .p-relations button.on { border-color: var(--accent); color: var(--accent); font-weight: 600; background: color-mix(in srgb, var(--accent) 8%, transparent); }
+
+/* ------------------------------------------------------------ pages (draw.io's page tabs) */
+.pages-bar { flex: none; display: flex; align-items: stretch; height: 32px; border-top: 1px solid var(--line); background: var(--panel); padding: 0 6px; gap: 4px; }
+.page-tabs { display: flex; align-items: stretch; gap: 2px; overflow-x: auto; min-width: 0; scrollbar-width: none; }
+.page-tabs::-webkit-scrollbar { display: none; }
+.page-tab .page-title { overflow: hidden; text-overflow: ellipsis; }
+.page-tab { flex: none; max-width: 200px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border: 0; border-top: 2px solid transparent; color: var(--muted); font-size: 12.5px; cursor: pointer; white-space: nowrap; user-select: none; }
+.page-tab:hover { color: var(--ink); background: color-mix(in srgb, var(--muted) 10%, transparent); }
+.page-tab.on { color: var(--ink); border-top-color: var(--accent); background: var(--bg); font-weight: 600; }
+.page-tab .page-icon { flex: none; opacity: 0.8; }
+.page-rename { font: inherit; padding: 1px 4px; border: 1px solid var(--accent); border-radius: 3px; background: var(--bg); color: var(--ink); outline: none; }
+.page-add { flex: none; align-self: center; width: 24px; height: 24px; border: 1px solid transparent; border-radius: 4px; background: none; color: var(--muted); font-size: 18px; line-height: 1; cursor: pointer; }
+.page-add:hover { color: var(--ink); border-color: var(--line); background: color-mix(in srgb, var(--muted) 10%, transparent); }
+
+/* ------------------------------------------------------------ dialogs */
+.dialog-backdrop { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: rgba(7, 15, 38, 0.42); padding: 16px; }
+.dialog { width: min(440px, 100%); max-height: calc(100vh - 32px); overflow: auto; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 18px 48px rgba(0, 0, 0, 0.28); padding: 20px 22px 18px; font-size: 13px; }
+.dialog h2 { margin: 0 0 12px; font: 600 17px var(--display); }
+.dialog p { margin: 0 0 14px; line-height: 1.45; }
+.dialog .dialog-q { display: block; margin: 14px 0 8px; font-weight: 600; color: var(--muted); font-size: 11.5px; letter-spacing: 0.05em; text-transform: uppercase; }
+.dialog label.dialog-q input { display: block; width: 100%; box-sizing: border-box; margin-top: 6px; padding: 7px 9px; font: 14px var(--font); text-transform: none; letter-spacing: 0; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
+.dialog label.dialog-q input:focus { outline: 2px solid color-mix(in srgb, var(--accent) 50%, transparent); border-color: var(--accent); }
+.dialog.new-page { width: min(600px, 100%); }
+.page-kinds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.page-kind, .page-start button { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 10px; text-align: center; font: inherit; color: var(--ink); background: var(--bg); border: 1.5px solid var(--line); border-radius: 8px; cursor: pointer; }
+.page-kind span, .page-start span { color: var(--muted); font-size: 11.5px; line-height: 1.35; }
+.page-kind .page-icon { color: var(--muted); }
+.page-kind:hover, .page-start button:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.page-kind.on, .page-start button.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, var(--bg)); }
+.page-kind.on .page-icon { color: var(--accent); }
+.page-start { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.page-start button { align-items: flex-start; text-align: left; padding: 10px 12px; }
+.dialog-buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+.dialog-buttons button { font: inherit; padding: 7px 14px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); cursor: pointer; }
+.dialog-buttons button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.dialog-buttons button.danger { background: #c62828; border-color: #c62828; color: #fff; font-weight: 600; }
+.dialog-buttons button:disabled { opacity: 0.5; cursor: default; }
+@media (max-width: 560px) { .page-kinds { grid-template-columns: 1fr; } }
+
+.library-hint { margin: 12px 14px; color: var(--muted); font-size: 12px; line-height: 1.45; }
+.canvas-empty { position: absolute; z-index: 5; left: 50%; top: 18px; transform: translateX(-50%); max-width: min(420px, calc(100% - 32px)); padding: 9px 14px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); color: var(--muted); font-size: 12.5px; line-height: 1.45; pointer-events: none; text-align: center; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12); }
+.canvas-empty b { color: var(--ink); }
+
+/* ------------------------------------------------------------ format tabs (draw.io's Style / Text / Arrange) */
+.p-tabs { display: flex; margin: 4px 0 10px; border-bottom: 1px solid var(--line); }
+.p-tabs [role='tab'] { flex: 1 1 0; padding: 8px 6px 7px; background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; color: var(--muted); font: 600 12.5px var(--font); cursor: pointer; }
+.p-tabs [role='tab']:hover { color: var(--ink); background: color-mix(in srgb, var(--muted) 8%, transparent); }
+.p-tabs [role='tab'].on { color: var(--ink); border-bottom-color: var(--accent); }
+.p-tabs [role='tab']:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: -2px; }
+.p-count-note { margin: 0 0 10px; color: var(--muted); font-size: 12px; }

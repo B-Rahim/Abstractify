@@ -97,6 +97,8 @@ function applyPlacement(sc: Sidecar, p: Placement): Sidecar | undefined {
 
 export interface Io {
   write(file: string, text: string, base: string | null, layoutFor?: LayoutFor): Promise<WriteResult>;
+  /** Deletes a page and its layout (pages bar). */
+  remove?(file: string, base: string): Promise<WriteResult>;
 }
 
 /**
@@ -132,6 +134,13 @@ export class EditorModel {
    * it would put back what they replaced.
    */
   private replaced: Record<string, number> = {};
+  /**
+   * Per diagram file: the version of its text that another editor tab wrote.
+   * That tab saves the layout for it (with what was dropped where); this one
+   * must not save one first, or the server would keep this tab's layout, laid
+   * out afresh, and the other tab's drop would land elsewhere.
+   */
+  private layoutByOther: Record<string, string> = {};
   /** Files with text changes not yet confirmed by the server. */
   private dirty = new Set<string>();
   /** Per dirty file: the layout matching each text sent or to be sent, to know the confirmed one. */
@@ -231,7 +240,10 @@ export class EditorModel {
     // to the old text here, it would lose what only the new text has.
     const waiting = [...broken, ...Object.keys(this.textAhead)];
     for (const [file, layout] of Object.entries(sidecars)) if (!waiting.includes(file)) this.sidecars[file] = layout;
-    for (const [file, layout] of sidecarsToSave(this.saved, sidecars, waiting)) this.saveLayout(file, layout, this.files.get(file), from[file] ?? 0);
+    for (const [file, layout] of sidecarsToSave(this.saved, sidecars, waiting)) {
+      if (this.layoutByOther[file] !== undefined && this.layoutByOther[file] === this.versions[file]) continue;
+      this.saveLayout(file, layout, this.files.get(file), from[file] ?? 0);
+    }
     this.last = { project, bundle };
     this.publish({ project, bundle, ...common, status });
   }
@@ -537,8 +549,46 @@ export class EditorModel {
       this.files.set(c.file, c.text);
       if (c.version) this.versions[c.file] = c.version;
     }
+    // Another tab's edit: that tab saves its layout; a change on disk (an agent, git) is laid out here.
+    if (c.by && c.version) this.layoutByOther[c.file] = c.version;
+    else delete this.layoutByOther[c.file];
     if (this.textAhead[c.file] === (c.version ?? null)) delete this.textAhead[c.file];
     void this.rebuild(c.by ? `${c.file} changed in another tab` : `${c.file} changed on disk`);
+  }
+
+  // ------------------------------------------------------------ pages
+
+  /**
+   * Adds a page: a new diagram file with `text`, laid out from `layoutOf`'s
+   * layout when it is a copy (Duplicate keeps the hand-made positions).
+   * Returns false when the file already exists.
+   */
+  addPage(file: string, text: string, layoutOf?: string): boolean {
+    this.flushTyping();
+    if (this.files.has(file)) return false;
+    const layout = layoutOf ? this.sidecars[layoutOf] : undefined;
+    this.putText(file, text, layout && (JSON.parse(JSON.stringify(layout)) as Sidecar));
+    void this.rebuild(`added the page ${file}`);
+    return true;
+  }
+
+  /** Deletes a page and its layout on the server; the editor follows once it is gone. */
+  async removePage(file: string): Promise<WriteResult> {
+    this.flushTyping();
+    await this.queue; // its saves first: deleting against an old version would be refused
+    const base = this.versions[file];
+    if (!this.io.remove || base === undefined) return { ok: false, error: `${file} is not saved yet` };
+    const r = await this.io.remove(file, base);
+    if (r.ok) {
+      this.forget(file);
+      this.files.delete(file);
+      delete this.versions[file];
+      delete this.versions[sidecarFile(file)];
+      delete this.sidecars[file];
+      delete this.saved[file];
+      await this.rebuild(`deleted the page ${file}`);
+    } else if (this.state) this.publish({ ...this.state, status: 'error' in r ? r.error : `${file} was changed elsewhere: not deleted` });
+    return r;
   }
 
   /** Resolves once everything queued is saved (for tests and for leaving the page). */

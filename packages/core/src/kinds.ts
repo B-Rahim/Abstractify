@@ -83,10 +83,16 @@ export const ORDERED_KINDS: ReadonlySet<string> = new Set(['sequence', 'case', .
 /** What a message is (ADR-0027). */
 export const MESSAGE_KINDS = ['call', 'return', 'async'] as const;
 
+/** Page types (`page:` at the top of a file); a page without one is a general page. */
+export const PAGE_TYPES = ['sequence', 'class'] as const;
+export type PageType = (typeof PAGE_TYPES)[number];
+
 /** One entry of a shape palette: a kind, under a name of its own in that palette (`oval` is UML's use case). */
 export interface PaletteItem {
   kind: string;
   label?: string;
+  /** false: offered in the Kind list under this palette, but not as a tile to drag. */
+  tile?: false;
 }
 
 /**
@@ -123,22 +129,18 @@ export const SHAPE_CATEGORIES: readonly { name: string; items: readonly PaletteI
   },
   {
     name: 'Sequence',
+    // A short list (the user's request, 2026-12-20): participants, one frame and a note. The
+    // other fragments are the frame's kinds, picked after dropping it; the pieces drawn by
+    // hand (lifeline, activation…) are laid out by a sequence anyway. They stay in the Kind list.
+    // A sequence is made with New page > Sequence diagram (ADR-0028); its tile looked like the frame's.
     items: [
-      { kind: 'sequence' },
-      { kind: 'lifeline' },
-      { kind: 'actor-lifeline' },
-      { kind: 'activation' },
-      // The fragments of a sequence (ADR-0027); `fragment` is a frame drawn by hand.
-      { kind: 'alt' },
-      { kind: 'case' },
-      { kind: 'opt' },
-      { kind: 'loop' },
-      { kind: 'par' },
-      { kind: 'break' },
-      { kind: 'critical' },
-      { kind: 'fragment' },
-      { kind: 'destroy' },
+      { kind: 'sequence', tile: false },
+      { kind: 'rectangle', label: 'Participant' },
+      { kind: 'actor' },
+      { kind: 'cylinder', label: 'Database' },
+      { kind: 'loop', label: 'Frame (loop, alt, opt…)' },
       { kind: 'note' },
+      ...['alt', 'opt', 'par', 'break', 'critical', 'case', 'lifeline', 'actor-lifeline', 'activation', 'fragment', 'destroy'].map((kind) => ({ kind, tile: false as const })),
     ],
   },
 ];

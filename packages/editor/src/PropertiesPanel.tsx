@@ -1,9 +1,9 @@
-import { CLASS_SHAPES, MESSAGE_KINDS, RELATIONS, type AttrValue, type Connection, type EditOp, type EditResult, type Element, type Scalar, type StyleMap } from '@abstractify/core';
+import { CLASS_SHAPES, MESSAGE_KINDS, RELATIONS, type Connection, type EditOp, type EditResult, type Element, type Scalar, type StyleMap } from '@abstractify/core';
 import { RelationGlyph, relationLabel } from './relations';
 import type { ElementInfo } from '@abstractify/viewer/data';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { kindGroups, type KindChoice } from './edits';
-import { DASHES, FONTS, STYLE_PRESETS, connectionStyleOps, effectiveChange, elementStyleOps, hexOf, inheritedStyle, numberOf, parseTags, presetChange, sourceOf, toggleValue, TOGGLE_DEFAULTS, type StyleChange, type StyleSource } from './properties';
+import { type KindChoice } from './edits';
+import { DASHES, FONTS, STYLE_PRESETS, connectionStyleOps, effectiveChange, elementStyleOps, hexOf, inheritedStyle, numberOf, presetChange, sourceOf, toggleValue, TOGGLE_DEFAULTS, type StyleChange, type StyleSource } from './properties';
 
 /**
  * The editable part of the properties panel (docs/design.md "Editor", draw.io's
@@ -150,19 +150,69 @@ interface StyleProps {
   count: number;
 }
 
-/** draw.io's Style and Text tabs, as one section: swatches, fill and line, then text. */
-function ElementStyle({ effective, inline, inherited, onChange, count }: StyleProps) {
+export type FormatTab = 'style' | 'text' | 'details';
+const TAB_KEY = 'abstractify.propertiesTab';
+const TAB_LABELS: Record<FormatTab, string> = { style: 'Style', text: 'Text', details: 'Details' };
+
+/**
+ * draw.io's Format panel: one panel, its parts on tabs (Style, Text, Details),
+ * one shown at a time. The tab picked last is kept, for the next selection and
+ * after a reload; a selection without that tab shows its first one.
+ */
+function FormatTabs({ tabs }: { tabs: { id: FormatTab; content: ReactNode }[] }) {
+  const [picked, setPicked] = useState<FormatTab>(() => {
+    try {
+      const kept = localStorage.getItem(TAB_KEY);
+      if (kept === 'style' || kept === 'text' || kept === 'details') return kept;
+    } catch {
+      /* not kept */
+    }
+    return 'style';
+  });
+  const shown = tabs.find((t) => t.id === picked) ?? tabs[0]!;
+  const pick = (id: FormatTab) => {
+    setPicked(id);
+    try {
+      localStorage.setItem(TAB_KEY, id);
+    } catch {
+      /* not kept */
+    }
+  };
+  return (
+    <>
+      <div className="p-tabs" role="tablist" aria-label="Format">
+        {tabs.map((t) => (
+          <button key={t.id} role="tab" id={`p-tab-${t.id}`} aria-selected={t.id === shown.id} aria-controls="p-tabpanel" className={t.id === shown.id ? 'on' : ''} onClick={() => pick(t.id)}>
+            {TAB_LABELS[t.id]}
+          </button>
+        ))}
+      </div>
+      <div className="p-tabpanel" role="tabpanel" id="p-tabpanel" aria-labelledby={`p-tab-${shown.id}`}>
+        {shown.content}
+      </div>
+    </>
+  );
+}
+
+/** draw.io's Style tab (swatches, fill and line) or its Text tab (`part`). */
+function ElementStyle({ effective, inline, inherited, onChange, count, part }: StyleProps & { part: 'style' | 'text' }) {
   const src = (k: string) => sourceOf(k, inline, inherited);
   const reset = (k: string) => () => onChange({ [k]: undefined }, `reset ${k}`);
   const set = (k: string, what = k) => (v: Scalar | undefined) => onChange({ [k]: v }, v === undefined ? `cleared ${what}` : `set ${what}`);
   const toggle = (k: string) => () => onChange({ [k]: toggleValue(k, effective[k], inherited.style[k]) }, `toggled ${k}`);
   const on = (k: string) => (typeof effective[k] === 'boolean' ? effective[k] : TOGGLE_DEFAULTS[k]);
   const dash = DASHES.find((d) => d.value === effective['stroke-dash']);
+  const many = count > 1 && <p className="p-count-note">Applies to all {count} selected elements.</p>;
+  if (part === 'text')
+    return (
+      <section className="p-style" aria-label="Text">
+        {many}
+        <TextRows effective={effective} src={src} reset={reset} set={set} toggle={toggle} on={on} onChange={onChange} />
+      </section>
+    );
   return (
     <section className="p-style" aria-label="Style">
-      <h3>
-        Style{count > 1 && <span className="p-count"> · {count} elements</span>}
-      </h3>
+      {many}
       <div className="p-presets" role="group" aria-label="Colour presets">
         <button className="p-swatch none" title="No colour: the kind's and tags' colours" aria-label="No colour" onClick={() => onChange(presetChange('none'), 'cleared the colours')} />
         {STYLE_PRESETS.map((p) => (
@@ -207,7 +257,14 @@ function ElementStyle({ effective, inline, inherited, onChange, count }: StylePr
         </label>
       </Row>
 
-      <h3 className="p-sub">Text</h3>
+    </section>
+  );
+}
+
+/** The Text tab's rows: font, size, colour and emphasis. */
+function TextRows({ effective, src, reset, set, toggle, on, onChange }: { effective: StyleMap; src: (k: string) => StyleSource; reset: (k: string) => () => void; set: (k: string, what?: string) => (v: Scalar | undefined) => void; toggle: (k: string) => () => void; on: (k: string) => boolean | undefined; onChange: StyleProps['onChange'] }) {
+  return (
+    <>
       <Row label="Font" source={src('font')} onReset={reset('font')}>
         <select className="p-input" aria-label="Font" value={String(effective.font ?? '')} onChange={(e) => set('font')(e.target.value || undefined)}>
           {FONTS.map((f) => (
@@ -237,20 +294,11 @@ function ElementStyle({ effective, inline, inherited, onChange, count }: StylePr
           </button>
         </span>
       </Row>
-    </section>
+    </>
   );
 }
 
 // ---------------------------------------------------------------- element
-
-const text = (v: AttrValue | undefined) => (v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v));
-
-/** A metadata value typed as text keeps the type it had: a number stays a number, true/false a boolean. */
-function typedLike(old: AttrValue | undefined, t: string): AttrValue {
-  if (typeof old === 'number' && t.trim() !== '' && Number.isFinite(Number(t))) return Number(t);
-  if (typeof old === 'boolean' && (t === 'true' || t === 'false')) return t === 'true';
-  return t;
-}
 
 export function ElementProperties({
   info,
@@ -288,43 +336,25 @@ export function ElementProperties({
     const list = t.split('\n').map((r) => r.trim()).filter(Boolean);
     edit([{ op: 'setAttribute', path, key, ...(list.length ? { value: list } : {}) }], `${list.length ? 'set' : 'cleared'} the ${what} of ${info.label}`);
   };
-  // The shapes of the palette (draw.io's General and Advanced), not the domain kinds and modules,
-  // which repeat those looks; an element of another kind keeps it as the first choice.
-  const groups = kindGroups(choices, { name: info.kind, label: info.kindLabel });
-  const kinds = groups.flatMap((g) => g.kinds);
-  const meta = Object.entries(el.metadata);
-  const [newKey, setNewKey] = useState('');
 
-  return (
-    <div className="p-fields">
+  const styleChange = (part: 'style' | 'text') => (
+    <ElementStyle
+      part={part}
+      effective={info.style}
+      inline={el.style}
+      inherited={inherited}
+      count={stylePaths.length}
+      onChange={(change, what) => {
+        const ops = stylePaths.flatMap((p) => elementStyleOps([p], p === path ? effectiveChange(change, el.style) : change));
+        if (ops.length) edit(ops, stylePaths.length > 1 ? `${what} of ${stylePaths.length} elements` : `${what} of ${info.label}`);
+      }}
+    />
+  );
+  const details = (
+    <>
       <section aria-label="Properties">
         <Row label="Label">
           <Field label="Label" value={info.label} placeholder={id} onCommit={(t) => edit([{ op: 'setLabel', path, ...(t.trim() ? { label: t.trim() } : {}) }], `renamed to ${t.trim() || id}`)} />
-        </Row>
-        <Row label="Id">
-          <Field
-            label="Id"
-            mono
-            value={id}
-            title="The name used in the DSL; connections to it follow"
-            onCommit={(t) => {
-              const r = edit([{ op: 'rename', path, id: t.trim() }], `changed the id to ${t.trim()}`);
-              if (r.ok) onRenamed(r.idDeltas[path] ?? path);
-            }}
-          />
-        </Row>
-        <Row label="Kind">
-          <select className="p-input" aria-label="Kind" value={info.kind} onChange={(e) => edit([{ op: 'setKind', path, kind: e.target.value }], `made ${info.label} a ${kinds.find((c) => c.name === e.target.value)?.label ?? e.target.value}`)}>
-            {groups.map((g) => (
-              <optgroup key={g.label} label={g.label}>
-                {g.kinds.map((c) => (
-                  <option key={c.name} value={c.name}>
-                    {c.label}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
         </Row>
         {CLASS_SHAPES.has(el.shape) && (
           <>
@@ -342,21 +372,6 @@ export function ElementProperties({
             </Row>
           </>
         )}
-        <Row label="Technology">
-          <Field label="Technology" value={el.tech ?? ''} placeholder="none" onCommit={attr('tech', 'technology')} />
-        </Row>
-        <Row label="Tags">
-          <Field
-            label="Tags"
-            value={el.tags.join(', ')}
-            placeholder="none"
-            title="Names separated by commas: tags share styles (styles { tag … })"
-            onCommit={(t) => {
-              const tags = parseTags(t);
-              edit([{ op: 'setAttribute', path, key: 'tags', ...(tags.length ? { value: tags } : {}) }], `${tags.length ? 'tagged' : 'untagged'} ${info.label}`);
-            }}
-          />
-        </Row>
         <div className="p-row p-wide">
           <span className="p-label">Description</span>
           <Field label="Description" multiline value={el.description ?? ''} placeholder="none (Ctrl+Enter to save)" onCommit={attr('description', 'description')} />
@@ -364,61 +379,24 @@ export function ElementProperties({
         <Row label="Link">
           <Field label="Link" value={el.link ?? ''} placeholder="none" onCommit={attr('link', 'link')} />
         </Row>
-        <Row label="Tooltip">
-          <Field label="Tooltip" value={el.tooltip ?? ''} placeholder="none" onCommit={attr('tooltip', 'tooltip')} />
-        </Row>
       </section>
 
-      <ElementStyle
-        effective={info.style}
-        inline={el.style}
-        inherited={inherited}
-        count={stylePaths.length}
-        onChange={(change, what) => {
-          const ops = stylePaths.flatMap((p) => elementStyleOps([p], p === path ? effectiveChange(change, el.style) : change));
-          if (ops.length) edit(ops, stylePaths.length > 1 ? `${what} of ${stylePaths.length} elements` : `${what} of ${info.label}`);
-        }}
-      />
-
-      <section aria-label="Metadata">
-        <h3>Metadata</h3>
-        {meta.map(([k, v]) => (
-          <Row key={k} label={k}>
-            {typeof v === 'object' ? (
-              <code className="p-readonly">{text(v)}</code>
-            ) : (
-              <Field label={k} value={text(v)} onCommit={(t) => edit([{ op: 'setAttribute', path, key: `metadata.${k}`, value: typedLike(v, t) }], `set ${k} of ${info.label}`)} />
-            )}
-            <button className="p-remove" aria-label={`Remove ${k}`} title={`Remove ${k}`} onClick={() => edit([{ op: 'setAttribute', path, key: `metadata.${k}` }], `removed ${k} from ${info.label}`)}>
-              ✕
-            </button>
-          </Row>
-        ))}
-        <form
-          className="p-add"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const k = newKey.trim();
-            const v = String(new FormData(e.currentTarget).get('value') ?? '');
-            if (!k) return;
-            const r = edit([{ op: 'setAttribute', path, key: `metadata.${k}`, value: v }], `added ${k} to ${info.label}`);
-            if (r.ok) {
-              setNewKey('');
-              e.currentTarget.reset();
-            }
-          }}
-        >
-          <input className="p-input mono" aria-label="New metadata key" placeholder="key" value={newKey} onChange={(e) => setNewKey(e.target.value)} />
-          <input className="p-input" name="value" aria-label="New metadata value" placeholder="value" />
-          <button className="p-add-btn" type="submit" disabled={!newKey.trim()}>
-            Add
-          </button>
-        </form>
-      </section>
 
       <button className="p-text-link" onClick={onShowText}>
         Edit in the DSL text
       </button>
+    </>
+  );
+
+  return (
+    <div className="p-fields">
+      <FormatTabs
+        tabs={[
+          { id: 'style', content: styleChange('style') },
+          { id: 'text', content: styleChange('text') },
+          { id: 'details', content: details },
+        ]}
+      />
     </div>
   );
 }
@@ -437,21 +415,7 @@ export function ConnectionProperties({ conn, style, tagStyles, fromLabel, toLabe
   const attr = (key: string, what: string) => (t: string) => edit([{ op: 'setConnectionAttribute', id, key, ...(t.trim() ? { value: key === 'description' ? t : t.trim() } : {}) }], `${t.trim() ? 'set' : 'cleared'} the ${what} of the connection`);
   const dash = DASHES.find((d) => d.value === style['stroke-dash']);
   const arrow = conn.direction === 'both' ? '↔' : conn.direction === 'none' ? '—' : '→';
-  return (
-    <aside className="details" aria-label="Connection">
-      <div className="d-head">
-        <div>
-          <div className="d-kind">Connection</div>
-          <h2 className="d-title p-conn-title">
-            {fromLabel} {arrow} {toLabel}
-          </h2>
-          <code className="d-path">{id}</code>
-        </div>
-        <button className="text-btn" onClick={onClose} aria-label="Close details">
-          ✕
-        </button>
-      </div>
-      <div className="p-fields">
+  const connDetails = (
         <section aria-label="Properties">
           <Row label="Label">
             <Field label="Label" value={conn.label ?? ''} placeholder="none" onCommit={(t) => edit([{ op: 'setConnectionLabel', id, ...(t.trim() ? { label: t.trim() } : {}) }], t.trim() ? `labelled the connection ${t.trim()}` : 'cleared the label of the connection')} />
@@ -516,27 +480,14 @@ export function ConnectionProperties({ conn, style, tagStyles, fromLabel, toLabe
           </datalist>
             </>
           )}
-          <Row label="Type">
-            <Field label="Type" value={conn.type ?? ''} placeholder="none" title="A free-form type, such as a protocol" onCommit={attr('type', 'type')} />
-          </Row>
-          <Row label="Tags">
-            <Field
-              label="Tags"
-              value={conn.tags.join(', ')}
-              placeholder="none"
-              onCommit={(t) => {
-                const tags = parseTags(t);
-                edit([{ op: 'setConnectionAttribute', id, key: 'tags', ...(tags.length ? { value: tags } : {}) }], `${tags.length ? 'tagged' : 'untagged'} the connection`);
-              }}
-            />
-          </Row>
           <div className="p-row p-wide">
             <span className="p-label">Description</span>
             <Field label="Description" multiline value={conn.description ?? ''} placeholder="none (Ctrl+Enter to save)" onCommit={attr('description', 'description')} />
           </div>
         </section>
+  );
+  const connStyle = (
         <section className="p-style" aria-label="Style">
-          <h3>Style</h3>
           <Row label="Line" source={src('stroke')} onReset={() => change({ stroke: undefined }, 'reset the line colour')}>
             <ColorControl label="Line" value={style.stroke} onSet={(v) => change({ stroke: v }, v ? 'set the line colour' : 'cleared the line colour')} />
           </Row>
@@ -554,6 +505,28 @@ export function ConnectionProperties({ conn, style, tagStyles, fromLabel, toLabe
             </select>
           </Row>
         </section>
+  );
+  return (
+    <aside className="details" aria-label="Connection">
+      <div className="d-head">
+        <div>
+          <div className="d-kind">Connection</div>
+          <h2 className="d-title p-conn-title">
+            {fromLabel} {arrow} {toLabel}
+          </h2>
+          <code className="d-path">{id}</code>
+        </div>
+        <button className="text-btn" onClick={onClose} aria-label="Close details">
+          ✕
+        </button>
+      </div>
+      <div className="p-fields">
+        <FormatTabs
+          tabs={[
+            { id: 'style', content: connStyle },
+            { id: 'details', content: connDetails },
+          ]}
+        />
       </div>
       <p className="d-source">
         Defined in <code>{conn.span.file}:{conn.span.line}</code>
@@ -561,6 +534,7 @@ export function ConnectionProperties({ conn, style, tagStyles, fromLabel, toLabe
     </aside>
   );
 }
+
 
 // ---------------------------------------------------------------- loose arrow
 
@@ -590,13 +564,12 @@ export function ArrowProperties({ arrow, onLook, onDelete, onClose }: { arrow: {
       </div>
       <p className="p-note">A drawing: attach both ends to shapes to make it a connection. What is set here goes with it.</p>
       <div className="p-fields">
-        <section aria-label="Properties">
-          <Row label="Label">
-            <Field label="Label" value={arrow.label ?? ''} placeholder="none" onCommit={(t) => (t.trim() || '') !== (arrow.label ?? '') && onLook({ label: t.trim() || undefined }, t.trim() ? `labelled the arrow ${t.trim()}` : 'cleared the label of the arrow')} />
-          </Row>
-        </section>
+        <FormatTabs
+          tabs={[
+            {
+              id: 'style',
+              content: (
         <section className="p-style" aria-label="Style">
-          <h3>Style</h3>
           <Row label="Line">
             <ColorControl label="Line" value={style.stroke} onSet={(v) => set('stroke', v, v ? 'set the arrow colour' : 'cleared the arrow colour')} />
           </Row>
@@ -624,6 +597,20 @@ export function ArrowProperties({ arrow, onLook, onDelete, onClose }: { arrow: {
             <NumberControl label="Opacity" value={style.opacity} min={0} max={100} unit="%" scale={100} onSet={(v) => set('opacity', v, 'set the arrow opacity')} />
           </Row>
         </section>
+              ),
+            },
+            {
+              id: 'details',
+              content: (
+        <section aria-label="Properties">
+          <Row label="Label">
+            <Field label="Label" value={arrow.label ?? ''} placeholder="none" onCommit={(t) => (t.trim() || '') !== (arrow.label ?? '') && onLook({ label: t.trim() || undefined }, t.trim() ? `labelled the arrow ${t.trim()}` : 'cleared the label of the arrow')} />
+          </Row>
+        </section>
+              ),
+            },
+          ]}
+        />
         <button className="text-btn p-delete" onClick={onDelete}>
           Delete arrow
         </button>

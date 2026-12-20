@@ -15,6 +15,7 @@ import { Workspace, type Change } from './workspace.js';
  *   PUT  /api/file     `{ file, text, base, for? }`: write if the file is still at `base`
  *                      (and, for a layout, its diagram text is still at `for.version`);
  *                      409 with the current text otherwise
+ *   DELETE /api/file   `{ file, base }`: delete a page (and its layout) if it is still at `base`
  *   GET  /api/events   server-sent events: files changed by someone else
  *
  * It listens on loopback only: anyone who can reach the port could fetch the
@@ -95,6 +96,24 @@ export async function serve(dir: string, opts: { port: number; host: string; edi
       }
       // Other tabs hear about it; the tab that wrote it already knows.
       if (r.ok) send({ file: msg.file, text: msg.text, version: r.version, by: String(req.headers['x-abstractify-client'] ?? '') || 'unknown' });
+      return json(res, r.ok ? 200 : 'conflict' in r ? 409 : 400, r);
+    }
+    if (url.pathname === '/api/file' && req.method === 'DELETE') {
+      if (!/^application\/json\b/.test(req.headers['content-type'] ?? '')) return json(res, 415, { error: 'send JSON' });
+      let msg: { file?: unknown; base?: unknown };
+      try {
+        msg = JSON.parse(await readBody(req, 64 * 1024)) as typeof msg;
+      } catch {
+        return json(res, 400, { error: 'invalid JSON' });
+      }
+      if (typeof msg.file !== 'string' || typeof msg.base !== 'string') return json(res, 400, { error: 'expected { file, base }' });
+      let r: ReturnType<Workspace['remove']>;
+      try {
+        r = ws.remove(msg.file, msg.base);
+      } catch (e) {
+        return json(res, 500, { ok: false, error: `could not delete ${msg.file}: ${e instanceof Error ? e.message : String(e)}` });
+      }
+      if (r.ok) send({ file: msg.file, text: null, version: null, by: String(req.headers['x-abstractify-client'] ?? '') || 'unknown' });
       return json(res, r.ok ? 200 : 'conflict' in r ? 409 : 400, r);
     }
     if (url.pathname.startsWith('/api/')) return json(res, 404, { error: 'not found' });

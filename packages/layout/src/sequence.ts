@@ -182,9 +182,15 @@ export function layoutSequence(diagram: Diagram, seqPath: string): View {
         const lo = cols.length ? Math.min(...cols) : 0;
         const hi = cols.length ? Math.max(...cols) : 0;
         const guards = Math.max(0, ...frame.parts.map((p) => (p.guard ? textWidth(`[${p.guard}]`, true) : 0)));
-        frame.x = xs[lo]! - Math.max(36, widthOf(parts[lo]!) / 2 - 10);
-        const right = xs[hi]! + Math.max(36, widthOf(parts[hi]!) / 2 - 10) + (rightRoom[hi] && hi === parts.length - 1 ? rightRoom[hi]! : 0);
-        frame.width = Math.max(right - frame.x, frame.tab.width + guards + 30);
+        if (parts.length) {
+          frame.x = xs[lo]! - Math.max(36, widthOf(parts[lo]!) / 2 - 10);
+          const right = xs[hi]! + Math.max(36, widthOf(parts[hi]!) / 2 - 10) + (rightRoom[hi] && hi === parts.length - 1 ? rightRoom[hi]! : 0);
+          frame.width = Math.max(right - frame.x, frame.tab.width + guards + 30);
+        } else {
+          // No participants yet (a new sequence page): the frame still shows, across the page.
+          frame.x = PAD;
+          frame.width = Math.max(EMPTY_W - 2 * PAD, frame.tab.width + guards + 30);
+        }
         decor.fragments.push(frame);
       }
     }
@@ -209,9 +215,14 @@ export function layoutSequence(diagram: Diagram, seqPath: string): View {
     return { id: p.path, role: 'element', element: p.path, label: p.label, drillable: false, x: Math.round(xs[i]! - w / 2), y: PAD, width: Math.round(w), height: bottom - PAD, ports: [], lifeline: { head: headH } };
   });
   nodes.push(...noteNodes);
-  const width = Math.max(...nodes.map((n) => n.x + n.width), ...decor.fragments.map((f) => f.x + f.width), ...edges.flatMap((e) => e.points.map((p) => p.x)), ...edges.map((e) => (e.labelBox ? e.labelBox.x + e.labelBox.width : 0))) + PAD;
-  return { id: seqPath, diagram: diagram.file, title: seq.label, width: Math.round(width), height: bottom + PAD, nodes, edges, sequence: decor };
+  // An empty sequence (a new sequence page) still has room to drop the first participants in.
+  const width = Math.max(EMPTY_W - PAD, ...nodes.map((n) => n.x + n.width), ...decor.fragments.map((f) => f.x + f.width), ...edges.flatMap((e) => e.points.map((p) => p.x)), ...edges.map((e) => (e.labelBox ? e.labelBox.x + e.labelBox.width : 0))) + PAD;
+  return { id: seqPath, diagram: diagram.file, title: seq.label, width: Math.round(width), height: Math.max(EMPTY_H, bottom + PAD), nodes, edges, sequence: decor };
 }
+
+/** The least room a sequence's view has, so an empty one can be drawn in. */
+const EMPTY_W = 520;
+const EMPTY_H = 300;
 
 /** Whether a view id lies inside a sequence (its fragments and parts have no view of their own). */
 export function insideSequence(diagram: Diagram, path: string): boolean {
