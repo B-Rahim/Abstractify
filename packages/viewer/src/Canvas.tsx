@@ -23,6 +23,7 @@ import {
   type NodeProps,
 } from '@xyflow/react';
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { segmentHandles, slideSegment, type Pt } from './bends';
 import { GRID, snapBox, snapResize, type Box, type Gap, type Guide } from './snap';
 import { dropParent, key, type Anchor, type Arrow, type ConnectionInfo, type ElementInfo, type View, type ViewNode, type ViewerBundle } from './data';
 import { labelInsets, ShapeOutline } from './shapes';
@@ -79,6 +80,8 @@ export interface CanvasEditing {
   startRename(nodeId: string): void;
   selectedEdge?: string | undefined;
   selectEdge(edgeId: string | undefined): void;
+  /** A segment of the selected edge was slid (ADR-0024): the whole route as it is now drawn. */
+  bend(edgeId: string, points: { x: number; y: number }[]): void;
   /** Every selected node (the first is the main one, shown in the properties). */
   selection: string[];
   /** The canvas changed the selection: a click, a shift-click, or a selection box. */
@@ -744,6 +747,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
         {editing && <ToolBar tool={tool} onTool={setTool} grid={grid} onGrid={toggleGrid} />}
         {(hints.guides.length > 0 || hints.gaps.length > 0) && <Guides guides={hints.guides} gaps={hints.gaps} />}
         {/* Stays mounted while an end is dragged: the handle holds the pointer capture. */}
+        {selecting && editing?.selectedEdge && !rewire && <SegmentHandles edge={shown.edges.find((e) => e.id === editing.selectedEdge)} pointer={pointer} grid={grid} onPreview={(id, pts) => setPreview(pts ? { ...view, edges: view.edges.map((e) => (e.id === id ? { ...e, points: pts } : e)) } : undefined)} onDone={(id, pts) => editing.bend(id, pts)} />}
         {editing?.selectedEdge && <EdgeEnds edge={shown.edges.find((e) => e.id === editing.selectedEdge)} start={startRewire} dragging={rewire?.edge === editing.selectedEdge ? rewire.end : undefined} />}
         {shown.arrows?.length ? <Arrows arrows={shown.arrows} editing={selecting ? editing : undefined} rewire={rewire?.kind === 'arrow' ? rewire : undefined} start={startRewire} pointer={pointer} /> : null}
         {rewire?.kind === 'edge' && (
@@ -1128,6 +1132,62 @@ function EdgeEnds({ edge, start, dragging }: { edge: View['edges'][number] | und
         dragging={dragging}
         onStart={(end, e) => start('edge', edge.id, end, e)}
       />
+    </ViewportPortal>
+  );
+}
+
+/**
+ * Handles in the middle of the selected edge's segments (draw.io): drag one
+ * sideways to slide that segment. The route is drawn as it would be while
+ * dragging, and stored on release (ADR-0024). With the grid on, the segment
+ * lands on a grid line.
+ */
+function SegmentHandles({ edge, pointer, grid, onPreview, onDone }: { edge: View['edges'][number] | undefined; pointer: (e: { clientX: number; clientY: number }) => Pt; grid: boolean; onPreview: (id: string, pts: Pt[] | undefined) => void; onDone: (id: string, pts: Pt[]) => void }) {
+  const { zoom } = useViewport();
+  const [dragging, setDragging] = useState<number>();
+  if (!edge || edge.points.length < 2) return null;
+  const grab = (k: number, vertical: boolean, e: React.PointerEvent) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    e.preventDefault();
+    const el = e.currentTarget as HTMLElement;
+    el.setPointerCapture(e.pointerId);
+    const start = pointer(e);
+    const base = edge.points;
+    const at = vertical ? base[k]!.x : base[k]!.y;
+    let pts: Pt[] | undefined;
+    setDragging(k);
+    const move = (m: PointerEvent) => {
+      const p = pointer(m);
+      let to = at + (vertical ? p.x - start.x : p.y - start.y);
+      if (grid) to = Math.round(to / GRID) * GRID;
+      const by = Math.round(to - at);
+      pts = by ? slideSegment(base, k, by) : undefined;
+      onPreview(edge.id, pts);
+    };
+    const up = () => {
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', up);
+      el.removeEventListener('pointercancel', up);
+      setDragging(undefined);
+      if (pts) onDone(edge.id, pts);
+      else onPreview(edge.id, undefined);
+    };
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+  };
+  return (
+    <ViewportPortal>
+      {segmentHandles(edge.points).map((h) => (
+        <div
+          key={h.k}
+          className={`edge-seg nodrag nopan ${h.vertical ? 'vertical' : 'horizontal'}${dragging === h.k ? ' dragging' : ''}`}
+          title="Drag to move this part of the line (Reset route in the right-click menu puts it back)"
+          style={{ transform: `translate(${h.at.x}px, ${h.at.y}px) scale(${1 / zoom}) translate(-50%, -50%)` }}
+          onPointerDown={(e) => grab(h.k, h.vertical, e)}
+        />
+      ))}
     </ViewportPortal>
   );
 }

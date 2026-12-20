@@ -17,6 +17,7 @@ export interface Workspace extends ModelState {
   previewMove(file: string, view: string, moves: NodeMove[]): View | undefined;
   resize(file: string, view: string, id: string, rect: { x: number; y: number; width: number; height: number }): void;
   anchor(file: string, view: string, edgeId: string, end: 'source' | 'target', anchor: Anchor | undefined): void;
+  bend(file: string, view: string, edgeId: string, points: { x: number; y: number }[] | undefined): void;
   /** Changes the loose arrows of a view (layout only); returns an added arrow's id. */
   arrows(file: string, view: string, change: ArrowChange): string | undefined;
   /** Moves nodes by a few pixels (arrow keys); a run of nudges is one undo step. */
@@ -96,6 +97,7 @@ export function useWorkspace(): { ws?: Workspace; error?: string } {
       previewMove: (file, view, moves) => m.previewMove(file, view, moves),
       resize: (file, view, id, rect) => m.resize(file, view, id, rect),
       anchor: (file, view, edgeId, end, anchor) => m.anchor(file, view, edgeId, end, anchor),
+      bend: (file, view, edgeId, points) => m.bend(file, view, edgeId, points),
       arrows: (file, view, change) => m.arrows(file, view, change),
       reorder: (file, view, ids, how) => m.reorder(file, view, ids, how),
       arrange: (file, view, ids, how) => m.arrange(file, view, ids, how),

@@ -1,5 +1,5 @@
 import { applyEdits, buildProject, type Diagnostic, type EditOp, type EditResult, type Project, type SourceFile } from '@abstractify/core';
-import { addArrow, applyIdDeltas, arrangeMoves, type Arrange, buildBundle, moveArrow, moveNodes, removeArrows, reorderNodes, resizeNode, setAnchor, type OrderChange, setArrowEnd, upgradeSidecar, type Anchor, type ArrowEnd, type NodeMove, type Sidecar, type View, type ViewerBundle } from '@abstractify/layout';
+import { addArrow, applyIdDeltas, arrangeMoves, type Arrange, buildBundle, moveArrow, moveNodes, removeArrows, reorderNodes, resizeNode, setAnchor, setBends, type OrderChange, setArrowEnd, upgradeSidecar, type Anchor, type ArrowEnd, type NodeMove, type Sidecar, type View, type ViewerBundle } from '@abstractify/layout';
 import type { Change, LayoutFor, Snapshot, WriteResult } from './api';
 
 /** Layout sidecar of a diagram file: `system.abs` → `system.layout.json` (as the CLI names it). */
@@ -420,6 +420,15 @@ export class EditorModel {
     const sc = this.sidecars[file];
     if (!sc?.views[view]?.view.nodes.some((n) => n.id === id)) return;
     this.changeLayout(file, 'resized an element', resizeNode(sc, view, id, rect));
+  }
+
+  /** Shapes an edge's route by hand (`points`: the whole route as drawn), or lets the router draw it again (`undefined`). Layout only. */
+  bend(file: string, view: string, edgeId: string, points: { x: number; y: number }[] | undefined): void {
+    const sc = this.sidecars[file];
+    if (!sc?.views[view]?.view.edges.some((e) => e.id === edgeId)) return;
+    const next = setBends(sc, view, edgeId, points);
+    if (next === sc) return;
+    this.changeLayout(file, points ? 'reshaped a connection' : 'reset a route', next);
   }
 
   /** Fixes an end of an edge to a point on its node's border, or lets it float (layout only). */

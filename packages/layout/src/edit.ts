@@ -5,6 +5,7 @@
 import type { Sidecar, SidecarView } from './index.js';
 import { fitArrows } from './arrows.js';
 import { anchorable, portOnBorder, withRoutes } from './reconcile.js';
+import { labelAnchor, simplify } from './route.js';
 import type { Anchor, ArrowEnd, View, ViewEdge, ViewNode } from './types.js';
 
 /** Frame padding; matches FRAME_OPTIONS in elk.ts. */
@@ -79,6 +80,7 @@ export function moveNodes(sidecar: Sidecar, viewId: string, moves: NodeMove[]): 
       return e;
     }
     const out: ViewEdge = { ...e, points: e.points.map((p) => ({ x: p.x + a.dx, y: p.y + a.dy })) };
+    if (e.bends) out.bends = e.bends.map((p) => ({ x: p.x + a.dx, y: p.y + a.dy }));
     if (e.labelBox) out.labelBox = { ...e.labelBox, x: e.labelBox.x + a.dx, y: e.labelBox.y + a.dy };
     return out;
   });
@@ -155,6 +157,38 @@ export function setAnchor(sidecar: Sidecar, viewId: string, edgeId: string, end:
   else delete changed[key];
   const edges = entry.view.edges.map((e) => (e.id === edgeId ? changed : e));
   const view = withRoutes({ ...entry.view, edges }, entry.view, new Set([edgeId]));
+  return { ...sidecar, views: { ...sidecar.views, [viewId]: { ...entry, view } } };
+}
+
+/**
+ * Shapes an edge's route by hand (ADR-0024): `points` is the whole route as
+ * drawn, ends included, orthogonal. It is kept as drawn; its inner corners are
+ * stored as the bends. `undefined` drops the bends and routes it again.
+ */
+export function setBends(sidecar: Sidecar, viewId: string, edgeId: string, points: { x: number; y: number }[] | undefined): Sidecar {
+  const entry = sidecar.views[viewId];
+  const edge = entry?.view.edges.find((e) => e.id === edgeId);
+  if (!entry || !edge) return sidecar;
+  const changed: ViewEdge = { ...edge };
+  if (points) {
+    const route = simplify(points.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) })));
+    if (route.length < 2) return sidecar;
+    changed.points = route;
+    if (route.length > 2) changed.bends = route.slice(1, -1);
+    else delete changed.bends;
+    // The label goes with the route: on its longest segment, as for a routed one.
+    if (edge.labelBox) {
+      const m = labelAnchor(route);
+      changed.labelBox = { ...edge.labelBox, x: Math.round(m.x - edge.labelBox.width / 2), y: Math.round(m.y - edge.labelBox.height / 2) };
+    }
+  } else {
+    if (!edge.bends) return sidecar;
+    delete changed.bends;
+  }
+  const edges = entry.view.edges.map((e) => (e.id === edgeId ? changed : e));
+  const next = { ...entry.view, edges };
+  // Shaped: kept as drawn (compared with itself, nothing moved). Reset: routed again.
+  const view = points ? withRoutes(next, next) : withRoutes(next, entry.view, new Set([edgeId]));
   return { ...sidecar, views: { ...sidecar.views, [viewId]: { ...entry, view } } };
 }
 
