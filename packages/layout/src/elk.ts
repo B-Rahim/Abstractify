@@ -78,7 +78,8 @@ async function layoutGraphIn(g: ViewGraph, diagram: string, direction: 'DOWN' | 
       return { id, width: PORT, height: PORT, labels: [{ text: p.label, width: textWidth(p.label, true), height: 13 }] };
     });
     if (n.role === 'frame') {
-      return { id: n.id, layoutOptions: { ...FRAME_OPTIONS, 'elk.nodeSize.minimum': `(${textWidth(n.label) + 60}, 60)`, 'elk.nodeSize.constraints': 'MINIMUM_SIZE' }, ports, children: n.children.map(toElk), edges: [] };
+      const min = leafSize(n);
+      return { id: n.id, layoutOptions: { ...FRAME_OPTIONS, 'elk.nodeSize.minimum': `(${min.width}, ${min.height})`, 'elk.nodeSize.constraints': 'MINIMUM_SIZE' }, ports, children: n.children.map(toElk), edges: [] };
     }
     if (n.role === 'stub') {
       const { width: w, height: h } = leafSize(n);
@@ -210,12 +211,19 @@ function commonFrame(a: GraphNode, b: GraphNode): GraphNode | undefined {
   return ca.find((f) => cb.has(f));
 }
 
+/** The least size of a module's frame in its own view. */
+export const MODULE_FRAME = { width: 360, height: 240 };
+
 /**
  * The size ELK is given for a node without ports, which ELK keeps as is.
  * Frames get their minimum; blocks their size before ports are added.
  */
 export function leafSize(n: GraphNode): { width: number; height: number } {
-  if (n.role === 'frame') return { width: textWidth(n.label) + 60, height: 60 };
+  if (n.role === 'frame') {
+    // A module's own frame starts roomy: it is where its parts go, even before it has any.
+    if (n.element?.definition) return { width: Math.max(textWidth(n.label) + 60, MODULE_FRAME.width), height: MODULE_FRAME.height };
+    return { width: textWidth(n.label) + 60, height: 60 };
+  }
   if (n.role === 'stub') return { width: Math.round(Math.max(textWidth(n.label, true), n.context ? textWidth(n.context, true) * 0.9 : 0) + 28), height: n.context ? 40 : 28 };
   const size = n.element ? elementSize(n.element) : { width: 120, height: 54 };
   if (n.role === 'block') {

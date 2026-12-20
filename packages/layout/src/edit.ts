@@ -44,11 +44,8 @@ export function moveNodes(sidecar: Sidecar, viewId: string, moves: NodeMove[]): 
     if (!n) throw new Error(`no node \`${m.id}\` in view \`${viewId}\``);
     let x = Math.round(m.x);
     let y = Math.round(m.y);
-    const parent = n.parent ? nodes.get(n.parent) : undefined;
-    if (parent) {
-      x = Math.max(x, parent.x + PAD.left);
-      y = Math.max(y, parent.y + PAD.top);
-    } else {
+    // Inside a frame a node may go anywhere: the frame grows to hold it, on any side (finish).
+    if (!n.parent) {
       x = Math.max(x, 0);
       y = Math.max(y, 0);
     }
@@ -206,6 +203,20 @@ function finish(sidecar: Sidecar, viewId: string, entry: SidecarView, nodes: Map
   for (const f of [...nodes.values()].filter((n) => n.role === 'frame').sort((a, b) => depth(b) - depth(a))) {
     const kids = children.get(f.id) ?? [];
     if (!kids.length) continue;
+    // Left and top first: a child moved past them pushes the border out, and
+    // nothing else moves (draw.io). A view may then reach into negative space.
+    const left = Math.min(f.x, Math.min(...kids.map((k) => k.x)) - PAD.left);
+    const top = Math.min(f.y, Math.min(...kids.map((k) => k.y)) - PAD.top);
+    if (left !== f.x || top !== f.y) {
+      for (const p of f.ports) {
+        if (p.side === 'left') p.x += left - f.x;
+        if (p.side === 'top') p.y += top - f.y;
+      }
+      f.width += f.x - left;
+      f.height += f.y - top;
+      f.x = left;
+      f.y = top;
+    }
     const right = Math.max(...kids.map((k) => k.x + k.width)) + PAD.right;
     const bottom = Math.max(...kids.map((k) => k.y + k.height)) + PAD.bottom;
     const w = Math.max(f.width, right - f.x);
