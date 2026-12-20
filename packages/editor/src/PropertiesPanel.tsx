@@ -150,19 +150,69 @@ interface StyleProps {
   count: number;
 }
 
-/** draw.io's Style and Text tabs, as one section: swatches, fill and line, then text. */
-function ElementStyle({ effective, inline, inherited, onChange, count }: StyleProps) {
+export type FormatTab = 'style' | 'text' | 'details';
+const TAB_KEY = 'abstractify.propertiesTab';
+const TAB_LABELS: Record<FormatTab, string> = { style: 'Style', text: 'Text', details: 'Details' };
+
+/**
+ * draw.io's Format panel: one panel, its parts on tabs (Style, Text, Details),
+ * one shown at a time. The tab picked last is kept, for the next selection and
+ * after a reload; a selection without that tab shows its first one.
+ */
+function FormatTabs({ tabs }: { tabs: { id: FormatTab; content: ReactNode }[] }) {
+  const [picked, setPicked] = useState<FormatTab>(() => {
+    try {
+      const kept = localStorage.getItem(TAB_KEY);
+      if (kept === 'style' || kept === 'text' || kept === 'details') return kept;
+    } catch {
+      /* not kept */
+    }
+    return 'style';
+  });
+  const shown = tabs.find((t) => t.id === picked) ?? tabs[0]!;
+  const pick = (id: FormatTab) => {
+    setPicked(id);
+    try {
+      localStorage.setItem(TAB_KEY, id);
+    } catch {
+      /* not kept */
+    }
+  };
+  return (
+    <>
+      <div className="p-tabs" role="tablist" aria-label="Format">
+        {tabs.map((t) => (
+          <button key={t.id} role="tab" id={`p-tab-${t.id}`} aria-selected={t.id === shown.id} aria-controls="p-tabpanel" className={t.id === shown.id ? 'on' : ''} onClick={() => pick(t.id)}>
+            {TAB_LABELS[t.id]}
+          </button>
+        ))}
+      </div>
+      <div className="p-tabpanel" role="tabpanel" id="p-tabpanel" aria-labelledby={`p-tab-${shown.id}`}>
+        {shown.content}
+      </div>
+    </>
+  );
+}
+
+/** draw.io's Style tab (swatches, fill and line) or its Text tab (`part`). */
+function ElementStyle({ effective, inline, inherited, onChange, count, part }: StyleProps & { part: 'style' | 'text' }) {
   const src = (k: string) => sourceOf(k, inline, inherited);
   const reset = (k: string) => () => onChange({ [k]: undefined }, `reset ${k}`);
   const set = (k: string, what = k) => (v: Scalar | undefined) => onChange({ [k]: v }, v === undefined ? `cleared ${what}` : `set ${what}`);
   const toggle = (k: string) => () => onChange({ [k]: toggleValue(k, effective[k], inherited.style[k]) }, `toggled ${k}`);
   const on = (k: string) => (typeof effective[k] === 'boolean' ? effective[k] : TOGGLE_DEFAULTS[k]);
   const dash = DASHES.find((d) => d.value === effective['stroke-dash']);
+  const many = count > 1 && <p className="p-count-note">Applies to all {count} selected elements.</p>;
+  if (part === 'text')
+    return (
+      <section className="p-style" aria-label="Text">
+        {many}
+        <TextRows effective={effective} src={src} reset={reset} set={set} toggle={toggle} on={on} onChange={onChange} />
+      </section>
+    );
   return (
     <section className="p-style" aria-label="Style">
-      <h3>
-        Style{count > 1 && <span className="p-count"> · {count} elements</span>}
-      </h3>
+      {many}
       <div className="p-presets" role="group" aria-label="Colour presets">
         <button className="p-swatch none" title="No colour: the kind's and tags' colours" aria-label="No colour" onClick={() => onChange(presetChange('none'), 'cleared the colours')} />
         {STYLE_PRESETS.map((p) => (
@@ -207,7 +257,14 @@ function ElementStyle({ effective, inline, inherited, onChange, count }: StylePr
         </label>
       </Row>
 
-      <h3 className="p-sub">Text</h3>
+    </section>
+  );
+}
+
+/** The Text tab's rows: font, size, colour and emphasis. */
+function TextRows({ effective, src, reset, set, toggle, on, onChange }: { effective: StyleMap; src: (k: string) => StyleSource; reset: (k: string) => () => void; set: (k: string, what?: string) => (v: Scalar | undefined) => void; toggle: (k: string) => () => void; on: (k: string) => boolean | undefined; onChange: StyleProps['onChange'] }) {
+  return (
+    <>
       <Row label="Font" source={src('font')} onReset={reset('font')}>
         <select className="p-input" aria-label="Font" value={String(effective.font ?? '')} onChange={(e) => set('font')(e.target.value || undefined)}>
           {FONTS.map((f) => (
@@ -237,7 +294,7 @@ function ElementStyle({ effective, inline, inherited, onChange, count }: StylePr
           </button>
         </span>
       </Row>
-    </section>
+    </>
   );
 }
 
@@ -295,8 +352,21 @@ export function ElementProperties({
   const meta = Object.entries(el.metadata);
   const [newKey, setNewKey] = useState('');
 
-  return (
-    <div className="p-fields">
+  const styleChange = (part: 'style' | 'text') => (
+    <ElementStyle
+      part={part}
+      effective={info.style}
+      inline={el.style}
+      inherited={inherited}
+      count={stylePaths.length}
+      onChange={(change, what) => {
+        const ops = stylePaths.flatMap((p) => elementStyleOps([p], p === path ? effectiveChange(change, el.style) : change));
+        if (ops.length) edit(ops, stylePaths.length > 1 ? `${what} of ${stylePaths.length} elements` : `${what} of ${info.label}`);
+      }}
+    />
+  );
+  const details = (
+    <>
       <section aria-label="Properties">
         <Row label="Label">
           <Field label="Label" value={info.label} placeholder={id} onCommit={(t) => edit([{ op: 'setLabel', path, ...(t.trim() ? { label: t.trim() } : {}) }], `renamed to ${t.trim() || id}`)} />
@@ -369,17 +439,6 @@ export function ElementProperties({
         </Row>
       </section>
 
-      <ElementStyle
-        effective={info.style}
-        inline={el.style}
-        inherited={inherited}
-        count={stylePaths.length}
-        onChange={(change, what) => {
-          const ops = stylePaths.flatMap((p) => elementStyleOps([p], p === path ? effectiveChange(change, el.style) : change));
-          if (ops.length) edit(ops, stylePaths.length > 1 ? `${what} of ${stylePaths.length} elements` : `${what} of ${info.label}`);
-        }}
-      />
-
       <section aria-label="Metadata">
         <h3>Metadata</h3>
         {meta.map(([k, v]) => (
@@ -419,6 +478,18 @@ export function ElementProperties({
       <button className="p-text-link" onClick={onShowText}>
         Edit in the DSL text
       </button>
+    </>
+  );
+
+  return (
+    <div className="p-fields">
+      <FormatTabs
+        tabs={[
+          { id: 'style', content: styleChange('style') },
+          { id: 'text', content: styleChange('text') },
+          { id: 'details', content: details },
+        ]}
+      />
     </div>
   );
 }
@@ -437,21 +508,7 @@ export function ConnectionProperties({ conn, style, tagStyles, fromLabel, toLabe
   const attr = (key: string, what: string) => (t: string) => edit([{ op: 'setConnectionAttribute', id, key, ...(t.trim() ? { value: key === 'description' ? t : t.trim() } : {}) }], `${t.trim() ? 'set' : 'cleared'} the ${what} of the connection`);
   const dash = DASHES.find((d) => d.value === style['stroke-dash']);
   const arrow = conn.direction === 'both' ? '↔' : conn.direction === 'none' ? '—' : '→';
-  return (
-    <aside className="details" aria-label="Connection">
-      <div className="d-head">
-        <div>
-          <div className="d-kind">Connection</div>
-          <h2 className="d-title p-conn-title">
-            {fromLabel} {arrow} {toLabel}
-          </h2>
-          <code className="d-path">{id}</code>
-        </div>
-        <button className="text-btn" onClick={onClose} aria-label="Close details">
-          ✕
-        </button>
-      </div>
-      <div className="p-fields">
+  const connDetails = (
         <section aria-label="Properties">
           <Row label="Label">
             <Field label="Label" value={conn.label ?? ''} placeholder="none" onCommit={(t) => edit([{ op: 'setConnectionLabel', id, ...(t.trim() ? { label: t.trim() } : {}) }], t.trim() ? `labelled the connection ${t.trim()}` : 'cleared the label of the connection')} />
@@ -535,8 +592,9 @@ export function ConnectionProperties({ conn, style, tagStyles, fromLabel, toLabe
             <Field label="Description" multiline value={conn.description ?? ''} placeholder="none (Ctrl+Enter to save)" onCommit={attr('description', 'description')} />
           </div>
         </section>
+  );
+  const connStyle = (
         <section className="p-style" aria-label="Style">
-          <h3>Style</h3>
           <Row label="Line" source={src('stroke')} onReset={() => change({ stroke: undefined }, 'reset the line colour')}>
             <ColorControl label="Line" value={style.stroke} onSet={(v) => change({ stroke: v }, v ? 'set the line colour' : 'cleared the line colour')} />
           </Row>
@@ -554,6 +612,28 @@ export function ConnectionProperties({ conn, style, tagStyles, fromLabel, toLabe
             </select>
           </Row>
         </section>
+  );
+  return (
+    <aside className="details" aria-label="Connection">
+      <div className="d-head">
+        <div>
+          <div className="d-kind">Connection</div>
+          <h2 className="d-title p-conn-title">
+            {fromLabel} {arrow} {toLabel}
+          </h2>
+          <code className="d-path">{id}</code>
+        </div>
+        <button className="text-btn" onClick={onClose} aria-label="Close details">
+          ✕
+        </button>
+      </div>
+      <div className="p-fields">
+        <FormatTabs
+          tabs={[
+            { id: 'style', content: connStyle },
+            { id: 'details', content: connDetails },
+          ]}
+        />
       </div>
       <p className="d-source">
         Defined in <code>{conn.span.file}:{conn.span.line}</code>
@@ -561,6 +641,7 @@ export function ConnectionProperties({ conn, style, tagStyles, fromLabel, toLabe
     </aside>
   );
 }
+
 
 // ---------------------------------------------------------------- loose arrow
 
@@ -590,13 +671,12 @@ export function ArrowProperties({ arrow, onLook, onDelete, onClose }: { arrow: {
       </div>
       <p className="p-note">A drawing: attach both ends to shapes to make it a connection. What is set here goes with it.</p>
       <div className="p-fields">
-        <section aria-label="Properties">
-          <Row label="Label">
-            <Field label="Label" value={arrow.label ?? ''} placeholder="none" onCommit={(t) => (t.trim() || '') !== (arrow.label ?? '') && onLook({ label: t.trim() || undefined }, t.trim() ? `labelled the arrow ${t.trim()}` : 'cleared the label of the arrow')} />
-          </Row>
-        </section>
+        <FormatTabs
+          tabs={[
+            {
+              id: 'style',
+              content: (
         <section className="p-style" aria-label="Style">
-          <h3>Style</h3>
           <Row label="Line">
             <ColorControl label="Line" value={style.stroke} onSet={(v) => set('stroke', v, v ? 'set the arrow colour' : 'cleared the arrow colour')} />
           </Row>
@@ -624,6 +704,20 @@ export function ArrowProperties({ arrow, onLook, onDelete, onClose }: { arrow: {
             <NumberControl label="Opacity" value={style.opacity} min={0} max={100} unit="%" scale={100} onSet={(v) => set('opacity', v, 'set the arrow opacity')} />
           </Row>
         </section>
+              ),
+            },
+            {
+              id: 'details',
+              content: (
+        <section aria-label="Properties">
+          <Row label="Label">
+            <Field label="Label" value={arrow.label ?? ''} placeholder="none" onCommit={(t) => (t.trim() || '') !== (arrow.label ?? '') && onLook({ label: t.trim() || undefined }, t.trim() ? `labelled the arrow ${t.trim()}` : 'cleared the label of the arrow')} />
+          </Row>
+        </section>
+              ),
+            },
+          ]}
+        />
         <button className="text-btn p-delete" onClick={onDelete}>
           Delete arrow
         </button>
