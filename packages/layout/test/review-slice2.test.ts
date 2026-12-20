@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { applyEdit, buildProject, type Diagram, type EditOp, type ProjectInput } from '@abstractify/core';
-import { builtinLibraries, readConfig } from '@abstractify/core/node';
+import { readConfig } from '@abstractify/core/node';
 import { applyIdDeltas, buildViewGraph, layoutDiagram, moveNodes, routeEdges, viewIds, type Rect, type Sidecar, type View } from '../src/index.js';
 import { layoutGraph } from '../src/elk.js';
 import { measureView } from '../src/measure-view.js';
@@ -24,7 +24,6 @@ function fixture(name: string, file: string) {
     root: file,
     files: [{ file, text }, { file: 'modules.abs', text: modules }],
     libraries: cfg.libraries,
-    builtinLibraries: builtinLibraries(),
   });
   const diagram = (text: string): Diagram => {
     const p = buildProject(project(text));
@@ -223,7 +222,7 @@ describe('moveNodes', () => {
     const L = irrigation();
     const a = await layoutDiagram(L.diagram(L.text));
     let t = L.text;
-    for (let i = 0; i < 6; i++) t = L.edit(t, { op: 'addElement', parent: 'node', id: `s${i}`, kind: 'sensor' }).text;
+    for (let i = 0; i < 6; i++) t = L.edit(t, { op: 'addElement', parent: 'node', id: `s${i}`, kind: 'rounded' }).text;
     for (let i = 0; i < 6; i++) t = L.edit(t, { op: 'connect', from: { path: `node.s${i}` }, to: { path: 'node.pwr' } }).text;
     const b = await layoutDiagram(L.diagram(t), a.sidecar);
     for (const v of b.views) expect(violations(v, b.conflicts[v.id] ?? []), `view ${v.id}`).toEqual([]);
@@ -282,7 +281,7 @@ describe('moveNodes', () => {
       // Then an edit, laid out by reconcile.
       if (step % 3 === 0) {
         const pinnedBefore = new Map(sc.views['']!.view.nodes.filter((x) => sc.views['']!.pinned?.includes(x.id)).map((x) => [x.id, x]));
-        const r = L.edit(text, rnd(2) ? { op: 'addElement', parent: rnd(2) ? 'backend' : '', id: `q${step}`, kind: 'service' } : { op: 'connect', from: { path: 'farmer' }, to: { path: 'backend.db' } });
+        const r = L.edit(text, rnd(2) ? { op: 'addElement', parent: rnd(2) ? 'backend' : '', id: `q${step}`, kind: 'rounded' } : { op: 'connect', from: { path: 'farmer' }, to: { path: 'backend.db' } });
         if (!r.changed) continue;
         text = r.text;
         const out = await layoutDiagram(L.diagram(text), sc);
@@ -397,7 +396,7 @@ describe('measureView vs ELK', () => {
   it('label, kind and tech changes on leaves match ELK', async () => {
     expect(await compare(irrigation(), [
       { op: 'setLabel', path: 'farmer', label: 'A farmer with a very long name indeed' },
-      { op: 'setKind', path: 'app', kind: 'service' },
+      { op: 'setKind', path: 'app', kind: 'rounded' },
       { op: 'setAttribute', path: 'backend.db', key: 'tech', value: 'PostgreSQL with Timescale extension 2.x' },
     ])).toEqual([]);
   });
@@ -519,7 +518,7 @@ describe('scale', () => {
     }
     for (let i = 0; i < 29; i++) lines.push(`g${i}.n8 -> g${i + 1}.n0`);
     const text = lines.join('\n') + '\n';
-    const project = (t: string): ProjectInput => ({ name: 'big', root: 'big.abs', files: [{ file: 'big.abs', text: t }], libraries: [], builtinLibraries: builtinLibraries() });
+    const project = (t: string): ProjectInput => ({ name: 'big', root: 'big.abs', files: [{ file: 'big.abs', text: t }], libraries: [] });
     const diag = (t: string) => buildProject(project(t)).diagrams[0]!;
     let t0 = performance.now();
     const first = await layoutDiagram(diag(text));

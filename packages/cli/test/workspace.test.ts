@@ -24,7 +24,6 @@ describe('workspace', () => {
     const s = new Workspace(dir).snapshot();
     expect(s.project.root).toBe('main.abs');
     expect(s.project.files).toEqual([{ file: 'main.abs', text: 'a = rectangle\n' }]);
-    expect(s.project.builtinLibraries!.length).toBeGreaterThan(0);
     expect(s.versions['main.abs']).toBe(versionOf('a = rectangle\n'));
     expect(s.sidecars['main.abs']).toEqual({ version: 2, views: {} });
   });

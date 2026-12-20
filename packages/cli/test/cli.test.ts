@@ -27,7 +27,7 @@ describe('check', () => {
   });
 
   it('fails with agent-oriented errors', () => {
-    const dir = tempProject({ 'abstractify.yml': 'root: main.abs\nlibraries: [hardware]\n', 'main.abs': 'mcu = mcu\nled = actuatr\nmcu -> ledd\n' });
+    const dir = tempProject({ 'abstractify.yml': 'root: main.abs\nlibraries: [hardware]\n', 'main.abs': 'mcu = mcu\nled = actuatr\nmcu -> ledd\n', 'libraries.abs': 'library hardware "Hardware" {\n  kind mcu "Microcontroller"\n  kind actuator "Actuator"\n}\n' });
     const io = capture();
     expect(check(dir, io)).toBe(1);
     const lines = io.lines.flatMap((l) => l.split('\n'));

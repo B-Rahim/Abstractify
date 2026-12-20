@@ -8,14 +8,14 @@ const SRC = `title: "API"
 # The gateway.
 gw = container "Gateway" {
   radio = rectangle "Radio"
-  cpu   = mcu       "CPU"
+  cpu   = rectangle "CPU"
 
   radio -> cpu "SPI" { type: "bus" } # the link
 }
 
 cloud = container "Cloud" {
-  api = service   "API"
-  db  = datastore "DB"
+  api = rounded  "API"
+  db  = cylinder "DB"
 
   api -> db
 }
@@ -44,18 +44,18 @@ function model(text: string) {
 
 describe('applyEdit: elements', () => {
   it('sets, changes and removes a label', () => {
-    expect(ok({ op: 'setLabel', path: 'gw.cpu', label: 'Main CPU' }).text).toMatch(/cpu\s+= mcu\s+"Main CPU"/);
+    expect(ok({ op: 'setLabel', path: 'gw.cpu', label: 'Main CPU' }).text).toMatch(/cpu\s+= rectangle\s+"Main CPU"/);
     const t = ok({ op: 'setLabel', path: 'gw.cpu' }).text;
-    expect(t).toMatch(/cpu\s+= mcu\n/);
+    expect(t).toMatch(/cpu\s+= rectangle\n/);
     expect(model(t).elements.get('gw.cpu')!.label).toBe('cpu');
     expect(ok({ op: 'setLabel', path: 'gw.cpu', label: 'two\nlines' }).text).toContain('"two\\nlines"');
   });
 
   it('changes the kind, and refuses an unknown one with the checker message', () => {
     expect(ok({ op: 'setKind', path: 'cloud.db', kind: 'queue' }).text).toMatch(/db\s+= queue\s+"DB"/);
-    const r = edit({ op: 'setKind', path: 'cloud.db', kind: 'datastor' });
+    const r = edit({ op: 'setKind', path: 'cloud.db', kind: 'cylindr' });
     expect(r.ok).toBe(false);
-    expect(!r.ok && r.error).toMatch(/would cause an error: unknown kind `datastor`.*Did you mean `datastore`/);
+    expect(!r.ok && r.error).toMatch(/would cause an error: unknown kind `cylindr`.*Did you mean `cylinder`/);
   });
 
   it('sets typed attribute values: strings, booleans, numbers, lists, blocks', () => {
@@ -118,9 +118,9 @@ describe('applyEdit: connections', () => {
     let t = ok({ op: 'setAttribute', path: 'cloud.db', key: 'style.fill', value: '#eef' }).text;
     t = ok({ op: 'setAttribute', path: 'cloud.db', key: 'style.bold', value: false }, t).text;
     t = ok({ op: 'setAttribute', path: 'cloud.db', key: 'style.fill' }, t).text;
-    expect(t).toMatch(/db\s+= datastore "DB"\s+\{ style \{ bold: false \} \}/);
+    expect(t).toMatch(/db\s+= cylinder "DB"\s+\{ style \{ bold: false \} \}/);
     t = ok({ op: 'setAttribute', path: 'cloud.db', key: 'style.bold' }, t).text;
-    expect(t).toMatch(/db\s+= datastore "DB"$/m);
+    expect(t).toMatch(/db\s+= cylinder "DB"$/m);
     expect(t).toBe(SRC);
     // A connection: the body goes too, unless something else is in it.
     let c = ok({ op: 'setConnectionAttribute', id: 'cloud.api->cloud.db', key: 'style.stroke', value: '#c00' }).text;
@@ -140,7 +140,7 @@ describe('applyEdit: connections', () => {
   });
 
   it('keeps a style block that holds a comment, and the comment', () => {
-    const src = SRC.replace('db  = datastore "DB"', 'db  = datastore "DB" {\n    style {\n      fill: "#eef" # pale\n    }\n  }');
+    const src = SRC.replace('db  = cylinder "DB"', 'db  = cylinder "DB" {\n    style {\n      fill: "#eef" # pale\n    }\n  }');
     const r = ok({ op: 'setAttribute', path: 'cloud.db', key: 'style.fill' }, src);
     expect(r.droppedComments).toEqual([]);
     expect(r.text).toMatch(/style \{\n\s+# pale\n\s+\}/);
@@ -175,7 +175,7 @@ describe('applyEdit: connections', () => {
 describe('applyEdits', () => {
   it('applies a batch and composes the deltas', () => {
     const r = ok([
-      { op: 'addElement', parent: 'cloud', id: 'cache', kind: 'datastore', label: 'Cache' },
+      { op: 'addElement', parent: 'cloud', id: 'cache', kind: 'cylinder', label: 'Cache' },
       { op: 'connect', from: { path: 'cloud.api' }, to: { path: 'cloud.cache' } },
       { op: 'rename', path: 'cloud', id: 'backend' },
       { op: 'rename', path: 'backend.cache', id: 'redis' },

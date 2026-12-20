@@ -89,7 +89,7 @@ describe('layoutDiagram', () => {
 
 describe('sidecar invalidation', () => {
   const project = (text: string) =>
-    buildProject({ name: 't', root: 'main.abs', files: [{ file: 'main.abs', text }], libraries: [], builtinLibraries: [] }).diagrams[0]!;
+    buildProject({ name: 't', root: 'main.abs', files: [{ file: 'main.abs', text }], libraries: [] }).diagrams[0]!;
 
   it('relays out when a named connection changes direction', async () => {
     const first = await layoutDiagram(project('a = circle\nb = circle\nbus = a -> b\n'));
@@ -109,7 +109,7 @@ describe('group colours', () => {
   it('colours containers and modules, the same for every instance, unless styled', async () => {
     const { buildBundle } = await import('../src/index.js');
     const p = buildProject({
-      name: 't', root: 'main.abs', libraries: [], builtinLibraries: [],
+      name: 't', root: 'main.abs', libraries: [],
       files: [
         { file: 'main.abs', text: 'a = M\nb = M\nc = container {\n  x = circle\n}\nd = container {\n  style { fill: "#ffffff" }\n  y = circle\n}\n' },
         { file: 'm.abs', text: 'module M {\n  port p\n}\n' },

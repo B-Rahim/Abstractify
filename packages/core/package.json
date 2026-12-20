@@ -16,8 +16,7 @@
     }
   },
   "files": [
-    "dist",
-    "libraries"
+    "dist"
   ],
   "scripts": {
     "langium:generate": "langium generate",

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { buildProject, formatText, parseFile, walkElements, type Connection, type Project } from '../src/index.js';
-import { builtinLibraries, readConfig } from '../src/node.js';
+import { readConfig } from '../src/node.js';
 import { applyEdit, comments, type Op } from './edit-shim.js';
 
 const CORPUS = join(__dirname, '../../../corpus');
@@ -29,7 +29,6 @@ function build(f: Fixture, text: string): Project {
       { file: 'modules.abs', text: f.modules },
     ],
     libraries: cfg.libraries,
-    builtinLibraries: builtinLibraries(),
   });
 }
 
@@ -102,7 +101,7 @@ const commented: Fixture = {
 gw = container "Gateway" {
   # radio part
   radio = rectangle "Radio"   # trailing on radio
-  cpu   = mcu "CPU"
+  cpu   = rectangle "CPU"
 
   # radio feeds the cpu
   radio -> cpu "SPI"
@@ -110,8 +109,8 @@ gw = container "Gateway" {
 
 # Somewhere else.
 cloud = container "Cloud" {
-  api = service "API"
-  db  = datastore "DB" # the store
+  api = rounded "API"
+  db  = cylinder "DB" # the store
 
   api -> db
 }
@@ -123,10 +122,10 @@ gw.cpu -> cloud.api "MQTT"
 
 describe('two-way sync spike', () => {
   it('adds an element into a container and into a body-less element', () => {
-    const t = editAndVerify(commented, commented.text, { op: 'add', parent: 'gw', id: 'flash', kind: 'datastore', label: 'Flash' })!;
-    expect(t).toContain('flash = datastore "Flash"');
+    const t = editAndVerify(commented, commented.text, { op: 'add', parent: 'gw', id: 'flash', kind: 'cylinder', label: 'Flash' })!;
+    expect(t).toMatch(/flash = cylinder\s+"Flash"/);
     const t2 = editAndVerify(commented, t, { op: 'add', parent: 'gw.cpu', id: 'core0', kind: 'rectangle' })!;
-    expect(t2).toMatch(/cpu = mcu "CPU" \{\n\s+core0 = rectangle\n\s+\}/);
+    expect(t2).toMatch(/cpu = rectangle "CPU" \{\n\s+core0 = rectangle\n\s+\}/);
   });
 
   it('connects across containers and lets the formatter place the connection', () => {

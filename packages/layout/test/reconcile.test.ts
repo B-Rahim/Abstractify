@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { applyEdit, buildProject, type Diagram, type EditOp, type ProjectInput } from '@abstractify/core';
-import { builtinLibraries, readConfig } from '@abstractify/core/node';
+import { readConfig } from '@abstractify/core/node';
 import { applyIdDeltas, buildViewGraph, layoutDiagram, moveNodes, relayoutView, viewIds, type Sidecar, type View } from '../src/index.js';
 import { layoutGraph } from '../src/elk.js';
 import { measureView } from '../src/measure-view.js';
@@ -20,7 +20,6 @@ function fixture(name: string, file: string) {
     root: file,
     files: [{ file, text }, { file: 'modules.abs', text: modules }],
     libraries: cfg.libraries,
-    builtinLibraries: builtinLibraries(),
   });
   const diagram = (text: string): Diagram => {
     const p = buildProject(project(text));
@@ -123,7 +122,7 @@ describe('reconcile', () => {
   it('adding an element moves nothing and places it next to what it connects to', async () => {
     const F = irrigation();
     const views = await layoutAll(F.diagram(F.text));
-    let t = F.edit(F.text, { op: 'addElement', parent: 'node', id: 'temp', kind: 'sensor', label: 'Air temperature' })!.text;
+    let t = F.edit(F.text, { op: 'addElement', parent: 'node', id: 'temp', kind: 'rounded', label: 'Air temperature' })!.text;
     t = F.edit(t, { op: 'connect', from: { path: 'node.temp' }, to: { path: 'node.mcu' }, label: 'I2C' })!.text;
     const res = await reconcileAll(views, F.diagram(t), all);
     for (const id of ['', 'node']) {
@@ -184,7 +183,7 @@ describe('reconcile', () => {
     const F = irrigation();
     const views = await layoutAll(F.diagram(F.text));
     let t = F.text;
-    for (let i = 0; i < 6; i++) t = F.edit(t, { op: 'addElement', parent: 'backend', id: `w${i}`, kind: 'service', label: `Worker ${i}` })!.text;
+    for (let i = 0; i < 6; i++) t = F.edit(t, { op: 'addElement', parent: 'backend', id: `w${i}`, kind: 'rounded', label: `Worker ${i}` })!.text;
     for (let i = 0; i < 6; i++) t = F.edit(t, { op: 'connect', from: { path: 'backend.queue' }, to: { path: `backend.w${i}` } })!.text;
     const res = await reconcileAll(views, F.diagram(t), () => new Set(['backend', 'node']));
     const { prev, r } = res.get('')!;
@@ -250,12 +249,12 @@ describe('sizes without ELK', () => {
     const F = irrigation();
     const d0 = F.diagram(F.text);
     const prev = await layoutGraph(buildViewGraph(d0, ''), d0.file);
-    let t = F.edit(F.text, { op: 'addElement', parent: 'node', id: 'temp', kind: 'sensor', label: 'Air temperature' })!.text;
+    let t = F.edit(F.text, { op: 'addElement', parent: 'node', id: 'temp', kind: 'rounded', label: 'Air temperature' })!.text;
     t = F.edit(t, { op: 'connect', from: { path: 'node.temp' }, to: { path: 'farmer' }, label: 'alerts' })!.text;
     t = F.edit(t, { op: 'setLabel', path: 'farmer', label: 'Farmer on duty' })!.text;
     expect(measureView(buildViewGraph(F.diagram(t), ''), 'system.abs', prev)).toBeDefined();
     t = F.edit(t, { op: 'addElement', parent: '', id: 'ops', kind: 'container' })!.text;
-    t = F.edit(t, { op: 'addElement', parent: 'ops', id: 'pager', kind: 'service' })!.text;
+    t = F.edit(t, { op: 'addElement', parent: 'ops', id: 'pager', kind: 'rounded' })!.text;
     expect(measureView(buildViewGraph(F.diagram(t), ''), 'system.abs', prev)).toBeUndefined();
   });
 
@@ -265,7 +264,7 @@ describe('sizes without ELK', () => {
     let t = F.text;
     const times: number[] = [];
     for (let i = 0; i < 5; i++) {
-      t = F.edit(t, { op: 'addElement', parent: 'soc.cpu', id: `w${i}`, kind: 'service', label: `Worker ${i}` })!.text;
+      t = F.edit(t, { op: 'addElement', parent: 'soc.cpu', id: `w${i}`, kind: 'rounded', label: `Worker ${i}` })!.text;
       t = F.edit(t, { op: 'connect', from: { path: `soc.cpu.w${i}` }, to: { path: 'hmi' } })!.text;
       const d = F.diagram(t);
       const t0 = performance.now();

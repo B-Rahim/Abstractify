@@ -1,27 +1,27 @@
 title: "Camera inspection pipeline"
 
-camera = sensor "Image sensor" { tech: "MIPI CSI-2, 1080p60" }
+camera = rounded "Image sensor" { tech: "MIPI CSI-2, 1080p60", tags: [sensor] }
 
 soc = container "SoC board" {
   description: "FPGA fabric plus an embedded processor running Linux"
 
   fabric = container "Programmable logic" {
-    rx = ipblock "CSI-2 receiver"
+    rx = rectangle "CSI-2 receiver" { tags: [ip] }
 
     isp = container "Image signal processor" {
       collapsed: true
 
-      debayer = ipblock "Debayer"
-      ccm     = ipblock "Color correction"
-      gamma   = ipblock "Gamma"
+      debayer = rectangle "Debayer"          { tags: [ip] }
+      ccm     = rectangle "Color correction" { tags: [ip] }
+      gamma   = rectangle "Gamma"            { tags: [ip] }
 
       debayer -> ccm "AXI-Stream"
       ccm -> gamma "AXI-Stream"
     }
 
     detect = DefectDetector "Defect detector"
-    vdma   = ipblock        "Video DMA"
-    axi    = bus            "AXI interconnect"
+    vdma   = rectangle      "Video DMA"        { tags: [ip] }
+    axi    = hexagon        "AXI interconnect" { tags: [bus] }
 
     rx -> isp.debayer "AXI-Stream"
     isp.gamma -> detect.pixels "AXI-Stream"
@@ -30,7 +30,7 @@ soc = container "SoC board" {
   }
 
   cpu = container "Processor system" {
-    app    = service   "Inspection app" { tech: "C++ / Linux" }
+    app    = rounded   "Inspection app" { tech: "C++ / Linux", tags: [service] }
     driver = rectangle "VDMA driver"
 
     app -> driver
@@ -44,10 +44,10 @@ soc = container "SoC board" {
 }
 
 plc      = rectangle "Line PLC"             { tech: "EtherCAT master" }
-ejector  = actuator  "Reject ejector"
+ejector  = rounded   "Reject ejector"       { tags: [actuator] }
 operator = person    "Line operator"
-hmi      = service   "Inspection dashboard" { tech: "TypeScript" }
-archive  = datastore "Image archive"        { tech: "S3", tags: [external] }
+hmi      = rounded   "Inspection dashboard" { tech: "TypeScript", tags: [service] }
+archive  = cylinder  "Image archive"        { tech: "S3", tags: [store, external] }
 
 camera -> soc.fabric.rx "MIPI"
 soc.cpu.app -> plc "reject signal" { type: "EtherCAT" }
@@ -57,5 +57,11 @@ soc.cpu.app -> archive "defect images" { type: "HTTPS" }
 operator -> hmi
 
 styles {
+  tag sensor { fill: "#dff3fa", stroke: "#0e8fb8" }
+  tag actuator { fill: "#ffe8e3", stroke: "#e0482b" }
+  tag ip { fill: "#f6e6fb", stroke: "#a83fc7" }
+  tag bus { fill: "#eceff3", stroke: "#5d6b7e" }
+  tag service { fill: "#e3edff", stroke: "#2f6fe4" }
+  tag store { fill: "#dff5f2", stroke: "#0f9488" }
   tag external { stroke-dash: 4 }
 }

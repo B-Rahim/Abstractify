@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { buildProject, formatText, parseFile, walkElements, type Connection, type Project } from '../src/index.js';
-import { builtinLibraries, readConfig } from '../src/node.js';
+import { readConfig } from '../src/node.js';
 import { applyEdit, comments, type EditContext, type Op } from './edit-shim.js';
 
 const CORPUS = join(__dirname, '../../../corpus');
@@ -24,7 +24,6 @@ function build(text: string): Project {
       { file: 'modules.abs', text: MODULES },
     ],
     libraries: cfg.libraries,
-    builtinLibraries: builtinLibraries(),
   });
 }
 
@@ -106,7 +105,7 @@ gw = container "Gateway" {
     """
   # before radio
   radio = rectangle "Radio" # trailing on radio
-  cpu = mcu "CPU" { tech: "x" }
+  cpu = rectangle "CPU" { tech: "x" }
   core = rectangle "Core" { # inside a one-line body
     tech: "arm"
   }
@@ -117,13 +116,13 @@ gw = container "Gateway" {
 }
 
 cloud = container "Cloud" {
-  api = service "API" {
+  api = rounded "API" {
     style {
       # inside an attribute block
       fill: "#fff" # trailing inside block
     }
   }
-  db = datastore "DB"
+  db = cylinder "DB"
   api -> db
 }
 
@@ -176,7 +175,7 @@ describe('review: comment placement', () => {
   });
 
   it('fixed: adding into a body whose last line is a comment does not adopt it adopts that comment; deleting the new element then loses it', () => {
-    const t = ok(ODD, { op: 'add', parent: 'gw', id: 'flash', kind: 'datastore' });
+    const t = ok(ODD, { op: 'add', parent: 'gw', id: 'flash', kind: 'cylinder' });
     expect(t).not.toMatch(/# dangling at end of gw\n\s*flash/);
     const r = applyEdit(FILE, t, { op: 'delete', path: 'gw.flash' }, CTX);
     expect(r.droppedComments ?? []).toEqual([]);

@@ -636,7 +636,7 @@ describe('performance', () => {
     const text = readFileSync(join(import.meta.dirname, '../../../corpus/camera-pipeline/pipeline.abs'), 'utf8');
     const ops: EditOp[] = [];
     for (let i = 0; i < 10; i++) {
-      ops.push({ op: 'addElement', parent: 'soc.cpu', id: `w${i}`, kind: 'service', label: `Worker ${i}` });
+      ops.push({ op: 'addElement', parent: 'soc.cpu', id: `w${i}`, kind: 'rounded', label: `Worker ${i}` });
       ops.push({ op: 'connect', from: { path: `soc.cpu.w${i}` }, to: { path: 'hmi' }, label: 'stats' });
       ops.push({ op: 'setAttribute', path: `soc.cpu.w${i}`, key: 'tech', value: 'Rust' });
       ops.push({ op: 'rename', path: `soc.cpu.w${i}`, id: `worker${i}` });

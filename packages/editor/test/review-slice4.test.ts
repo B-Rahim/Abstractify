@@ -1,7 +1,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { applyEdits, buildProject, type ProjectInput } from '@abstractify/core';
-import { builtinLibraries, readConfig, readSources } from '@abstractify/core/node';
+import { readConfig, readSources } from '@abstractify/core/node';
 import type { Sidecar } from '@abstractify/layout';
 import { describe, expect, it } from 'vitest';
 import type { Snapshot, WriteResult } from '../src/api';
@@ -28,11 +28,11 @@ function server(opts: { corpus?: string; files?: Record<string, string>; root?: 
         sidecars[f.file] = JSON.parse(t);
       }
     }
-    input = { ...config, files, builtinLibraries: builtinLibraries() } as ProjectInput;
+    input = { ...config, files } as ProjectInput;
   } else {
     const files = Object.entries(opts.files ?? {}).map(([file, text]) => ({ file, text }));
     for (const f of files) disk.set(f.file, f.text);
-    input = { name: 't', root: opts.root ?? files[0]!.file, libraries: ['software', 'hardware'], files, builtinLibraries: builtinLibraries() } as unknown as ProjectInput;
+    input = { name: 't', root: opts.root ?? files[0]!.file, libraries: [], files } as unknown as ProjectInput;
   }
   let n = 0;
   const versions = new Map<string, string>();
@@ -269,7 +269,7 @@ describe('review slice 4: re-parent and naming edge cases', () => {
 
   it('moving an element next to a sibling with the same id renames it and keeps references', () => {
     const files = [{ file: 'main.abs', text: 'db = cylinder "DB1"\nbox = container "Box" {\n  db = cylinder "DB2"\n}\nweb = rectangle\nweb -> db\nweb -> box.db\n' }];
-    const r = applyEdits({ name: 't', root: 'main.abs', libraries: [], files, builtinLibraries: builtinLibraries() } as unknown as ProjectInput, 'main.abs', [{ op: 'move', path: 'db', parent: 'box' }]);
+    const r = applyEdits({ name: 't', root: 'main.abs', libraries: [], files } as unknown as ProjectInput, 'main.abs', [{ op: 'move', path: 'db', parent: 'box' }]);
     // Either refused, or renamed with references updated.
     if (r.ok) {
       const moved = r.idDeltas['db']!;
@@ -281,7 +281,7 @@ describe('review slice 4: re-parent and naming edge cases', () => {
   it.each(['Port', 'Module', 'Styles', 'Tag', 'True', 'Collapsed', 'Title', 'Container'])('naming a new element "%s" (id from slug) is accepted', (name) => {
     const files = [{ file: 'main.abs', text: 'rectangle = rectangle "Rectangle"\n' }];
     const id = name.toLowerCase();
-    const r = applyEdits({ name: 't', root: 'main.abs', libraries: [], files, builtinLibraries: builtinLibraries() } as unknown as ProjectInput, 'main.abs', [
+    const r = applyEdits({ name: 't', root: 'main.abs', libraries: [], files } as unknown as ProjectInput, 'main.abs', [
       { op: 'setLabel', path: 'rectangle', label: name },
       { op: 'rename', path: 'rectangle', id },
     ]);

@@ -1,6 +1,5 @@
 import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
 import { buildProject, type SourceFile } from './build.js';
 import type { Project } from './model.js';
@@ -9,15 +8,6 @@ export interface ProjectConfig {
   name: string;
   root: string;
   libraries: string[];
-}
-
-const LIBRARY_DIR = fileURLToPath(new URL('../libraries/', import.meta.url));
-
-/** The library files shipped with Abstractify. */
-export function builtinLibraries(): SourceFile[] {
-  return readdirSync(LIBRARY_DIR)
-    .filter((f) => f.endsWith('.abs'))
-    .map((f) => ({ file: `<builtin>/${f}`, text: readFileSync(join(LIBRARY_DIR, f), 'utf8') }));
 }
 
 export function readConfig(dir: string): ProjectConfig {
@@ -54,7 +44,6 @@ export function loadProject(dir: string): Project {
   return buildProject({
     ...config,
     files: readSources(dir),
-    builtinLibraries: builtinLibraries(),
     configFile: 'abstractify.yml',
   });
 }
