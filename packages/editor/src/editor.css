@@ -202,3 +202,10 @@
 /* Smart guides while dragging (draw.io's are this kind of bright line). */
 .snap-guides line { stroke: var(--accent); stroke-dasharray: none; }
 .canvas-tools-sep { display: block; height: 1px; margin: 2px 4px; background: var(--line); }
+
+/* Align, distribute and Tidy up, for a selection of shapes. */
+.arrange-bar { display: flex; flex-wrap: wrap; gap: 2px; margin: 8px 12px 0; padding: 3px; border: 1px solid var(--line); border-radius: 8px; }
+.arrange-bar button { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
+.arrange-bar button:hover:not(:disabled) { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.arrange-bar button:disabled { opacity: 0.35; cursor: default; }
+.snap-guides .snap-gap { fill: none; stroke: var(--accent); }

@@ -114,6 +114,7 @@ export { moveNodes, resizeNode, setAnchor, applyIdDeltas, type NodeMove } from '
 export { anchorPoint, anchorable } from './reconcile.js';
 export { addArrow, fitArrows, moveArrow, removeArrows, setArrowEnd } from './arrows.js';
 export { paintOrder, reorderNodes, type OrderChange } from './order.js';
+export { arrangeMoves, TIDY_GAP, type Arrange } from './arrange.js';
 
 /**
  * Everything the stored view holds besides coordinates: nodes, roles, labels,

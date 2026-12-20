@@ -1,5 +1,5 @@
 import { applyEdits, buildProject, type Diagnostic, type EditOp, type EditResult, type Project, type SourceFile } from '@abstractify/core';
-import { addArrow, applyIdDeltas, buildBundle, moveArrow, moveNodes, removeArrows, reorderNodes, resizeNode, setAnchor, type OrderChange, setArrowEnd, upgradeSidecar, type Anchor, type ArrowEnd, type NodeMove, type Sidecar, type View, type ViewerBundle } from '@abstractify/layout';
+import { addArrow, applyIdDeltas, arrangeMoves, type Arrange, buildBundle, moveArrow, moveNodes, removeArrows, reorderNodes, resizeNode, setAnchor, type OrderChange, setArrowEnd, upgradeSidecar, type Anchor, type ArrowEnd, type NodeMove, type Sidecar, type View, type ViewerBundle } from '@abstractify/layout';
 import type { Change, LayoutFor, Snapshot, WriteResult } from './api';
 
 /** Layout sidecar of a diagram file: `system.abs` → `system.layout.json` (as the CLI names it). */
@@ -450,6 +450,17 @@ export class EditorModel {
     });
     if (!sc || !moves.length) return;
     this.changeLayout(file, moves.length > 1 ? `nudged ${moves.length} elements` : 'nudged an element', moveNodes(sc, view, moves), 'nudge');
+  }
+
+  /** Align, distribute or Tidy up the selected nodes (layout only): one undo step. */
+  arrange(file: string, view: string, ids: string[], how: Arrange): void {
+    const sc = this.sidecars[file];
+    const nodes = sc?.views[view]?.view.nodes;
+    if (!sc || !nodes) return;
+    const moves = arrangeMoves(nodes, ids, how);
+    if (!moves.length) return;
+    const label = { left: 'aligned left', center: 'aligned centres', right: 'aligned right', top: 'aligned tops', middle: 'aligned middles', bottom: 'aligned bottoms', 'distribute-h': 'distributed horizontally', 'distribute-v': 'distributed vertically', tidy: 'tidied up' }[how];
+    this.changeLayout(file, label, moveNodes(sc, view, moves));
   }
 
   /** Changes the draw order of nodes among their siblings (layout only). */

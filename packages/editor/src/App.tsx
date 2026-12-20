@@ -1,6 +1,6 @@
 import type { Diagnostic, EditOp, Element } from '@abstractify/core';
 import type { ElementInfo } from '@abstractify/viewer/data';
-import type { OrderChange } from '@abstractify/layout';
+import type { Arrange, OrderChange } from '@abstractify/layout';
 import { Details, Search } from '@abstractify/viewer/app';
 import { ARROW_MIME, Canvas, KIND_MIME, type CanvasEditing, type ContextTarget } from '@abstractify/viewer/canvas';
 import { key, readHash, writeHash, type ArrowEnd, type Place } from '@abstractify/viewer/data';
@@ -448,6 +448,7 @@ export function App({ ws }: { ws: Workspace }) {
     const n = nodeOf(id);
     return !!n?.element && n.role !== 'stub' && n.element !== current.view;
   }), [selection, nodeOf, current.view]);
+  const arrange = useCallback((how: Arrange) => editing && editableSelection.length > 1 && ws.arrange(file, current.view, editableSelection, how), [editing, editableSelection, ws, file, current.view]);
   const reorder = useCallback((how: OrderChange) => editing && editableSelection.length > 0 && ws.reorder(file, current.view, editableSelection, how), [editing, editableSelection, ws, file, current.view]);
   const selectAll = useCallback(() => editing?.setSelection((view?.nodes ?? []).filter((n) => n.element && n.role !== 'stub' && n.element !== current.view).map((n) => n.id)), [editing, view, current.view]);
 
@@ -507,6 +508,13 @@ export function App({ ws }: { ws: Workspace }) {
         if (order) {
           e.preventDefault();
           reorder(order);
+          return;
+        }
+        // Align (draw.io: Alt+Shift+L/C/R/T/M/B), distribute (Figma: Alt+Shift+H/V), Tidy up (Figma: Ctrl+Alt+T).
+        const how = ARRANGE_KEYS.find((k) => k.code === e.code && k.mod === !!mod && e.altKey && (mod || e.shiftKey))?.how;
+        if (how && editableSelection.length > 1) {
+          e.preventDefault();
+          arrange(how);
           return;
         }
         if (mod && !e.shiftKey && e.code === 'KeyA') {
@@ -589,10 +597,20 @@ export function App({ ws }: { ws: Workspace }) {
       { label: 'Bring forward', shortcut: 'Ctrl+]', run: () => reorder('forward') },
       { label: 'Send backward', shortcut: 'Ctrl+[', run: () => reorder('backward') },
       'separator',
-      del,
     );
+    if (editableSelection.length > 1) {
+      items.push(
+        { label: 'Tidy up', shortcut: 'Ctrl+Alt+T', run: () => arrange('tidy') },
+        { label: 'Align left', shortcut: 'Alt+Shift+L', run: () => arrange('left') },
+        { label: 'Align top', shortcut: 'Alt+Shift+T', run: () => arrange('top') },
+        { label: 'Distribute horizontally', shortcut: 'Alt+Shift+H', disabled: editableSelection.length < 3, run: () => arrange('distribute-h') },
+        { label: 'Distribute vertically', shortcut: 'Alt+Shift+V', disabled: editableSelection.length < 3, run: () => arrange('distribute-v') },
+        'separator',
+      );
+    }
+    items.push(del);
     return items;
-  }, [menu, remove, ws.history, travel, selectAll, editableSelection, nodeOf, current.view, editing, open, reorder]);
+  }, [menu, remove, ws.history, travel, selectAll, editableSelection, nodeOf, current.view, editing, open, reorder, arrange]);
 
   const crumbs = useMemo(() => {
     const out = [{ label: bundle.diagrams.find((d) => d.file === current.file)?.title || current.file, view: '' }];
@@ -744,6 +762,7 @@ export function App({ ws }: { ws: Workspace }) {
               {selection.length} selected · Delete removes them all, dragging one moves them all
             </div>
           )}
+          {editing && editableSelection.length > 1 && <ArrangeBar count={editableSelection.length} onArrange={arrange} />}
           {selectedInfo ? (
             <Details
               info={selectedInfo}
@@ -849,6 +868,45 @@ function QuickPicker({ shapes, same, at, onPick, onStay, onLeave }: { shapes: Ki
           </button>
         );
       })}
+    </div>
+  );
+}
+
+const ARRANGE_KEYS: { code: string; mod: boolean; how: Arrange }[] = [
+  { code: 'KeyL', mod: false, how: 'left' },
+  { code: 'KeyC', mod: false, how: 'center' },
+  { code: 'KeyR', mod: false, how: 'right' },
+  { code: 'KeyT', mod: false, how: 'top' },
+  { code: 'KeyM', mod: false, how: 'middle' },
+  { code: 'KeyB', mod: false, how: 'bottom' },
+  { code: 'KeyH', mod: false, how: 'distribute-h' },
+  { code: 'KeyV', mod: false, how: 'distribute-v' },
+  { code: 'KeyT', mod: true, how: 'tidy' },
+];
+
+/** Align, distribute and Tidy up for a selection (draw.io's Arrange panel, Figma's alignment row). */
+function ArrangeBar({ count, onArrange }: { count: number; onArrange: (how: Arrange) => void }) {
+  // Icons: a bar for the line kept, boxes against it.
+  const tools: { how: Arrange; title: string; d: string; needs?: number }[] = [
+    { how: 'left', title: 'Align left (Alt+Shift+L)', d: 'M4 3v16M7 6h9v4H7zM7 13h6v4H7z' },
+    { how: 'center', title: 'Align centres (Alt+Shift+C)', d: 'M11 3v16M6 6h10v4H6zM8 13h6v4H8z' },
+    { how: 'right', title: 'Align right (Alt+Shift+R)', d: 'M18 3v16M6 6h9v4H6zM9 13h6v4H9z' },
+    { how: 'top', title: 'Align tops (Alt+Shift+T)', d: 'M3 4h16M6 7h4v9H6zM13 7h4v6h-4z' },
+    { how: 'middle', title: 'Align middles (Alt+Shift+M)', d: 'M3 11h16M6 6h4v10H6zM13 8h4v6h-4z' },
+    { how: 'bottom', title: 'Align bottoms (Alt+Shift+B)', d: 'M3 18h16M6 6h4v9H6zM13 9h4v6h-4z' },
+    { how: 'distribute-h', title: 'Distribute horizontally: equal space between (Alt+Shift+H)', d: 'M3 4v14M19 4v14M8 7h6v8H8z', needs: 3 },
+    { how: 'distribute-v', title: 'Distribute vertically: equal space between (Alt+Shift+V)', d: 'M4 3h14M4 19h14M7 8h8v6H7z', needs: 3 },
+    { how: 'tidy', title: 'Tidy up: even rows and columns (Ctrl+Alt+T)', d: 'M4 4h5v5H4zM13 4h5v5h-5zM4 13h5v5H4zM13 13h5v5h-5z' },
+  ];
+  return (
+    <div className="arrange-bar" role="toolbar" aria-label="Arrange">
+      {tools.map((t) => (
+        <button key={t.how} type="button" title={t.title} aria-label={t.title} disabled={count < (t.needs ?? 2)} onClick={() => onArrange(t.how)}>
+          <svg viewBox="0 0 22 22" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true">
+            <path d={t.d} />
+          </svg>
+        </button>
+      ))}
     </div>
   );
 }
