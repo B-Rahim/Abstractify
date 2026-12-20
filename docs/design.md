@@ -188,6 +188,10 @@ Behavior:
 - **Containers:** Ctrl+G wraps a selection. Dragging an element into or out of a container re-parents it and updates every reference to its path. Ungroup lifts the children up one level. A chevron toggles `collapsed` in the DSL. Double-click drills in, with outside connections shown as labeled stubs on the frame. A container's children have one set of relative positions, shared by the expanded view and the drill-in view.
 - **Instances** show a "used N×" badge and warn when the module they edit is used elsewhere.
 - **Tidiness:** smart guides and spacing hints, optional grid snap, align/distribute, and Tidy up selection.
+  - Done (#23 part 1, 2026-12-20): while shapes are dragged, their box snaps to other shapes' edges and centres within 6 screen px, and guide lines show what it lines up with (`snapBox` in the viewer). Frames around the dragged shapes are not lined up with.
+  - The grid (22 px, the background's spacing) is optional: a toolbar button or Ctrl+Shift+G (draw.io) turns it on, and the background shows lines while it is on. A guide wins over the grid on its axis. The setting is kept in the browser.
+  - Holding Alt while dragging places freely (draw.io).
+  - Still to do: spacing hints, align/distribute, Tidy up, and snapping while resizing.
 - **Consistency helpers:** copy/paste style, create tag style from this, override indicators with reset, select all of a kind or tag.
 - **Sync:** every canvas edit is a text change, and the undo history is shared. While the DSL is invalid, the canvas shows the last valid state with a banner and canvas editing pauses. The editor watches files and reloads external changes, and saves on every change.
 - **Problems panel:** `check` errors, each linked to the canvas element and the DSL line. Clicking one selects it in the text and selects its element on the canvas; the element selected on the canvas is marked in the text.
