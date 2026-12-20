@@ -306,5 +306,28 @@ describe('undo and redo', () => {
     await settle(t.m);
     expect(t.layout().views['']!.view.nodes.find((n) => n.id === 'api')).toEqual(before.views['']!.view.nodes.find((n) => n.id === 'api'));
   });
+
+  it('reshaping a connection and resetting its route are layout edits, one undo step each', async () => {
+    const t = await ready();
+    const e0 = t.layout().views['']!.view.edges[0]!;
+    const a = e0.points[0]!;
+    const b = e0.points[e0.points.length - 1]!;
+    const shape = a.x === b.x
+      ? [a, { x: a.x, y: a.y + 15 }, { x: a.x + 90, y: a.y + 15 }, { x: a.x + 90, y: b.y - 15 }, { x: b.x, y: b.y - 15 }, b]
+      : [a, { x: a.x, y: Math.min(a.y, b.y) - 60 }, { x: b.x, y: Math.min(a.y, b.y) - 60 }, b];
+    t.m.bend('main.abs', '', e0.id, shape);
+    await settle(t.m);
+    expect(t.layout().views['']!.view.edges[0]!.points).toEqual(shape);
+    expect(t.m.state.history.undo).toBe('reshaped a connection');
+    t.m.bend('main.abs', '', e0.id, undefined);
+    await settle(t.m);
+    expect(t.layout().views['']!.view.edges[0]!.bends).toBeUndefined();
+    t.m.undo();
+    await settle(t.m);
+    expect(t.layout().views['']!.view.edges[0]!.points).toEqual(shape);
+    t.m.undo();
+    await settle(t.m);
+    expect(t.layout().views['']!.view.edges[0]!.points).toEqual(e0.points);
+  });
 });
 

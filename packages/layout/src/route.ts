@@ -29,6 +29,8 @@ export interface RouteEnd {
   port?: Point & { side: Side };
   /** The other end lies inside this rect: leave it inwards. */
   inward?: boolean;
+  /** A free point (a hand-placed bend, ADR-0024): the rect is that point; reached from any side, and no obstacle. */
+  point?: boolean;
 }
 
 export interface RouteRequest {
@@ -66,7 +68,7 @@ export function routeEdges(requests: RouteRequest[], options: RouteOptions = {})
     for (let i = 1; i < pts.length; i++) used.set(segKey(pts[i - 1]!, pts[i]!), (used.get(segKey(pts[i - 1]!, pts[i]!)) ?? 0) + 1);
   }
   // Each route may only be nudged into space that was free for it.
-  const boxes = new Map(requests.map((r) => [r.id, [...r.obstacles, ...(r.source.inward ? [] : [r.source.rect]), ...(r.target.inward ? [] : [r.target.rect])]]));
+  const boxes = new Map(requests.map((r) => [r.id, [...r.obstacles, ...(r.source.inward || r.source.point ? [] : [r.source.rect]), ...(r.target.inward || r.target.point ? [] : [r.target.rect])]]));
   nudge(out, boxes, options.spacing ?? 6);
   return out;
 }
@@ -144,6 +146,7 @@ interface Start {
 /** Where an end may attach: a side's centre, and points facing the other end so aligned boxes get straight lines. */
 function starts(end: RouteEnd, other: Rect, margin: number): Start[] {
   const { rect: r } = end;
+  if (end.point) return SIDES.map((side) => ({ at: { x: r.x, y: r.y }, stub: { x: r.x, y: r.y }, dir: DIRS[side] }));
   if (end.port) {
     const d = DIRS[end.port.side];
     const s = end.inward ? -1 : 1;
@@ -195,19 +198,19 @@ function routeIn(req: RouteRequest, opt: RouteOptions, used: Map<string, number>
   // An obstacle that overlaps an end (a node dropped onto another) cannot be avoided: ignore it.
   const overlap = (o: Rect, r: Rect) => o.x < r.x + r.width && r.x < o.x + o.width && o.y < r.y + r.height && r.y < o.y + o.height;
   const obstacles = req.obstacles.filter(
-    (o) => (req.source.inward || !overlap(o, req.source.rect)) && (req.target.inward || !overlap(o, req.target.rect)) && (!win || (o.x < win.x1 && o.x + o.width > win.x0 && o.y < win.y1 && o.y + o.height > win.y0)),
+    (o) => (req.source.inward || req.source.point || !overlap(o, req.source.rect)) && (req.target.inward || req.target.point || !overlap(o, req.target.rect)) && (!win || (o.x < win.x1 && o.x + o.width > win.x0 && o.y < win.y1 && o.y + o.height > win.y0)),
   );
   // An obstacle closer to an end than the margin: keep half the gap instead, so the end can still leave.
   const gap = (o: Rect, r: Rect) => Math.max(o.x - (r.x + r.width), r.x - (o.x + o.width), o.y - (r.y + r.height), r.y - (o.y + o.height));
   let margin = opt.margin ?? 12;
-  for (const o of obstacles) for (const end of [req.source, req.target]) if (!end.inward) margin = Math.min(margin, Math.max(1, gap(o, end.rect) / 2));
-  if (!req.source.inward) obstacles.push(req.source.rect);
-  if (!req.target.inward) obstacles.push(req.target.rect);
+  for (const o of obstacles) for (const end of [req.source, req.target]) if (!end.inward && !end.point) margin = Math.min(margin, Math.max(1, gap(o, end.rect) / 2));
+  if (!req.source.inward && !req.source.point) obstacles.push(req.source.rect);
+  if (!req.target.inward && !req.target.point) obstacles.push(req.target.rect);
   const inflated = obstacles.map((o) => ({ x0: o.x - margin, y0: o.y - margin, x1: o.x + o.width + margin, y1: o.y + o.height + margin }));
   const inside = (x: number, y: number) => inflated.some((o) => x > o.x0 + 0.01 && x < o.x1 - 0.01 && y > o.y0 + 0.01 && y < o.y1 - 0.01);
 
-  const S = starts(req.source, req.target.rect, margin).filter((s) => !inside(s.stub.x, s.stub.y));
-  const T = starts(req.target, req.source.rect, margin).filter((s) => !inside(s.stub.x, s.stub.y));
+  const S = starts(req.source, req.target.rect, margin).filter((s) => req.source.point || !inside(s.stub.x, s.stub.y));
+  const T = starts(req.target, req.source.rect, margin).filter((s) => req.target.point || !inside(s.stub.x, s.stub.y));
   if (!S.length || !T.length) return undefined;
 
   // Grid lines: obstacle borders at the margin, channel midlines, and the stubs.

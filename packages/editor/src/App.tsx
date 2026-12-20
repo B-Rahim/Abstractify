@@ -294,6 +294,9 @@ export function App({ ws }: { ws: Workspace }) {
         });
       },
       resize: (id, rect) => ws.resize(file, current.view, id, rect),
+      bend(edgeId, points) {
+        ws.bend(file, current.view, edgeId, points);
+      },
       rewire(edgeId, end, nodeId, anchor, port) {
         const edge = view?.edges.find((e) => e.id === edgeId);
         if (!edge) return;
@@ -571,7 +574,12 @@ export function App({ ws }: { ws: Workspace }) {
     if (!menu) return [];
     const t = menu.target;
     const del: MenuItem = { label: 'Delete', shortcut: 'Del', run: remove };
-    if (t.kind === 'edge' || t.kind === 'arrow') return [del];
+    if (t.kind === 'edge') {
+      // A route shaped by hand goes back to the router's (ADR-0024).
+      const shaped = !!view?.edges.find((e) => e.id === t.id)?.bends?.length;
+      return [{ label: 'Reset route', disabled: !shaped, run: () => ws.bend(file, current.view, t.id, undefined) }, 'separator', del];
+    }
+    if (t.kind === 'arrow') return [del];
     if (t.kind === 'pane') {
       return [
         { label: 'Add a shape here…', shortcut: 'Double-click', run: () => setPicker({ at: t.at, parent: t.parent, screen: menu.screen }) },
@@ -610,7 +618,7 @@ export function App({ ws }: { ws: Workspace }) {
     }
     items.push(del);
     return items;
-  }, [menu, remove, ws.history, travel, selectAll, editableSelection, nodeOf, current.view, editing, open, reorder, arrange]);
+  }, [menu, remove, ws, travel, selectAll, editableSelection, nodeOf, current.view, editing, open, reorder, arrange, view, file]);
 
   const crumbs = useMemo(() => {
     const out = [{ label: bundle.diagrams.find((d) => d.file === current.file)?.title || current.file, view: '' }];

@@ -83,6 +83,12 @@ export interface ViewEdge {
   /** Fixed attachment points set by a human; kept by reconcile, dropped by Re-layout. */
   sourceAnchor?: Anchor;
   targetAnchor?: Anchor;
+  /**
+   * A route shaped by hand: its inner corner points, in view coordinates
+   * (ADR-0024). Kept while the ends stay; only the stretch from a moved end to
+   * the nearest bend is routed again. Dropped by Reset route and Re-layout.
+   */
+  bends?: { x: number; y: number }[];
   labelBox?: { x: number; y: number; width: number; height: number };
 }
 

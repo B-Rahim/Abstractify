@@ -14,7 +14,7 @@
  * Routes whose ends did not move, and that no node now covers, are kept; the
  * others are routed again around the nodes (route.ts).
  */
-import { routeEdges, labelAnchor, type Point, type Rect, type RouteEnd, type RouteRequest, type Side } from './route.js';
+import { routeEdges, labelAnchor, simplify, type Point, type Rect, type RouteEnd, type RouteRequest, type Side } from './route.js';
 import type { Anchor, View, ViewEdge, ViewNode, ViewPort } from './types.js';
 import type { ViewGraph } from './views.js';
 
@@ -318,7 +318,7 @@ function assemble(fresh: View, prev: View, boxes: Map<string, Box>): View {
   const edges = fresh.edges.map((e) => {
     const o = prevEdges.get(e.id);
     if (!o || o.source !== e.source || o.target !== e.target) return e;
-    return { ...e, ...(o.sourceAnchor ? { sourceAnchor: o.sourceAnchor } : {}), ...(o.targetAnchor ? { targetAnchor: o.targetAnchor } : {}) };
+    return { ...e, ...(o.sourceAnchor ? { sourceAnchor: o.sourceAnchor } : {}), ...(o.targetAnchor ? { targetAnchor: o.targetAnchor } : {}), ...(o.bends ? { bends: o.bends } : {}) };
   });
   return withRoutes({ ...fresh, nodes, edges }, prev);
 }
@@ -363,8 +363,9 @@ export function withRoutes(input: View, prev: View | undefined, force: ReadonlyS
   view = { ...view, edges: cleaned };
   for (const e of view.edges) {
     const old = prevEdges.get(e.id);
-    const sameAnchors = JSON.stringify([old?.sourceAnchor, old?.targetAnchor]) === JSON.stringify([e.sourceAnchor, e.targetAnchor]);
-    if (!force.has(e.id) && old && sameAnchors && old.source === e.source && old.target === e.target && old.sourcePort === e.sourcePort && old.targetPort === e.targetPort && same(e.source) && same(e.target) && !crossesAny(old.points, obstaclesFor(e))) {
+    const sameAnchors = JSON.stringify([old?.sourceAnchor, old?.targetAnchor, old?.bends]) === JSON.stringify([e.sourceAnchor, e.targetAnchor, e.bends]);
+    // A route shaped by hand stays even across a box: that is the human's choice (ADR-0024).
+    if (!force.has(e.id) && old && sameAnchors && old.source === e.source && old.target === e.target && old.sourcePort === e.sourcePort && old.targetPort === e.targetPort && same(e.source) && same(e.target) && (e.bends?.length || !crossesAny(old.points, obstaclesFor(e)))) {
       const k: ViewEdge = { ...e, points: old.points };
       delete k.labelBox;
       if (e.labelBox) {
@@ -378,17 +379,39 @@ export function withRoutes(input: View, prev: View | undefined, force: ReadonlyS
       kept.set(e.id, k);
     } else todo.push(e);
   }
-  const reqs: RouteRequest[] = todo.map((e) => ({
-    id: e.id,
-    source: endOf(byId.get(e.source)!, e.sourcePort, ancestors(e.target).has(e.source), e.sourceAnchor),
-    target: endOf(byId.get(e.target)!, e.targetPort, ancestors(e.source).has(e.target), e.targetAnchor),
-    obstacles: obstaclesFor(e).map(rectOf),
-  }));
+  // A shaped route is routed only from each end to its nearest bend; the bends between stay (ADR-0024).
+  // Bends an end's box now covers mean nothing any more: they go, from that end inwards.
+  const within = (p: Point, n: ViewNode | undefined) => !!n && p.x >= n.x && p.x <= n.x + n.width && p.y >= n.y && p.y <= n.y + n.height;
+  for (let i = 0; i < todo.length; i++) {
+    const e = todo[i]!;
+    if (!e.bends?.length) continue;
+    let b = e.bends;
+    while (b.length && within(b[0]!, byId.get(e.source))) b = b.slice(1);
+    while (b.length && within(b[b.length - 1]!, byId.get(e.target))) b = b.slice(0, -1);
+    if (b.length === e.bends.length) continue;
+    const t: ViewEdge = { ...e, bends: b };
+    if (!b.length) delete t.bends;
+    todo[i] = t;
+  }
+  const trimmed = new Map(todo.map((e) => [e.id, e]));
+  const at = (p: Point): RouteEnd => ({ rect: { x: p.x, y: p.y, width: 0, height: 0 }, point: true });
+  const reqs: RouteRequest[] = todo.flatMap((e): RouteRequest[] => {
+    const source = endOf(byId.get(e.source)!, e.sourcePort, ancestors(e.target).has(e.source), e.sourceAnchor);
+    const target = endOf(byId.get(e.target)!, e.targetPort, ancestors(e.source).has(e.target), e.targetAnchor);
+    const obstacles = obstaclesFor(e).map(rectOf);
+    const b = e.bends;
+    if (!b?.length) return [{ id: e.id, source, target, obstacles }];
+    return [
+      { id: `${e.id}\0head`, source, target: at(b[0]!), obstacles },
+      { id: `${e.id}\0tail`, source: at(b[b.length - 1]!), target, obstacles },
+    ];
+  });
   const routes = routeEdges(reqs, { existing: [...kept.values()].map((e) => e.points) });
-  const edges = view.edges.map((e) => {
-    const k = kept.get(e.id);
+  const edges = view.edges.map((original) => {
+    const k = kept.get(original.id);
     if (k) return k;
-    const points = routes.get(e.id)!;
+    const e = trimmed.get(original.id)!;
+    const points = e.bends?.length ? simplify([...routes.get(`${e.id}\0head`)!, ...e.bends.slice(1, -1), ...routes.get(`${e.id}\0tail`)!]) : routes.get(e.id)!;
     const out: ViewEdge = { ...e, points };
     if (e.labelBox) {
       const m = labelAnchor(points);

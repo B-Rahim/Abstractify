@@ -209,3 +209,9 @@
 .arrange-bar button:hover:not(:disabled) { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .arrange-bar button:disabled { opacity: 0.35; cursor: default; }
 .snap-guides .snap-gap { fill: none; stroke: var(--accent); }
+
+/* Segment handles of the selected connection (draw.io): drag sideways to move that part of the line. */
+.edge-seg { position: absolute; left: 0; top: 0; transform-origin: 0 0; box-sizing: border-box; border-radius: 3px; background: var(--accent); border: 1.5px solid var(--bg); pointer-events: all; z-index: 100000; }
+.edge-seg.horizontal { width: 16px; height: 8px; cursor: ns-resize; }
+.edge-seg.vertical { width: 8px; height: 16px; cursor: ew-resize; }
+.edge-seg.dragging { opacity: 0.4; }
