@@ -1,9 +1,9 @@
-import { CLASS_SHAPES, MESSAGE_KINDS, RELATIONS, type AttrValue, type Connection, type EditOp, type EditResult, type Element, type Scalar, type StyleMap } from '@abstractify/core';
+import { CLASS_SHAPES, MESSAGE_KINDS, RELATIONS, type Connection, type EditOp, type EditResult, type Element, type Scalar, type StyleMap } from '@abstractify/core';
 import { RelationGlyph, relationLabel } from './relations';
 import type { ElementInfo } from '@abstractify/viewer/data';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { kindGroups, type KindChoice } from './edits';
-import { DASHES, FONTS, STYLE_PRESETS, connectionStyleOps, effectiveChange, elementStyleOps, hexOf, inheritedStyle, numberOf, parseTags, presetChange, sourceOf, toggleValue, TOGGLE_DEFAULTS, type StyleChange, type StyleSource } from './properties';
+import { type KindChoice } from './edits';
+import { DASHES, FONTS, STYLE_PRESETS, connectionStyleOps, effectiveChange, elementStyleOps, hexOf, inheritedStyle, numberOf, presetChange, sourceOf, toggleValue, TOGGLE_DEFAULTS, type StyleChange, type StyleSource } from './properties';
 
 /**
  * The editable part of the properties panel (docs/design.md "Editor", draw.io's
@@ -300,15 +300,6 @@ function TextRows({ effective, src, reset, set, toggle, on, onChange }: { effect
 
 // ---------------------------------------------------------------- element
 
-const text = (v: AttrValue | undefined) => (v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v));
-
-/** A metadata value typed as text keeps the type it had: a number stays a number, true/false a boolean. */
-function typedLike(old: AttrValue | undefined, t: string): AttrValue {
-  if (typeof old === 'number' && t.trim() !== '' && Number.isFinite(Number(t))) return Number(t);
-  if (typeof old === 'boolean' && (t === 'true' || t === 'false')) return t === 'true';
-  return t;
-}
-
 export function ElementProperties({
   info,
   el,
@@ -345,12 +336,6 @@ export function ElementProperties({
     const list = t.split('\n').map((r) => r.trim()).filter(Boolean);
     edit([{ op: 'setAttribute', path, key, ...(list.length ? { value: list } : {}) }], `${list.length ? 'set' : 'cleared'} the ${what} of ${info.label}`);
   };
-  // The shapes of the palette (draw.io's General and Advanced), not the domain kinds and modules,
-  // which repeat those looks; an element of another kind keeps it as the first choice.
-  const groups = kindGroups(choices, { name: info.kind, label: info.kindLabel });
-  const kinds = groups.flatMap((g) => g.kinds);
-  const meta = Object.entries(el.metadata);
-  const [newKey, setNewKey] = useState('');
 
   const styleChange = (part: 'style' | 'text') => (
     <ElementStyle
@@ -371,31 +356,6 @@ export function ElementProperties({
         <Row label="Label">
           <Field label="Label" value={info.label} placeholder={id} onCommit={(t) => edit([{ op: 'setLabel', path, ...(t.trim() ? { label: t.trim() } : {}) }], `renamed to ${t.trim() || id}`)} />
         </Row>
-        <Row label="Id">
-          <Field
-            label="Id"
-            mono
-            value={id}
-            title="The name used in the DSL; connections to it follow"
-            onCommit={(t) => {
-              const r = edit([{ op: 'rename', path, id: t.trim() }], `changed the id to ${t.trim()}`);
-              if (r.ok) onRenamed(r.idDeltas[path] ?? path);
-            }}
-          />
-        </Row>
-        <Row label="Kind">
-          <select className="p-input" aria-label="Kind" value={info.kind} onChange={(e) => edit([{ op: 'setKind', path, kind: e.target.value }], `made ${info.label} a ${kinds.find((c) => c.name === e.target.value)?.label ?? e.target.value}`)}>
-            {groups.map((g) => (
-              <optgroup key={g.label} label={g.label}>
-                {g.kinds.map((c) => (
-                  <option key={c.name} value={c.name}>
-                    {c.label}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
-        </Row>
         {CLASS_SHAPES.has(el.shape) && (
           <>
             {/* A class box's rows, one per line, typed as UML writes them (StarUML's Quick Edit; ADR-0026). */}
@@ -412,21 +372,6 @@ export function ElementProperties({
             </Row>
           </>
         )}
-        <Row label="Technology">
-          <Field label="Technology" value={el.tech ?? ''} placeholder="none" onCommit={attr('tech', 'technology')} />
-        </Row>
-        <Row label="Tags">
-          <Field
-            label="Tags"
-            value={el.tags.join(', ')}
-            placeholder="none"
-            title="Names separated by commas: tags share styles (styles { tag … })"
-            onCommit={(t) => {
-              const tags = parseTags(t);
-              edit([{ op: 'setAttribute', path, key: 'tags', ...(tags.length ? { value: tags } : {}) }], `${tags.length ? 'tagged' : 'untagged'} ${info.label}`);
-            }}
-          />
-        </Row>
         <div className="p-row p-wide">
           <span className="p-label">Description</span>
           <Field label="Description" multiline value={el.description ?? ''} placeholder="none (Ctrl+Enter to save)" onCommit={attr('description', 'description')} />
@@ -434,46 +379,8 @@ export function ElementProperties({
         <Row label="Link">
           <Field label="Link" value={el.link ?? ''} placeholder="none" onCommit={attr('link', 'link')} />
         </Row>
-        <Row label="Tooltip">
-          <Field label="Tooltip" value={el.tooltip ?? ''} placeholder="none" onCommit={attr('tooltip', 'tooltip')} />
-        </Row>
       </section>
 
-      <section aria-label="Metadata">
-        <h3>Metadata</h3>
-        {meta.map(([k, v]) => (
-          <Row key={k} label={k}>
-            {typeof v === 'object' ? (
-              <code className="p-readonly">{text(v)}</code>
-            ) : (
-              <Field label={k} value={text(v)} onCommit={(t) => edit([{ op: 'setAttribute', path, key: `metadata.${k}`, value: typedLike(v, t) }], `set ${k} of ${info.label}`)} />
-            )}
-            <button className="p-remove" aria-label={`Remove ${k}`} title={`Remove ${k}`} onClick={() => edit([{ op: 'setAttribute', path, key: `metadata.${k}` }], `removed ${k} from ${info.label}`)}>
-              ✕
-            </button>
-          </Row>
-        ))}
-        <form
-          className="p-add"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const k = newKey.trim();
-            const v = String(new FormData(e.currentTarget).get('value') ?? '');
-            if (!k) return;
-            const r = edit([{ op: 'setAttribute', path, key: `metadata.${k}`, value: v }], `added ${k} to ${info.label}`);
-            if (r.ok) {
-              setNewKey('');
-              e.currentTarget.reset();
-            }
-          }}
-        >
-          <input className="p-input mono" aria-label="New metadata key" placeholder="key" value={newKey} onChange={(e) => setNewKey(e.target.value)} />
-          <input className="p-input" name="value" aria-label="New metadata value" placeholder="value" />
-          <button className="p-add-btn" type="submit" disabled={!newKey.trim()}>
-            Add
-          </button>
-        </form>
-      </section>
 
       <button className="p-text-link" onClick={onShowText}>
         Edit in the DSL text
@@ -573,20 +480,6 @@ export function ConnectionProperties({ conn, style, tagStyles, fromLabel, toLabe
           </datalist>
             </>
           )}
-          <Row label="Type">
-            <Field label="Type" value={conn.type ?? ''} placeholder="none" title="A free-form type, such as a protocol" onCommit={attr('type', 'type')} />
-          </Row>
-          <Row label="Tags">
-            <Field
-              label="Tags"
-              value={conn.tags.join(', ')}
-              placeholder="none"
-              onCommit={(t) => {
-                const tags = parseTags(t);
-                edit([{ op: 'setConnectionAttribute', id, key: 'tags', ...(tags.length ? { value: tags } : {}) }], `${tags.length ? 'tagged' : 'untagged'} the connection`);
-              }}
-            />
-          </Row>
           <div className="p-row p-wide">
             <span className="p-label">Description</span>
             <Field label="Description" multiline value={conn.description ?? ''} placeholder="none (Ctrl+Enter to save)" onCommit={attr('description', 'description')} />

@@ -20,6 +20,16 @@ import { ArrowProperties, ConnectionProperties, DiagramProperties, ElementProper
 import type { AnchorSet } from './model';
 import type { Workspace } from './workspace';
 
+/** The frames a sequence offers on its one Frame tile, as the drop asks (ADR-0028). */
+const FRAMES = [
+  { kind: 'loop', label: 'a loop (repeat)' },
+  { kind: 'alt', label: 'alt (if / else)' },
+  { kind: 'opt', label: 'opt (optional)' },
+  { kind: 'par', label: 'par (at the same time)' },
+  { kind: 'break', label: 'break (stop here)' },
+  { kind: 'critical', label: 'critical (all at once)' },
+] as const;
+
 /**
  * The editor shell (docs/design.md "Editor"): top bar with breadcrumbs and
  * status, explorer on the left, the shared canvas in the middle, properties on
@@ -65,10 +75,13 @@ export function App({ ws }: { ws: Workspace }) {
   // Where the pointer last let go: the picker opens there after a line is drawn.
   const lastUp = useRef({ x: innerWidth / 2, y: innerHeight / 2 });
   useEffect(() => {
-    const up = (e: PointerEvent) => (lastUp.current = { x: e.clientX, y: e.clientY });
+    const up = (e: PointerEvent | DragEvent) => (lastUp.current = { x: e.clientX, y: e.clientY });
     addEventListener('pointerup', up, true);
-    return () => removeEventListener('pointerup', up, true);
+    addEventListener('drop', up, true);
+    return () => (removeEventListener('pointerup', up, true), removeEventListener('drop', up, true));
   }, []);
+  /** A frame dropped on a sequence: which one (loop, alt, opt…), asked where it was let go. */
+  const [framePick, setFramePick] = useState<{ at: { x: number; y: number }; screen: { x: number; y: number } }>();
   const [picker, setPicker] = useState<{ screen: { x: number; y: number }; at: { x: number; y: number }; parent: string }>();
   /** The last copy made here, with where its elements sat (the clipboard itself holds only the text). */
   const clip = useRef<Clip & { parent: string }>(undefined);
@@ -233,7 +246,7 @@ export function App({ ws }: { ws: Workspace }) {
    * the nearest dashed line to the next one (ADR-0028).
    */
   const dropInSequence = useCallback(
-    (kind: string, at: { x: number; y: number }) => {
+    (kind: string, at: { x: number; y: number }, picked = false) => {
       const seqView = view?.sequence;
       if (!view || !seqView) return;
       const seqPath = current.view;
@@ -242,6 +255,11 @@ export function App({ ws }: { ws: Workspace }) {
       const nearestLane = () => lanes.reduce<(typeof lanes)[number] | undefined>((best, n) => (!best || Math.abs(center(n) - at.x) < Math.abs(center(best) - at.x) ? n : best), undefined);
       const slot = seqView.slots.reduce<(typeof seqView.slots)[number] | undefined>((best, s) => (!best || Math.abs(s.y - at.y) < Math.abs(best.y - at.y) ? s : best), undefined);
       const spot = slot ? { owner: slot.owner, ...(slot.before ? { before: slot.before } : {}) } : { owner: seqPath };
+      if (kind === 'fragment' || (FRAGMENT_KINDS.has(kind) && !picked)) {
+        // The palette's one Frame tile: ask which frame, where it was let go.
+        setFramePick({ at, screen: lastUp.current });
+        return;
+      }
       if (FRAGMENT_KINDS.has(kind)) {
         const { id, path } = freshPath(spot.owner, kind);
         const r = ws.edit(file, [{ op: 'insertFragment', kind, name: id, label: 'condition', at: spot }], { status: `added a ${kind} frame` });
@@ -947,6 +965,11 @@ export function App({ ws }: { ws: Workspace }) {
         del,
       ];
     }
+    if (t.kind === 'frame') {
+      // A sequence's frame: switch it to another (loop, alt, opt…); what it holds stays.
+      const info = elementOf(t.element);
+      return FRAMES.map((f) => ({ label: `Make it ${f.label}`, disabled: f.kind === info?.kind, run: () => ws.edit(file, [{ op: 'setKind', path: t.element, kind: f.kind }], { status: `made the frame ${f.kind}` }) }));
+    }
     if (t.kind === 'arrow') return [del];
     if (t.kind === 'pane') {
       return [
@@ -1153,6 +1176,13 @@ export function App({ ws }: { ws: Workspace }) {
               />
             )}
             {menu && menuItems.length > 0 && <ContextMenu items={menuItems} screen={menu.screen} onClose={() => setMenu(undefined)} />}
+            {framePick && (
+              <ContextMenu
+                items={FRAMES.map((f) => ({ label: `${f.label[0]!.toUpperCase()}${f.label.slice(1)}`, run: () => dropInSequence(f.kind, framePick.at, true) }))}
+                screen={framePick.screen}
+                onClose={() => setFramePick(undefined)}
+              />
+            )}
             {relPick && (
               <RelationPicker
                 screen={relPick.screen}

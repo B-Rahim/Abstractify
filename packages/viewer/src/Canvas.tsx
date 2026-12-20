@@ -117,7 +117,7 @@ export interface CanvasEditing {
   pointer?(at: { x: number; y: number } | undefined): void;
 }
 
-export type ContextTarget = { kind: 'node'; id: string } | { kind: 'edge'; id: string } | { kind: 'arrow'; id: string } | { kind: 'pane'; at: { x: number; y: number }; parent: string };
+export type ContextTarget = { kind: 'node'; id: string } | { kind: 'frame'; element: string } | { kind: 'edge'; id: string } | { kind: 'arrow'; id: string } | { kind: 'pane'; at: { x: number; y: number }; parent: string };
 
 export const KIND_MIME = 'application/x-abstractify-kind';
 export const ARROW_MIME = 'application/x-abstractify-arrow';
@@ -819,7 +819,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
         {view.sequence && editing?.sequence && <SequenceTools view={view} tools={editing.sequence} pointer={pointer} selectEdge={editing.selectEdge} menu={editing.contextMenu} />}
         {selecting && !view.sequence && editing?.selectedEdge && !rewire && <SegmentHandles edge={shown.edges.find((e) => e.id === editing.selectedEdge)} pointer={pointer} grid={grid} onPreview={(id, pts) => setPreview(pts ? { ...view, edges: view.edges.map((e) => (e.id === id ? { ...e, points: pts } : e)) } : undefined)} onDone={(id, pts) => editing.bend(id, pts)} />}
         {!view.sequence && editing?.selectedEdge && <EdgeEnds edge={shown.edges.find((e) => e.id === editing.selectedEdge)} start={startRewire} dragging={rewire?.edge === editing.selectedEdge ? rewire.end : undefined} />}
-        {view.sequence && <SequenceFrames frames={view.sequence.fragments} />}
+        {view.sequence && <SequenceFrames frames={view.sequence.fragments} onMenu={editing ? (element, screen) => editing.contextMenu({ kind: 'frame', element }, screen) : undefined} />}
         {shown.arrows?.length ? <Arrows arrows={shown.arrows} editing={selecting ? editing : undefined} rewire={rewire?.kind === 'arrow' ? rewire : undefined} start={startRewire} pointer={pointer} /> : null}
         {rewire?.kind === 'edge' && (
           <ViewportPortal>
@@ -1762,14 +1762,22 @@ function SequenceTools({ view, tools, pointer, selectEdge, menu }: {
  * A sequence's fragments (ADR-0027): a frame with its kind in a tab at the top
  * left, the guard of each part in brackets, parts split by a dashed line.
  */
-function SequenceFrames({ frames }: { frames: NonNullable<View['sequence']>['fragments'] }) {
+function SequenceFrames({ frames, onMenu }: { frames: NonNullable<View['sequence']>['fragments']; onMenu?: ((element: string, screen: { x: number; y: number }) => void) | undefined }) {
   return (
     <ViewportPortal>
       <svg className="seq-frames" style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible', pointerEvents: 'none' }}>
         {frames.map((f) => (
           <g key={f.element}>
             <rect x={f.x} y={f.y} width={f.width} height={f.height} className="seq-frame" />
-            <path d={`M${f.x},${f.y + f.tab.height} H${f.x + f.tab.width - 7} L${f.x + f.tab.width},${f.y + f.tab.height - 7} V${f.y} H${f.x} Z`} className="seq-tab" />
+            {/* The tab is what a right-click on a frame takes: its menu switches the frame (loop, alt, opt…). */}
+            <path
+              d={`M${f.x},${f.y + f.tab.height} H${f.x + f.tab.width - 7} L${f.x + f.tab.width},${f.y + f.tab.height - 7} V${f.y} H${f.x} Z`}
+              className="seq-tab"
+              style={onMenu ? { pointerEvents: 'all', cursor: 'context-menu' } : undefined}
+              onContextMenu={onMenu ? (e) => (e.preventDefault(), e.stopPropagation(), onMenu(f.element, { x: e.clientX, y: e.clientY })) : undefined}
+            >
+              {onMenu && <title>Right-click to change this frame</title>}
+            </path>
             <text x={f.x + 7} y={f.y + 15} className="seq-kind">
               {f.kind}
             </text>
