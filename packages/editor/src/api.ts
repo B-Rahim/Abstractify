@@ -73,18 +73,6 @@ export async function uploadImage(file: Blob & { name?: string }): Promise<{ ok:
   }
 }
 
-/** The pictures in the project's `images/` folder (none from a server that cannot list them). */
-export async function listImages(): Promise<string[]> {
-  try {
-    const res = await fetch('/api/images', { headers: { 'x-abstractify-token': token() } });
-    if (!res.ok) return [];
-    const r = (await res.json()) as { images?: unknown };
-    return Array.isArray(r.images) ? r.images.filter((f): f is string => typeof f === 'string') : [];
-  } catch {
-    return [];
-  }
-}
-
 /** Where the editor shows a picture of the project from: this server. */
 export const imageUrl = (path: string) => `/api/image?file=${encodeURIComponent(path)}&token=${encodeURIComponent(token())}`;
 

@@ -27,7 +27,7 @@ import { segmentHandles, slideSegment, type Pt } from './bends';
 import { GRID, snapBox, snapResize, type Box, type Gap, type Guide } from './snap';
 import { dropParent, key, type Anchor, type Arrow, type ConnectionInfo, type ElementInfo, type View, type ViewNode, type ViewerBundle } from './data';
 import { labelInsets, ShapeOutline, SILENT_SHAPES } from './shapes';
-import { IconGlyph, ImageGlyph, PictureSlot, imageSrc, isImagePath } from './icons';
+import { IconGlyph, ImageGlyph, imageSrc, isImagePath } from './icons';
 
 interface CanvasActions {
   open(nodeId: string): void;
@@ -81,8 +81,6 @@ export interface CanvasEditing {
   dropKind(kind: string, at: { x: number; y: number }, parent: string): void;
   /** Picture files dragged in from the computer (draw.io): each becomes an Icon showing it. */
   dropFiles?(files: File[], at: { x: number; y: number }, parent: string): void;
-  /** Pick a picture from the computer for this node's `icon` (double-click on an empty picture box). */
-  choosePicture?(nodeId: string): void;
   /** A loose arrow was dropped from the library (drag data `application/x-abstractify-arrow`), starting here. */
   dropArrow(at: { x: number; y: number }): void;
   /** An end of a loose arrow was dragged: onto a node (at a connection point, or floating), or to a point. */
@@ -826,8 +824,6 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
           // Inside the frame this view shows (a module's, a container's): add a shape there, as on the canvas.
           if (editing && n.id === view.id) return editing.paneDoubleClick(pointer(e), view.id, { x: e.clientX, y: e.clientY });
           if ((n.data as NodeData).node.drillable) actions?.open(n.id);
-          // An empty picture box (the palette's Image) asks for its picture, as draw.io's does.
-          else if (editing?.choosePicture && (n.data as NodeData).info?.shape === 'icon' && !(n.data as NodeData).info?.icon) editing.choosePicture(n.id);
           else if ((n.data as NodeData).node.role !== 'stub') editing?.startRename(n.id);
         }}
         onNodeMouseEnter={(_, n) => !editing && (n.data as NodeData).node.role !== 'frame' && actions?.hover(n.id)}
@@ -1047,9 +1043,7 @@ function AbsNode({ id, data, width: liveW, height: liveH }: NodeProps<Node<NodeD
         <ShapeOutline shape={shape} w={node.width} h={node.height} fill="var(--tint)" stroke={stroke} strokeWidth={strokeWidth} dash={dash} radius={radius} parts={box} />
         {/* An icon (D2's `icon`): the whole picture of an Icon, else a small one in the top-left corner. */}
         {shape === 'icon' ? (
-          !info?.icon ? (
-            <PictureSlot w={node.width} h={Math.max(10, node.height - 22)} color={stroke} hint={editing?.choosePicture ? 'Double-click to choose a picture' : undefined} />
-          ) : isImagePath(info?.icon) ? (
+          isImagePath(info?.icon) ? (
             <ImageGlyph src={data.image} y={2} w={node.width} h={Math.max(10, node.height - 24)} color={stroke} />
           ) : (
             <IconGlyph name={info?.icon ?? ''} x={(node.width - Math.min(56, node.height - 22)) / 2} y={2} size={Math.min(56, node.height - 22)} color={String(style.stroke ?? 'var(--ink)')} />
