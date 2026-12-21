@@ -3,7 +3,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { console_, type Output } from './commands.js';
+import { bundleProject, console_, renderHtml, viewerTemplate, type Output } from './commands.js';
 import { Workspace, type Change } from './workspace.js';
 
 /**
@@ -17,6 +17,7 @@ import { Workspace, type Change } from './workspace.js';
  *                      409 with the current text otherwise
  *   DELETE /api/file   `{ file, base }`: delete a page (and its layout) if it is still at `base`
  *   PUT  /api/image    `{ name, data }` (base64): save a picture in `images/`; answers `{ file }`
+ *   GET  /api/export   the project as one self-contained viewer page (File > Export as HTML), as `abstractify export` writes it
  *   GET  /api/image?file=images/x.png  a picture of the project (the token in the query, as for an <img>)
  *   GET  /api/events   server-sent events: files changed by someone else
  *
@@ -129,6 +130,16 @@ export async function serve(dir: string, opts: { port: number; host: string; edi
       if (typeof msg.name !== 'string' || typeof msg.data !== 'string') return json(res, 400, { error: 'expected { name, data }' });
       const r = ws.saveImage(msg.name, Buffer.from(msg.data, 'base64'));
       return json(res, r.ok ? 200 : 400, r);
+    }
+    if (url.pathname === '/api/export' && req.method === 'GET') {
+      let html: string;
+      try {
+        html = renderHtml(viewerTemplate(), (await bundleProject(resolve(dir), { write: false })).bundle);
+      } catch (e) {
+        return json(res, 500, { error: e instanceof Error ? e.message : String(e) });
+      }
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+      return void res.end(html);
     }
     if (url.pathname === '/api/image' && req.method === 'GET') {
       const img = ws.readImage(url.searchParams.get('file') ?? '');

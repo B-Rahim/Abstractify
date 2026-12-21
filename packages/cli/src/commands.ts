@@ -61,7 +61,8 @@ export function sidecarPath(root: string, file: string): string {
   return join(root, file.replace(/\.abs$/, '') + '.layout.json');
 }
 
-export async function bundleProject(root: string): Promise<{ project: Project; bundle: ViewerBundle }> {
+/** The project as the viewer shows it. `write: false` (the editor's Export) leaves the layout files as they are. */
+export async function bundleProject(root: string, opts: { write?: boolean } = {}): Promise<{ project: Project; bundle: ViewerBundle }> {
   const project = loadProject(root);
   const previous: Record<string, Sidecar | undefined> = {};
   for (const d of project.diagrams) {
@@ -85,6 +86,7 @@ export async function bundleProject(root: string): Promise<{ project: Project; b
     images[el.icon] = `data:${ext === 'svg' ? 'image/svg+xml' : ext === 'jpg' ? 'image/jpeg' : `image/${ext}`};base64,${readFileSync(p).toString('base64')}`;
   }
   if (Object.keys(images).length) bundle.images = images;
+  if (opts.write === false) return { project, bundle };
   for (const [file, sc] of Object.entries(sidecars)) {
     const text = JSON.stringify(sc, null, 1) + '\n';
     const p = sidecarPath(root, file);

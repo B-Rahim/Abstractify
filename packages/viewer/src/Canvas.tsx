@@ -14,6 +14,7 @@ import {
   ViewportPortal,
   useViewport,
   useReactFlow,
+  getNodesBounds,
   type FinalConnectionState,
   type NodeChangeset,
   type SelectionChange,
@@ -22,6 +23,7 @@ import {
   type Node,
   type NodeProps,
 } from '@xyflow/react';
+import { toPng, toSvg } from 'html-to-image';
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { segmentHandles, slideSegment, type Pt } from './bends';
 import { GRID, snapBox, snapResize, type Box, type Gap, type Guide } from './snap';
@@ -89,8 +91,6 @@ export interface CanvasEditing {
   moveArrow(arrowId: string, dx: number, dy: number): void;
   selectedArrow?: string | undefined;
   selectArrow(arrowId: string | undefined): void;
-  /** The canvas fills this in: the middle of what it shows (view coordinates) and the frame there, where File > Import puts pictures. */
-  center?: { current: (() => { at: { x: number; y: number }; parent: string } | undefined) | undefined };
   /** Double-click on empty canvas. */
   paneDoubleClick(at: { x: number; y: number }, parent: string, screen: { x: number; y: number }): void;
   /** Node whose label is being edited in place. */
@@ -247,6 +247,22 @@ type EdgeData = {
   state: 'normal' | 'dim' | 'lit' | 'selected';
 };
 
+/** What a menu bar asks of the canvas (draw.io's View menu, File > Export). */
+export interface CanvasHandle {
+  /** The middle of what it shows (view coordinates) and the frame there: where File > Import puts pictures. */
+  center(): { at: { x: number; y: number }; parent: string } | undefined;
+  zoomIn(): void;
+  zoomOut(): void;
+  /** Zoom to 100 %. */
+  actualSize(): void;
+  /** Fit the whole view in the window. */
+  fit(): void;
+  grid(): boolean;
+  toggleGrid(): void;
+  /** The whole view as a picture (a data URL), on the theme's background; selection marks left out. */
+  image(format: 'svg' | 'png'): Promise<string | undefined>;
+}
+
 export interface CanvasProps {
   bundle: ViewerBundle;
   view: View;
@@ -259,6 +275,8 @@ export interface CanvasProps {
   /** Node to center on after the view loads (search result, stub jump). */
   centerOn?: string | undefined;
   editing?: CanvasEditing | undefined;
+  /** Filled in while the canvas is shown: zoom, grid, the middle, a picture of it. */
+  handle?: { current: CanvasHandle | undefined } | undefined;
 }
 
 export function Canvas(props: CanvasProps) {
@@ -272,7 +290,7 @@ export function Canvas(props: CanvasProps) {
 const nodeTypes = { abs: memo(AbsNode) };
 const edgeTypes = { abs: memo(AbsEdge) };
 
-function CanvasInner({ bundle, view, selected, hovered, interactive = true, actions, centerOn, editing }: CanvasProps) {
+function CanvasInner({ bundle, view, selected, hovered, interactive = true, actions, centerOn, editing, handle }: CanvasProps) {
   const flow = useReactFlow();
   // Embedded in another page, the wheel scrolls that page until the reader
   // clicks into the canvas (as embedded maps do); pinch and Ctrl+wheel still zoom.
@@ -605,15 +623,23 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
     else void flow.fitBounds({ x: 0, y: 0, width: v.width, height: v.height }, { padding: 0.06 });
   };
   useEffect(() => {
-    if (!editing?.center) return;
-    const ref = editing.center;
-    ref.current = () => {
-      const r = wrap.current?.getBoundingClientRect();
-      if (!r) return undefined;
-      const at = flow.screenToFlowPosition({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
-      return { at, parent: dropParent(latest.current, at, undefined, accepts) };
+    if (!handle) return;
+    handle.current = {
+      center() {
+        const r = wrap.current?.getBoundingClientRect();
+        if (!r) return undefined;
+        const at = flow.screenToFlowPosition({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
+        return { at, parent: dropParent(latest.current, at, undefined, accepts) };
+      },
+      zoomIn: () => void flow.zoomIn({ duration: 150 }),
+      zoomOut: () => void flow.zoomOut({ duration: 150 }),
+      actualSize: () => void flow.zoomTo(1, { duration: 150 }),
+      fit: () => ((userMoved.current = false), fitAll()),
+      grid: () => grid,
+      toggleGrid,
+      image: (format) => (wrap.current ? viewImage(wrap.current, flow.getNodes(), format) : Promise.resolve(undefined)),
     };
-    return () => void (ref.current = undefined);
+    return () => void (handle.current = undefined);
   });
   useEffect(() => {
     const fit = (animate: boolean) => {
@@ -1901,4 +1927,35 @@ export function PeekIcon() {
       <circle cx="8" cy="8" r="2" fill="currentColor" />
     </svg>
   );
+}
+
+/** Marks of editing, not of the diagram: left out of a picture of it. */
+const NOT_IN_PICTURE = ['react-flow__handle', 'react-flow__resize-control', 'abs-handle', 'abs-point', 'abs-quick', 'quick-hit', 'edge-end', 'edge-seg', 'icon-btn', 'snap-guides', 'snap-gap', 'rewire-line', 'seq-tools', 'seq-preview', 'class-add', 'block-actions'];
+
+/**
+ * The whole view as a picture (React Flow's "download image": the viewport
+ * drawn at 100 % around every node), on the background the theme shows.
+ */
+async function viewImage(wrap: HTMLElement, nodes: Node[], format: 'svg' | 'png'): Promise<string | undefined> {
+  const viewport = wrap.querySelector<HTMLElement>('.react-flow__viewport');
+  if (!viewport || !nodes.length) return undefined;
+  const pad = 24;
+  const b = getNodesBounds(nodes);
+  const width = Math.ceil(b.width + 2 * pad);
+  const height = Math.ceil(b.height + 2 * pad);
+  const opts = {
+    width,
+    height,
+    backgroundColor: getComputedStyle(wrap).getPropertyValue('--bg').trim() || getComputedStyle(document.body).backgroundColor,
+    style: { width: `${width}px`, height: `${height}px`, transform: `translate(${pad - b.x}px, ${pad - b.y}px) scale(1)` },
+    filter: (el: HTMLElement) => !(el.classList && NOT_IN_PICTURE.some((c) => el.classList.contains(c))),
+  };
+  // The selection is drawn as it is not selected: the picture shows the diagram, not the editing.
+  const marked = [...viewport.querySelectorAll<HTMLElement | SVGElement>('.state-selected, .state-focus, .selected')].map((el) => [el, el.getAttribute('class') ?? ''] as const);
+  for (const [el, cls] of marked) el.setAttribute('class', cls.replace(/\bstate-(selected|focus)\b/, 'state-normal').replace(/(^|\s)selected(?=\s|$)/, ' '));
+  try {
+    return format === 'svg' ? await toSvg(viewport, opts) : await toPng(viewport, { ...opts, pixelRatio: 2 });
+  } finally {
+    for (const [el, cls] of marked) el.setAttribute('class', cls);
+  }
 }

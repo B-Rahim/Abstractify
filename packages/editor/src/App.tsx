@@ -4,7 +4,7 @@ import { RelationGlyph, relationLabel } from './relations';
 import type { ElementInfo } from '@abstractify/viewer/data';
 import type { Arrange, OrderChange } from '@abstractify/layout';
 import { Details, Search } from '@abstractify/viewer/app';
-import { ARROW_MIME, Canvas, KIND_MIME, type CanvasEditing, type ContextTarget } from '@abstractify/viewer/canvas';
+import { ARROW_MIME, Canvas, KIND_MIME, type CanvasEditing, type CanvasHandle, type ContextTarget } from '@abstractify/viewer/canvas';
 import { key, readHash, writeHash, type ArrowEnd, type Place } from '@abstractify/viewer/data';
 import { ShapeOutline } from '@abstractify/viewer/shapes';
 import { getTheme, nextTheme, setTheme, type Theme } from '@abstractify/viewer/theme';
@@ -17,7 +17,8 @@ import { clipOf, pasteMoves, type Clip } from './clipboard';
 import { childIds, dropParent, kindChoices, matchKinds, moduleName, palettes, parentOf, quickSpot, shapeChoices, slug, uniqueId, type KindChoice } from './edits';
 import { ContextMenu, type MenuItem } from './ContextMenu';
 import { IconPalette } from './IconPalette';
-import { imageUrl, uploadImage } from './api';
+import { exportHtml, imageUrl, uploadImage } from './api';
+import { MenuBar, type Menu } from './MenuBar';
 import { setImageResolver } from '@abstractify/viewer/icons';
 
 // Pictures of the project (`icon: "images/plan.png"`) come from the server.
@@ -94,10 +95,16 @@ export function App({ ws }: { ws: Workspace }) {
   /** Where the pointer is on the canvas, if it is: Paste puts things there. */
   const pointerAt = useRef<{ x: number; y: number }>(undefined);
   /** The middle of the canvas as shown (view coordinates) and the frame there: File > Import image puts pictures there. */
-  const viewCenter = useRef<() => { at: { x: number; y: number }; parent: string } | undefined>(undefined);
-  /** File > Import image's file picker, and the File menu under its button. */
+  const canvas = useRef<CanvasHandle | undefined>(undefined);
+  /** File > Print, for Ctrl+P (it is defined with the menus, after the keys). */
+  const printRef = useRef<() => void>(() => undefined);
+  /** File > Import image's file picker. */
   const importInput = useRef<HTMLInputElement>(null);
-  const [fileMenu, setFileMenu] = useState<{ x: number; y: number }>();
+  /** The theme (System, Light, Dark): the top bar's button and View's items. */
+  const [theme, setThemeState] = useState<Theme>(getTheme);
+  const chooseTheme = useCallback((t: Theme) => (setTheme(t), setThemeState(t)), []);
+  /** File > Rename page asks the page tabs to rename the page in place. */
+  const [renamePage, setRenamePage] = useState<{ file: string; n: number }>();
   /** How far the next Paste or Duplicate beside the originals goes (draw.io steps each one further). */
   const pasteStep = useRef(0);
   /** Elements created here and not named yet: naming them also sets their id. */
@@ -597,7 +604,6 @@ export function App({ ws }: { ws: Workspace }) {
         setSelectedArrow(id);
         if (id) (select(undefined), setSelectedEdge(undefined));
       },
-      center: viewCenter,
       paneDoubleClick: (at, parent, screen) => setPicker({ at, parent, screen }),
       renaming,
       renameText,
@@ -879,6 +885,17 @@ export function App({ ws }: { ws: Workspace }) {
         travel(e.key.toLowerCase() === 'z' && !e.shiftKey);
         return;
       }
+      if (mod && !e.shiftKey && !e.altKey && e.code === 'KeyP') {
+        // Print the diagram, not the editor around it (draw.io).
+        e.preventDefault();
+        printRef.current();
+        return;
+      }
+      if (mod && e.shiftKey && e.code === 'KeyH' && !typing) {
+        e.preventDefault();
+        canvas.current?.fit();
+        return;
+      }
       if (mod && e.key === 'j') {
         e.preventDefault();
         setPanel((t) => (t ? undefined : 'dsl'));
@@ -1129,32 +1146,149 @@ export function App({ ws }: { ws: Workspace }) {
   const editDiagram = (ops: EditOp[], status: string) => ws.edit(file, ops, { status });
   const errors = ws.diagnostics.filter((d) => d.severity === 'error');
 
+  function duplicatePage(f: string) {
+    const d = bundle.diagrams.find((x) => x.file === f);
+    const text = ws.text(f);
+    if (!d || text === undefined) return;
+    const title = copyTitle(d.title, bundle.diagrams.map((x) => x.title));
+    addPage(title, retitle(text, title), f);
+  }
+
+  // ------------------------------------------------------------ menu bar
+  /** A file name for what is exported: the page's title (and the level shown, below the top). */
+  const exportName = () => {
+    const page = bundle.diagrams.find((d) => d.file === current.file)?.title ?? bundle.project;
+    const level = current.view ? elementOf(current.view)?.label : undefined;
+    return slug([page, level].filter(Boolean).join(' ')).replace(/_/g, '-') || 'diagram';
+  };
+  const download = (name: string, href: string) => {
+    const a = document.createElement('a');
+    a.href = href;
+    a.download = name;
+    a.click();
+  };
+  const exportImage = async (format: 'svg' | 'png') => {
+    const url = await canvas.current?.image(format);
+    if (url) download(`${exportName()}.${format}`, url);
+    else alert('There is nothing on this page to export yet.');
+  };
+  const exportPage = async () => {
+    const r = await exportHtml();
+    if (!r.ok) return void alert(`Could not export: ${r.error}`);
+    const url = URL.createObjectURL(new Blob([r.html], { type: 'text/html' }));
+    download(`${slug(bundle.project).replace(/_/g, '-') || 'diagrams'}.html`, url);
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  };
+  /** File > Print (draw.io): the page shown, as a picture, in the browser's print dialog. */
+  const print = async () => {
+    const url = await canvas.current?.image('png');
+    if (!url) return void alert('There is nothing on this page to print yet.');
+    const frame = document.createElement('iframe');
+    frame.style.cssText = 'position:fixed;width:0;height:0;border:0;right:0;bottom:0';
+    document.body.append(frame);
+    const doc = frame.contentDocument!;
+    doc.open();
+    doc.write('<!doctype html><title></title><style>@page{margin:12mm}html,body{margin:0}img{display:block;max-width:100%;max-height:100vh;margin:auto}</style><img>');
+    doc.close();
+    const img = doc.querySelector('img')!;
+    img.onload = () => {
+      frame.contentWindow!.focus();
+      frame.contentWindow!.print();
+      setTimeout(() => frame.remove(), 1000);
+    };
+    img.src = url;
+  };
+  printRef.current = () => void print();
+  const toClipboard = (text: string | undefined) => text !== undefined && navigator.clipboard?.writeText?.(text).catch(() => undefined);
+  const somethingSelected = !!(selection.length || selectedEdge || selectedArrow);
+  const mainPage = current.file === project.root;
+  const menus: Menu[] = [
+    {
+      name: 'File',
+      items: () => [
+        { label: 'New page…', disabled: !editable, run: () => setNewPage(true) },
+        { label: 'Rename page…', disabled: !editable, run: () => setRenamePage({ file: current.file, n: Date.now() }) },
+        { label: 'Duplicate page', disabled: !editable, run: () => duplicatePage(current.file) },
+        { label: mainPage ? 'Delete page (the main page stays)' : 'Delete page…', disabled: !editable || mainPage, run: () => setDeleting(current.file) },
+        'separator',
+        { label: 'Import image…', disabled: !editing || !!view?.sequence, run: () => importInput.current?.click() },
+        'separator',
+        { label: 'Export as PNG…', disabled: !view?.nodes.length, run: () => void exportImage('png') },
+        { label: 'Export as SVG…', disabled: !view?.nodes.length, run: () => void exportImage('svg') },
+        { label: 'Export as HTML…', run: () => void exportPage() },
+        'separator',
+        { label: 'Print…', shortcut: 'Ctrl+P', disabled: !view?.nodes.length, run: () => void print() },
+      ],
+    },
+    {
+      name: 'Edit',
+      items: () => [
+        { label: 'Undo', shortcut: 'Ctrl+Z', disabled: !ws.history.undo, run: () => travel(true) },
+        { label: 'Redo', shortcut: 'Ctrl+Y', disabled: !ws.history.redo, run: () => travel(false) },
+        'separator',
+        { label: 'Cut', shortcut: 'Ctrl+X', disabled: !editing || !editableSelection.length, run: () => toClipboard(cutSelection()) },
+        { label: 'Copy', shortcut: 'Ctrl+C', disabled: !editing || !editableSelection.length, run: () => toClipboard(copySelection()) },
+        { label: 'Paste', shortcut: 'Ctrl+V', disabled: !editing, run: () => { const c = canvas.current?.center(); if (c) pasteFromMenu(c.at); } },
+        { label: 'Duplicate', shortcut: 'Ctrl+D', disabled: !editing || !editableSelection.length, run: duplicate },
+        { label: 'Delete', shortcut: 'Del', disabled: !editing || !somethingSelected, run: remove },
+        'separator',
+        { label: 'Select all', shortcut: 'Ctrl+A', disabled: !editing, run: selectAll },
+        { label: 'Edit label', shortcut: 'F2', disabled: !editing || !current.selected, run: () => current.selected && editing?.startRename(current.selected) },
+        'separator',
+        { label: 'Find…', shortcut: 'Ctrl+K', run: () => searchRef.current?.focus() },
+      ],
+    },
+    {
+      name: 'View',
+      items: () => [
+        { label: 'Grid', shortcut: 'Ctrl+Shift+G', checked: !!canvas.current?.grid(), disabled: !editing, run: () => canvas.current?.toggleGrid() },
+        'separator',
+        { label: 'Zoom in', run: () => canvas.current?.zoomIn() },
+        { label: 'Zoom out', run: () => canvas.current?.zoomOut() },
+        { label: 'Actual size (100 %)', run: () => canvas.current?.actualSize() },
+        { label: 'Fit', shortcut: 'Ctrl+Shift+H', run: () => canvas.current?.fit() },
+        'separator',
+        { label: 'DSL text', shortcut: 'Ctrl+J', checked: panel === 'dsl', run: () => setPanel((t) => (t === 'dsl' ? undefined : 'dsl')) },
+        { label: 'Problems', checked: panel === 'problems', run: () => setPanel((t) => (t === 'problems' ? undefined : 'problems')) },
+        'separator',
+        { label: 'Light theme', checked: theme === 'light', run: () => chooseTheme('light') },
+        { label: 'Dark theme', checked: theme === 'dark', run: () => chooseTheme('dark') },
+        { label: 'Theme of the system', checked: theme === 'system', run: () => chooseTheme('system') },
+      ],
+    },
+    {
+      name: 'Arrange',
+      items: () => {
+        const n = editing ? editableSelection.length : 0;
+        return [
+          { label: 'To front', shortcut: 'Ctrl+Shift+F', disabled: n < 1, run: () => reorder('front') },
+          { label: 'To back', shortcut: 'Ctrl+Shift+B', disabled: n < 1, run: () => reorder('back') },
+          { label: 'Bring forward', shortcut: 'Ctrl+]', disabled: n < 1, run: () => reorder('forward') },
+          { label: 'Send backward', shortcut: 'Ctrl+[', disabled: n < 1, run: () => reorder('backward') },
+          'separator',
+          { label: 'Align left', shortcut: 'Alt+Shift+L', disabled: n < 2, run: () => arrange('left') },
+          { label: 'Align center', shortcut: 'Alt+Shift+C', disabled: n < 2, run: () => arrange('center') },
+          { label: 'Align right', shortcut: 'Alt+Shift+R', disabled: n < 2, run: () => arrange('right') },
+          { label: 'Align top', shortcut: 'Alt+Shift+T', disabled: n < 2, run: () => arrange('top') },
+          { label: 'Align middle', shortcut: 'Alt+Shift+M', disabled: n < 2, run: () => arrange('middle') },
+          { label: 'Align bottom', shortcut: 'Alt+Shift+B', disabled: n < 2, run: () => arrange('bottom') },
+          'separator',
+          { label: 'Distribute horizontally', shortcut: 'Alt+Shift+H', disabled: n < 3, run: () => arrange('distribute-h') },
+          { label: 'Distribute vertically', shortcut: 'Alt+Shift+V', disabled: n < 3, run: () => arrange('distribute-v') },
+          'separator',
+          { label: 'Tidy up', shortcut: 'Ctrl+Alt+T', disabled: n < 2, run: () => arrange('tidy') },
+        ];
+      },
+    },
+  ];
+
   return (
     <div className="app editor">
       <header className="bar">
         <div className="brand">
           <span className="project">{bundle.project}</span>
         </div>
-        {editable && (
-          <button
-            className={`menu-btn${fileMenu ? ' on' : ''}`}
-            aria-haspopup="menu"
-            aria-expanded={!!fileMenu}
-            onClick={(e) => {
-              const r = e.currentTarget.getBoundingClientRect();
-              setFileMenu((m) => (m ? undefined : { x: r.left, y: r.bottom + 4 }));
-            }}
-          >
-            File
-          </button>
-        )}
-        {fileMenu && (
-          <ContextMenu
-            screen={fileMenu}
-            onClose={() => setFileMenu(undefined)}
-            items={[{ label: 'Import image…', disabled: !!view?.sequence, run: () => importInput.current?.click() }]}
-          />
-        )}
+        <MenuBar menus={menus} />
         <input
           ref={importInput}
           type="file"
@@ -1164,7 +1298,7 @@ export function App({ ws }: { ws: Workspace }) {
           onChange={(e) => {
             const files = [...(e.target.files ?? [])];
             e.target.value = '';
-            const c = viewCenter.current?.();
+            const c = canvas.current?.center();
             if (files.length) void addImages(files, c?.at, c?.parent);
           }}
         />
@@ -1191,7 +1325,7 @@ export function App({ ws }: { ws: Workspace }) {
             <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M10.5 3.5l3 3-3 3M13 6.5H6.5a3.5 3.5 0 0 0 0 7H9" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
           </button>
         </span>
-        <ThemeButton />
+        <ThemeButton theme={theme} onTheme={chooseTheme} />
         <button className={`dsl-btn ${panel === 'dsl' ? 'on' : ''}`} title="Show the DSL text (Ctrl+J)" aria-pressed={panel === 'dsl'} onClick={() => setPanel((t) => (t === 'dsl' ? undefined : 'dsl'))}>
           DSL
         </button>
@@ -1246,7 +1380,7 @@ export function App({ ws }: { ws: Workspace }) {
                 <b>An empty sequence.</b> Drag a <b>Participant</b> or an <b>Actor</b> from the left onto it to start.
               </div>
             )}
-            <div className="canvas-wrap">{view && <Canvas key={key(current.file, current.view)} bundle={bundle} view={view} selected={current.selected} hovered={hovered} actions={actions} centerOn={centerOn} editing={editing} />}</div>
+            <div className="canvas-wrap">{view && <Canvas key={key(current.file, current.view)} bundle={bundle} view={view} selected={current.selected} hovered={hovered} actions={actions} centerOn={centerOn} editing={editing} handle={canvas} />}</div>
             {quick && editing && (
               <QuickPicker
                 shapes={shapeChoices(choices, 'Basic')}
@@ -1346,14 +1480,9 @@ export function App({ ws }: { ws: Workspace }) {
             onOpen={openPage}
             onNew={() => setNewPage(true)}
             onRename={(f, title) => ws.edit(f, [{ op: 'setAttribute', path: '', key: 'title', value: title }], { status: `renamed the page to ${title}` })}
-            onDuplicate={(f) => {
-              const d = bundle.diagrams.find((x) => x.file === f);
-              const text = ws.text(f);
-              if (!d || text === undefined) return;
-              const title = copyTitle(d.title, bundle.diagrams.map((x) => x.title));
-              addPage(title, retitle(text, title), f);
-            }}
+            onDuplicate={duplicatePage}
             onDelete={(f) => setDeleting(f)}
+            renameRequest={renamePage}
           />
         </div>
 
@@ -1456,8 +1585,7 @@ const TILE: Record<string, [number, number]> = {
 };
 
 /** draw.io's Appearance switch: follows the computer, or light, or dark (kept in the browser). */
-function ThemeButton() {
-  const [theme, setThemeState] = useState<Theme>(getTheme);
+function ThemeButton({ theme, onTheme }: { theme: Theme; onTheme: (t: Theme) => void }) {
   const next = nextTheme(theme);
   const name = { system: 'System', light: 'Light', dark: 'Dark' };
   return (
@@ -1466,10 +1594,7 @@ function ThemeButton() {
         className="icon-btn theme-btn"
         aria-label={`Theme: ${name[theme]}`}
         title={`Theme: ${name[theme]} (click for ${name[next]})`}
-        onClick={() => {
-          setTheme(next);
-          setThemeState(next);
-        }}
+        onClick={() => onTheme(next)}
       >
         <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
           {theme === 'light' ? (

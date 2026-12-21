@@ -78,6 +78,19 @@ describe('pictures', () => {
     expect(existsSync(join(dir, 'main.layout.json'))).toBe(true);
   });
 
+  it('File > Export as HTML: the project as one page, with its pictures, and the layout files left alone', async () => {
+    writeFileSync(join(dir, 'main.abs'), 'shot = icon "Shot" { icon: "images/floor-plan.png" }\n');
+    rmSync(join(dir, 'main.layout.json'), { force: true });
+    const r = await call('/api/export', { headers: { 'x-abstractify-token': token } });
+    expect(r.status).toBe(200);
+    expect(r.type).toMatch(/^text\/html/);
+    const html = r.body.toString();
+    expect(html).toContain('"shot"');
+    expect(html).toContain(PNG.toString('base64'));
+    expect(existsSync(join(dir, 'main.layout.json'))).toBe(false);
+    expect((await call('/api/export')).status).toBe(403);
+  });
+
   it('the workspace finds no picture for a missing or hidden file', () => {
     const ws = new Workspace(dir);
     expect(ws.readImage('images/none.png')).toBeNull();

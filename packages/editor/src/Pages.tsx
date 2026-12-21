@@ -22,6 +22,7 @@ export function PagesBar({
   onDuplicate,
   onDelete,
   editable,
+  renameRequest,
 }: {
   pages: PageTab[];
   current: string;
@@ -31,8 +32,13 @@ export function PagesBar({
   onDuplicate: (file: string) => void;
   onDelete: (file: string) => void;
   editable: boolean;
+  /** File > Rename page: rename this page's tab in place (a new `n` each time). */
+  renameRequest?: { file: string; n: number } | undefined;
 }) {
   const [renaming, setRenaming] = useState<string>();
+  useEffect(() => {
+    if (renameRequest && editable) setRenaming(renameRequest.file);
+  }, [renameRequest, editable]);
   const [menu, setMenu] = useState<{ file: string; screen: { x: number; y: number } }>();
   const page = menu && pages.find((p) => p.file === menu.file);
   const strip = useRef<HTMLDivElement>(null);

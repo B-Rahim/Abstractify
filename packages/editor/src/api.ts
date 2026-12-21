@@ -73,6 +73,17 @@ export async function uploadImage(file: Blob & { name?: string }): Promise<{ ok:
   }
 }
 
+/** The project as one self-contained viewer page (File > Export as HTML). */
+export async function exportHtml(): Promise<{ ok: true; html: string } | { ok: false; error: string }> {
+  const res = await fetch('/api/export', { headers: { 'x-abstractify-token': token() } });
+  if (res.ok) return { ok: true, html: await res.text() };
+  try {
+    return { ok: false, error: ((await res.json()) as { error?: string }).error ?? `error ${res.status}` };
+  } catch {
+    return { ok: false, error: `error ${res.status}` };
+  }
+}
+
 /** Where the editor shows a picture of the project from: this server. */
 export const imageUrl = (path: string) => `/api/image?file=${encodeURIComponent(path)}&token=${encodeURIComponent(token())}`;
 
