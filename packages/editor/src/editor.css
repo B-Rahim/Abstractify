@@ -139,6 +139,8 @@
 .icon-btn:disabled { color: var(--bar-dim); opacity: 0.45; cursor: default; }
 .dsl-btn { flex: none; background: transparent; border: 1px solid #3a4f86; color: var(--bar-dim); border-radius: 999px; padding: 5px 11px; font-size: 13px; cursor: pointer; font-family: var(--mono); }
 .dsl-btn.on, .dsl-btn:hover { color: var(--bar-ink); border-color: var(--bar-ink); }
+.menu-btn { flex: none; margin-left: -6px; background: transparent; border: 0; border-radius: 6px; color: var(--bar-dim); padding: 5px 10px; font: inherit; font-size: 14px; cursor: pointer; }
+.menu-btn:hover, .menu-btn.on { color: var(--bar-ink); background: color-mix(in srgb, var(--bar-ink) 12%, transparent); }
 
 /* The canvas above, the bottom panel below (VS Code). */
 .center { display: flex; flex-direction: column; min-width: 0; min-height: 0; }

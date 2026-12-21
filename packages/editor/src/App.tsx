@@ -93,8 +93,11 @@ export function App({ ws }: { ws: Workspace }) {
   const clip = useRef<Clip & { parent: string }>(undefined);
   /** Where the pointer is on the canvas, if it is: Paste puts things there. */
   const pointerAt = useRef<{ x: number; y: number }>(undefined);
-  /** Where the pointer last was on the canvas, kept after it leaves: a picture picked from a file goes there, in view. */
-  const lastPointer = useRef<{ x: number; y: number; view: string }>(undefined);
+  /** The middle of the canvas as shown (view coordinates) and the frame there: File > Import image puts pictures there. */
+  const viewCenter = useRef<() => { at: { x: number; y: number }; parent: string } | undefined>(undefined);
+  /** File > Import image's file picker, and the File menu under its button. */
+  const importInput = useRef<HTMLInputElement>(null);
+  const [fileMenu, setFileMenu] = useState<{ x: number; y: number }>();
   /** How far the next Paste or Duplicate beside the originals goes (draw.io steps each one further). */
   const pasteStep = useRef(0);
   /** Elements created here and not named yet: naming them also sets their id. */
@@ -594,6 +597,7 @@ export function App({ ws }: { ws: Workspace }) {
         setSelectedArrow(id);
         if (id) (select(undefined), setSelectedEdge(undefined));
       },
+      center: viewCenter,
       paneDoubleClick: (at, parent, screen) => setPicker({ at, parent, screen }),
       renaming,
       renameText,
@@ -651,7 +655,6 @@ export function App({ ws }: { ws: Workspace }) {
       },
       pointer(at) {
         pointerAt.current = at;
-        if (at) lastPointer.current = { ...at, view: key(current.file, current.view) };
       },
       contextMenu(target, screen) {
         // Right-click acts on what is under the pointer: it becomes the selection unless it already is part of it (draw.io).
@@ -1132,6 +1135,39 @@ export function App({ ws }: { ws: Workspace }) {
         <div className="brand">
           <span className="project">{bundle.project}</span>
         </div>
+        {editable && (
+          <button
+            className={`menu-btn${fileMenu ? ' on' : ''}`}
+            aria-haspopup="menu"
+            aria-expanded={!!fileMenu}
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              setFileMenu((m) => (m ? undefined : { x: r.left, y: r.bottom + 4 }));
+            }}
+          >
+            File
+          </button>
+        )}
+        {fileMenu && (
+          <ContextMenu
+            screen={fileMenu}
+            onClose={() => setFileMenu(undefined)}
+            items={[{ label: 'Import image…', disabled: !!view?.sequence, run: () => importInput.current?.click() }]}
+          />
+        )}
+        <input
+          ref={importInput}
+          type="file"
+          accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml"
+          multiple
+          hidden
+          onChange={(e) => {
+            const files = [...(e.target.files ?? [])];
+            e.target.value = '';
+            const c = viewCenter.current?.();
+            if (files.length) void addImages(files, c?.at, c?.parent);
+          }}
+        />
         <nav className="crumbs" aria-label="Breadcrumbs">
           {crumbs.map((c, i) => (
             <span key={c.view} className="crumb-wrap">
@@ -1166,7 +1202,7 @@ export function App({ ws }: { ws: Workspace }) {
 
       <div className="workbench">
         <aside className="explorer" aria-label="Explorer">
-          {editable && <Library choices={choices} page={bundle.diagrams.find((d) => d.file === current.file)?.page ?? 'general'} onImages={(files) => void addImages(files, lastPointer.current?.view === key(current.file, current.view) ? lastPointer.current : undefined)} />}
+          {editable && <Library choices={choices} page={bundle.diagrams.find((d) => d.file === current.file)?.page ?? 'general'} />}
           {/* Docked at the bottom and closed by default (as VS Code's Outline): the shapes stay in view as the diagram grows. */}
           <section className={`tree-section${treeOpen ? ' open' : ''}`}>
             <h3>
@@ -1490,7 +1526,7 @@ function ShapeTile({ c }: { c: KindChoice }) {
  * open, the others folded until opened (remembered). Pictures only: the name
  * shows on hover, and the search finds shapes by it.
  */
-function Library({ choices, page, onImages }: { choices: KindChoice[]; page: PageKind; onImages: (files: File[]) => void }) {
+function Library({ choices, page }: { choices: KindChoice[]; page: PageKind }) {
   const [open, setOpen] = useState<Record<string, boolean>>(() => {
     try {
       const kept = JSON.parse(localStorage.getItem('abstractify.palettes') ?? 'null');
@@ -1536,7 +1572,6 @@ function Library({ choices, page, onImages }: { choices: KindChoice[]; page: Pag
                   <ShapeTile key={`${c.name}:${c.label}`} c={c} />
                 ))}
                 {(p.name === 'Basic' || p.name === 'Sequence') && <ArrowTile label={p.name === 'Sequence' ? 'Message' : 'Arrow'} />}
-                {p.name === 'Basic' && <ImageTile onImages={onImages} />}
               </ul>
             )}
           </div>
@@ -1557,32 +1592,6 @@ function Library({ choices, page, onImages }: { choices: KindChoice[]; page: Pag
         );
       })] : [group]))}
     </section>
-  );
-}
-
-/** draw.io's Insert > Image: picks pictures from the computer; they can also be dropped on the canvas or pasted. */
-function ImageTile({ onImages }: { onImages: (files: File[]) => void }) {
-  const input = useRef<HTMLInputElement>(null);
-  return (
-    <li className="image-tile" title="Image: pick a picture from your computer (or drop one on the canvas, or paste it)" aria-label="Image" role="button" tabIndex={0} onClick={() => input.current?.click()} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && input.current?.click()}>
-      <svg width={40} height={34} viewBox="0 0 40 34" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth={1.3} strokeLinejoin="round">
-        <rect x={4} y={4} width={32} height={26} rx={3} />
-        <circle cx={13} cy={12} r={3} />
-        <path d="M4,26 L15,17 L22,23 L28,18 L36,25" />
-      </svg>
-      <input
-        ref={input}
-        type="file"
-        accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml"
-        multiple
-        hidden
-        onChange={(e) => {
-          const files = [...(e.target.files ?? [])];
-          e.target.value = '';
-          if (files.length) onImages(files);
-        }}
-      />
-    </li>
   );
 }
 

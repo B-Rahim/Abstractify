@@ -89,6 +89,8 @@ export interface CanvasEditing {
   moveArrow(arrowId: string, dx: number, dy: number): void;
   selectedArrow?: string | undefined;
   selectArrow(arrowId: string | undefined): void;
+  /** The canvas fills this in: the middle of what it shows (view coordinates) and the frame there, where File > Import puts pictures. */
+  center?: { current: (() => { at: { x: number; y: number }; parent: string } | undefined) | undefined };
   /** Double-click on empty canvas. */
   paneDoubleClick(at: { x: number; y: number }, parent: string, screen: { x: number; y: number }): void;
   /** Node whose label is being edited in place. */
@@ -602,6 +604,17 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
     if (v.nodes.length) void flow.fitView({ padding: 0.06, maxZoom: 1.1 });
     else void flow.fitBounds({ x: 0, y: 0, width: v.width, height: v.height }, { padding: 0.06 });
   };
+  useEffect(() => {
+    if (!editing?.center) return;
+    const ref = editing.center;
+    ref.current = () => {
+      const r = wrap.current?.getBoundingClientRect();
+      if (!r) return undefined;
+      const at = flow.screenToFlowPosition({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
+      return { at, parent: dropParent(latest.current, at, undefined, accepts) };
+    };
+    return () => void (ref.current = undefined);
+  });
   useEffect(() => {
     const fit = (animate: boolean) => {
       const target = centerOn ? latest.current.nodes.find((n) => n.id === centerOn) : undefined;
