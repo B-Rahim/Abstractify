@@ -24,7 +24,8 @@ Neither states a licence for its icon files, so none are copied.
 
 The user then asked to import images. **A picture is a file of the project, named by its path in `icon:`** (`icon: "images/plan.png"`), as D2 names a picture by URL, rather than embedded in the text as draw.io embeds it in its XML: the DSL stays readable and the picture can be changed with any program.
 
-- **In the editor** a picture is added by dropping a file from the computer on the canvas, by pasting one (a screenshot), or with the Image tile in Basic (a file picker; the picture goes where the pointer last was on the canvas). Each becomes an Icon named after the file, sized 160 x 142 and resizable; the Icon field of the Details tab also takes a path.
+- **In the editor** a picture is added by dropping a file from the computer on the canvas or by pasting one (a screenshot): each becomes an Icon named after the file, sized 160 x 142 and resizable. The Icon field of the Details tab also takes a path, offers the pictures already in `images/` (`GET /api/images`), and has a Choose button.
+- **The Image tile in Basic is dragged like any shape** (draw.io's Image; the user did not want a file picker opening from the palette). It drops an Icon without `icon:`: an empty picture box the size of a picture, with "Double-click to choose a picture". Double-clicking it opens the file picker, and the picture picked fills it (one undo step).
 - **The server** saves it in `images/` (`PUT /api/image`, a name made safe, up to 12 MB; the same bytes reuse the file, another picture of the same name gets `-2`) and shows it (`GET /api/image?file=…`, with the token, only picture types inside the project; an SVG with a sandboxing policy).
 - **An export** puts each picture it shows inside the page as a data URI (`bundle.images`), so it stands alone.
 - A path that leads nowhere is drawn as a dashed box.

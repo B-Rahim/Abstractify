@@ -78,6 +78,21 @@ describe('pictures', () => {
     expect(existsSync(join(dir, 'main.layout.json'))).toBe(true);
   });
 
+  it('lists the pictures in images/ for the Icon field, with the token only', async () => {
+    writeFileSync(join(dir, 'images/readme.txt'), 'not a picture');
+    const r = await call('/api/images', { headers: { 'x-abstractify-token': token } });
+    expect(JSON.parse(r.body.toString())).toEqual({ images: ['images/evil.png', 'images/floor-plan-2.png', 'images/floor-plan.png'] });
+    expect((await call('/api/images')).status).toBe(403);
+  });
+
+  it('an Icon without a picture (the palette Image) is an empty box the size of a picture', async () => {
+    writeFileSync(join(dir, 'main.abs'), 'pic = icon "Picture"\n');
+    const { bundle } = await bundleProject(dir);
+    const node = Object.values(bundle.views).flatMap((v) => v.nodes).find((n) => n.element === 'pic')!;
+    expect(node.height).toBe(142);
+    expect(node.width).toBeGreaterThanOrEqual(160);
+  });
+
   it('the workspace finds no picture for a missing or hidden file', () => {
     const ws = new Workspace(dir);
     expect(ws.readImage('images/none.png')).toBeNull();

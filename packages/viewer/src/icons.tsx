@@ -28,6 +28,31 @@ export function ImageGlyph({ src, x = 0, y = 0, w, h, color = 'currentColor' }: 
 }
 
 /**
+ * An Icon without a picture yet (the palette's Image, draw.io's empty image):
+ * a dashed frame with a picture sign, and in the editor how to fill it.
+ */
+export function PictureSlot({ w, h, color = 'currentColor', hint }: { w: number; h: number; color?: string; hint?: string | undefined }) {
+  const s = Math.max(16, Math.min(40, h * 0.45, w * 0.4));
+  const x = (w - s) / 2;
+  const y = (h - s) / 2 - (hint ? 7 : 0);
+  return (
+    <g className="picture-slot" stroke={color} fill="none">
+      <rect x={1} y={1} width={w - 2} height={h - 2} rx={4} strokeDasharray="4 3" strokeWidth={1} />
+      <g transform={`translate(${x},${y}) scale(${s / 24})`} strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round">
+        <rect x={3} y={4} width={18} height={16} rx={2} />
+        <circle cx={8.5} cy={9.5} r={1.6} />
+        <path d="M3 17l5-5 4 4 3-3 6 6" />
+      </g>
+      {hint && (
+        <text x={w / 2} y={y + s + 14} textAnchor="middle" fontSize={10.5} fill={color} stroke="none" opacity={0.75}>
+          {hint}
+        </text>
+      )}
+    </g>
+  );
+}
+
+/**
  * A built-in icon inside an SVG, in an x/y/size box: a generic icon is drawn
  * in `color` (the element's line colour), a technology logo in its own colours.
  * An unknown name draws a dashed box with a question mark, so it is seen and fixed.

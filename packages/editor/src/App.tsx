@@ -17,7 +17,7 @@ import { clipOf, pasteMoves, type Clip } from './clipboard';
 import { childIds, dropParent, kindChoices, matchKinds, moduleName, palettes, parentOf, quickSpot, shapeChoices, slug, uniqueId, type KindChoice } from './edits';
 import { ContextMenu, type MenuItem } from './ContextMenu';
 import { IconPalette } from './IconPalette';
-import { imageUrl, uploadImage } from './api';
+import { imageUrl, listImages, uploadImage } from './api';
 import { setImageResolver } from '@abstractify/viewer/icons';
 
 // Pictures of the project (`icon: "images/plan.png"`) come from the server.
@@ -95,6 +95,13 @@ export function App({ ws }: { ws: Workspace }) {
   const pointerAt = useRef<{ x: number; y: number }>(undefined);
   /** Where the pointer last was on the canvas, kept after it leaves: a picture picked from a file goes there, in view. */
   const lastPointer = useRef<{ x: number; y: number; view: string }>(undefined);
+  /** The file picker an empty picture box (or the Icon field's Choose) opens, and the element it fills. */
+  const pictureInput = useRef<HTMLInputElement>(null);
+  const pictureFor = useRef<{ file: string; path: string }>(undefined);
+  /** The pictures in the project's `images/` folder, offered by the Icon field. */
+  const [images, setImages] = useState<string[]>([]);
+  useEffect(() => void listImages().then(setImages), []);
+  const knowImage = useCallback((f: string) => setImages((l) => (l.includes(f) ? l : [...l, f].sort())), []);
   /** How far the next Paste or Duplicate beside the originals goes (draw.io steps each one further). */
   const pasteStep = useRef(0);
   /** Elements created here and not named yet: naming them also sets their id. */
@@ -240,7 +247,8 @@ export function App({ ws }: { ws: Workspace }) {
         // Without a point (a picture picked from a file), the layout finds it a place.
         place: () => {
           if (!at) return undefined;
-          const [hw, hh] = !icon ? [70, 25] : /\.(png|jpe?g|gif|webp|svg)$/i.test(icon) ? [80, 71] : [40, 40];
+          // The palette's Image is an Icon without a picture yet: a picture's size.
+          const [hw, hh] = kind === 'icon' && (!icon || /\.(png|jpe?g|gif|webp|svg)$/i.test(icon)) ? [80, 71] : !icon ? [70, 25] : [40, 40];
           return { view: current.view, moves: [{ id: path, x: Math.round(at.x - hw), y: Math.round(at.y - hh) }] };
         },
       });
@@ -266,13 +274,36 @@ export function App({ ws }: { ws: Workspace }) {
           alert(`Could not add the picture ${f.name || ''}: ${r.error}`);
           continue;
         }
+        knowImage(r.file);
         // A pasted screenshot is called image.png by the browser: it is named Picture instead.
         const named = f.name && !/^image\.[a-z]+$/i.test(f.name) ? f.name : '';
         const label = named.replace(/\.[^.]*$/, '').replace(/[-_]+/g, ' ').trim() || 'Picture';
         create(`icon::${label}::${r.file}`, parent, at ? { x: at.x + i * 180, y: at.y } : undefined);
       }
     },
-    [create],
+    [create, knowImage],
+  );
+
+  /** Opens the file picker for this element's picture (it must run in the click or double-click itself). */
+  const choosePicture = useCallback(
+    (path: string) => {
+      pictureFor.current = { file, path };
+      pictureInput.current?.click();
+    },
+    [file],
+  );
+  /** The picked file: saved in `images/`, then named by the element's `icon:` (one undo step). */
+  const setPicture = useCallback(
+    async (pic: File) => {
+      const target = pictureFor.current;
+      pictureFor.current = undefined;
+      if (!target) return;
+      const r = await uploadImage(pic);
+      if (!r.ok) return void alert(`Could not add the picture ${pic.name || ''}: ${r.error}`);
+      knowImage(r.file);
+      ws.edit(target.file, [{ op: 'setAttribute', path: target.path, key: 'icon', value: r.file }], { status: `picture of ${target.path.split('.').pop()}: ${r.file}` });
+    },
+    [ws, knowImage],
   );
 
   /**
@@ -594,6 +625,10 @@ export function App({ ws }: { ws: Workspace }) {
         setSelectedArrow(id);
         if (id) (select(undefined), setSelectedEdge(undefined));
       },
+      choosePicture(id) {
+        const path = elementAt(id);
+        if (path) choosePicture(path);
+      },
       paneDoubleClick: (at, parent, screen) => setPicker({ at, parent, screen }),
       renaming,
       renameText,
@@ -683,7 +718,7 @@ export function App({ ws }: { ws: Workspace }) {
         ws.edit(file, [{ op: 'setAttribute', path, key: 'collapsed', ...(value !== undefined ? { value } : {}) }], { status: `${collapse ? 'collapsed' : 'expanded'} ${info.label}` });
       },
     };
-  }, [editable, view, ws, file, current.view, current.selected, elementOf, follow, create, dropInSequence, renaming, renameText, selectedEdge, selectedArrow, select, diagramModel, selection, quickAdd, addRow, requestRow, seqLabel]);
+  }, [editable, view, ws, file, current.view, current.selected, elementOf, follow, create, dropInSequence, renaming, renameText, selectedEdge, selectedArrow, select, diagramModel, selection, quickAdd, addRow, requestRow, seqLabel, choosePicture]);
 
   /** Parts of the selection that can be ordered, nudged or renamed: not stubs, not the frame of the open level. */
   const editableSelection = useMemo(() => selection.filter((id) => {
@@ -1166,7 +1201,19 @@ export function App({ ws }: { ws: Workspace }) {
 
       <div className="workbench">
         <aside className="explorer" aria-label="Explorer">
-          {editable && <Library choices={choices} page={bundle.diagrams.find((d) => d.file === current.file)?.page ?? 'general'} onImages={(files) => void addImages(files, lastPointer.current?.view === key(current.file, current.view) ? lastPointer.current : undefined)} />}
+          {editable && <Library choices={choices} page={bundle.diagrams.find((d) => d.file === current.file)?.page ?? 'general'} />}
+          <input
+            ref={pictureInput}
+            type="file"
+            accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml"
+            hidden
+            onChange={(e) => {
+              const pic = e.target.files?.[0];
+              e.target.value = '';
+              if (pic) void setPicture(pic);
+              else pictureFor.current = undefined;
+            }}
+          />
           {/* Docked at the bottom and closed by default (as VS Code's Outline): the shapes stay in view as the diagram grows. */}
           <section className={`tree-section${treeOpen ? ' open' : ''}`}>
             <h3>
@@ -1368,6 +1415,8 @@ export function App({ ws }: { ws: Workspace }) {
                     choices={choices}
                     stylePaths={stylePaths}
                     node={nodeOf(current.selected)}
+                    images={images}
+                    onChoosePicture={() => choosePicture(selectedInfo.path)}
                     edit={editDiagram}
                     onRenamed={follow}
                     onShowText={() => setPanel('dsl')}
@@ -1490,7 +1539,7 @@ function ShapeTile({ c }: { c: KindChoice }) {
  * open, the others folded until opened (remembered). Pictures only: the name
  * shows on hover, and the search finds shapes by it.
  */
-function Library({ choices, page, onImages }: { choices: KindChoice[]; page: PageKind; onImages: (files: File[]) => void }) {
+function Library({ choices, page }: { choices: KindChoice[]; page: PageKind }) {
   const [open, setOpen] = useState<Record<string, boolean>>(() => {
     try {
       const kept = JSON.parse(localStorage.getItem('abstractify.palettes') ?? 'null');
@@ -1536,7 +1585,7 @@ function Library({ choices, page, onImages }: { choices: KindChoice[]; page: Pag
                   <ShapeTile key={`${c.name}:${c.label}`} c={c} />
                 ))}
                 {(p.name === 'Basic' || p.name === 'Sequence') && <ArrowTile label={p.name === 'Sequence' ? 'Message' : 'Arrow'} />}
-                {p.name === 'Basic' && <ImageTile onImages={onImages} />}
+                {p.name === 'Basic' && <ImageTile />}
               </ul>
             )}
           </div>
@@ -1560,28 +1609,19 @@ function Library({ choices, page, onImages }: { choices: KindChoice[]; page: Pag
   );
 }
 
-/** draw.io's Insert > Image: picks pictures from the computer; they can also be dropped on the canvas or pasted. */
-function ImageTile({ onImages }: { onImages: (files: File[]) => void }) {
-  const input = useRef<HTMLInputElement>(null);
+/**
+ * The palette's Image (draw.io's): dragged onto the canvas, an empty picture
+ * box (an Icon without a picture); double-clicked, it asks for its picture.
+ * A picture file can also be dropped on the canvas, or pasted.
+ */
+function ImageTile() {
   return (
-    <li className="image-tile" title="Image: pick a picture from your computer (or drop one on the canvas, or paste it)" aria-label="Image" role="button" tabIndex={0} onClick={() => input.current?.click()} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && input.current?.click()}>
+    <li draggable title="Image: drag onto the canvas, then double-click it to choose a picture (or drop a picture file on the canvas, or paste one)" aria-label="Image" onDragStart={(e) => (e.dataTransfer.setData(KIND_MIME, 'icon::Picture'), (e.dataTransfer.effectAllowed = 'copy'))}>
       <svg width={40} height={34} viewBox="0 0 40 34" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth={1.3} strokeLinejoin="round">
         <rect x={4} y={4} width={32} height={26} rx={3} />
         <circle cx={13} cy={12} r={3} />
         <path d="M4,26 L15,17 L22,23 L28,18 L36,25" />
       </svg>
-      <input
-        ref={input}
-        type="file"
-        accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml"
-        multiple
-        hidden
-        onChange={(e) => {
-          const files = [...(e.target.files ?? [])];
-          e.target.value = '';
-          if (files.length) onImages(files);
-        }}
-      />
     </li>
   );
 }

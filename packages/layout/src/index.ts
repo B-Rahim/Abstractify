@@ -138,7 +138,7 @@ function structureHash(g: ViewGraph): string {
     // A class box's size follows its rows (ADR-0026). Added only when set, so other views keep their hash.
     if (el?.fields || el?.methods || el?.stereotype) row.push(el.fields, el.methods, el.stereotype);
     // A picture's Icon is bigger than a built-in one's.
-    if (el?.shape === 'icon' && isImagePath(el.icon)) row.push('image');
+    if (el?.shape === 'icon' && (!el.icon || isImagePath(el.icon))) row.push('image');
     parts.push(JSON.stringify(row));
     n.children.forEach((c) => walk(c, depth + 1));
   };

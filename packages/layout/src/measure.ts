@@ -66,7 +66,8 @@ export function elementSize(el: Element): { width: number; height: number } {
       return { width: clamp(label + 24, 110, 240), height: 280 };
     case 'icon':
       // A picture of the project is shown larger than a built-in icon (56); either has its name under it.
-      if (isImagePath(el.icon)) return { width: clamp(label + 8, 160, 240), height: 142 };
+      // An Icon without one yet is an empty picture box (the palette's Image), the size of a picture.
+      if (!el.icon || isImagePath(el.icon)) return { width: clamp(label + 8, 160, 240), height: 142 };
       return { width: clamp(label + 8, 72, 200), height: 80 };
     case 'initial':
       return { width: 30, height: 30 };
