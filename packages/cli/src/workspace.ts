@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, watch, writeFileSync, type FSWatcher } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, watch, writeFileSync, type FSWatcher } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import type { ProjectInput, SourceFile } from '@abstractify/core';
 import { readConfig, readSources } from '@abstractify/core/node';
@@ -132,16 +132,6 @@ export class Workspace {
       versions,
       sidecars,
     };
-  }
-
-  /** The pictures in `images/` (the folder pictures added in the editor are saved in), sorted. */
-  images(): string[] {
-    const dir = join(this.root, 'images');
-    if (!existsSync(dir) || !this.inside(dir)) return [];
-    return readdirSync(dir, { withFileTypes: true })
-      .filter((d) => d.isFile() && !d.name.startsWith('.') && IMAGE_TYPES[(d.name.match(/\.([a-z0-9]+)$/i)?.[1] ?? '').toLowerCase()])
-      .map((d) => `images/${d.name}`)
-      .sort();
   }
 
   /** The project's diagram files, without any reached through a link to outside it. */

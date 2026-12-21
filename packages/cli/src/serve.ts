@@ -17,7 +17,6 @@ import { Workspace, type Change } from './workspace.js';
  *                      409 with the current text otherwise
  *   DELETE /api/file   `{ file, base }`: delete a page (and its layout) if it is still at `base`
  *   PUT  /api/image    `{ name, data }` (base64): save a picture in `images/`; answers `{ file }`
- *   GET  /api/images   the pictures in `images/`: `{ images: ["images/x.png", …] }`
  *   GET  /api/image?file=images/x.png  a picture of the project (the token in the query, as for an <img>)
  *   GET  /api/events   server-sent events: files changed by someone else
  *
@@ -131,7 +130,6 @@ export async function serve(dir: string, opts: { port: number; host: string; edi
       const r = ws.saveImage(msg.name, Buffer.from(msg.data, 'base64'));
       return json(res, r.ok ? 200 : 400, r);
     }
-    if (url.pathname === '/api/images' && req.method === 'GET') return json(res, 200, { images: ws.images() });
     if (url.pathname === '/api/image' && req.method === 'GET') {
       const img = ws.readImage(url.searchParams.get('file') ?? '');
       if (!img) return json(res, 404, { error: 'no such picture' });
