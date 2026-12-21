@@ -618,7 +618,7 @@ export function App({ ws }: { ws: Workspace }) {
         if (!path || label === undefined) return;
         const name = label.trim();
         const ops: EditOp[] = [];
-        if (name && name !== elementOf(path)?.label) ops.push({ op: 'setLabel', path, label: name });
+        if (name !== elementOf(path)?.label) ops.push({ op: 'setLabel', path, label: name });
         if (name && fresh.current.has(path)) {
           // A new element takes its id from the name it is first given.
           const siblings = diagramModel ? childIds(diagramModel, parentOf(path)) : new Set<string>();
@@ -628,7 +628,7 @@ export function App({ ws }: { ws: Workspace }) {
         }
         fresh.current.delete(path);
         if (!ops.length) return;
-        const r = ws.edit(file, ops, { status: `renamed to ${name}` });
+        const r = ws.edit(file, ops, { status: name ? `renamed to ${name}` : 'cleared the text' });
         if (r.ok && current.selected === path) follow(r.idDeltas[path] ?? path);
       },
       selectedEdge,

@@ -75,6 +75,8 @@ export function ShapeOutline({ shape, w, h, fill, stroke, strokeWidth, dash, rad
           <path d={`M${i},${12} V${i} H${Math.min(w * 0.4, 70)} L${Math.min(w * 0.4, 70) + 8},${12}`} />
         </g>
       );
+    case 'rectangle':
+      return <rect x={i} y={i} width={W} height={H} rx={radius ?? 0} {...common} />;
     case 'rounded':
       return <rect x={i} y={i} width={W} height={H} rx={radius ?? Math.min(16, h / 3)} {...common} />;
     // ------------------------------------------------ draw.io's Advanced palette
@@ -356,7 +358,7 @@ export function labelInsets(shape: string, h = 60): { top: number; bottom: numbe
 }
 
 /** Shapes drawn without corner rounding: `border-radius` does not change them. */
-const SQUARE_SHAPES = new Set(['icon', 'activation', 'actor', 'actor-lifeline', 'arrow-down', 'arrow-left', 'arrow-right', 'arrow-up', 'bar', 'callout', 'circle', 'class', 'cloud', 'collate', 'component', 'corner', 'cross', 'cylinder', 'delay', 'destroy', 'diamond', 'display', 'document', 'double-arrow', 'double-arrow-v', 'final', 'fragment', 'hexagon', 'initial', 'interface', 'lifeline', 'loop-limit', 'manual-input', 'note', 'off-page', 'or', 'oval', 'package', 'parallelogram', 'person', 'queue', 'sort', 'step', 'stored-data', 'sum', 'switch', 'tape', 'tee', 'text']);
+const SQUARE_SHAPES = new Set(['icon', 'activation', 'actor', 'actor-lifeline', 'arrow-down', 'arrow-left', 'arrow-right', 'arrow-up', 'bar', 'callout', 'circle', 'class', 'cloud', 'collate', 'component', 'corner', 'cross', 'cylinder', 'delay', 'destroy', 'diamond', 'display', 'document', 'double-arrow', 'double-arrow-v', 'final', 'fragment', 'hexagon', 'initial', 'interface', 'lifeline', 'loop-limit', 'manual-input', 'note', 'off-page', 'or', 'oval', 'package', 'parallelogram', 'person', 'queue', 'rectangle', 'sort', 'step', 'stored-data', 'sum', 'switch', 'tape', 'tee', 'text']);
 
 /** The corner radius ShapeOutline draws when `border-radius` is not set. */
 export function defaultRadius(shape: string, h: number): number {

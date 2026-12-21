@@ -40,6 +40,14 @@ describe('resizeNode', () => {
     expect(node(s, 'box.db')).toMatchObject({ x: db.x, y: db.y });
   });
 
+  it('resizes a top-level node where it is, left of and above the origin too', async () => {
+    const { sidecar } = await layoutDiagram(diagram(TEXT));
+    const web = node(sidecar, 'web');
+    const moved = moveNodes(sidecar, '', [{ id: 'web', x: -375, y: -55 }]);
+    const s = resizeNode(moved, '', 'web', { x: -375, y: -55, width: web.width + 60, height: web.height + 40 });
+    expect(node(s, 'web')).toMatchObject({ x: -375, y: -55, width: web.width + 60, height: web.height + 40 });
+  });
+
   it('stops at a minimum size, keeping the edge that was not dragged', async () => {
     const { sidecar } = await layoutDiagram(diagram(TEXT));
     const web = node(sidecar, 'web');

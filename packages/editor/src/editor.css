@@ -100,7 +100,8 @@
 /* The shape an end would float on if released now. */
 .editing.aiming .abs-node.drop-float { outline: 1.5px dashed var(--accent); outline-offset: 2px; }
 /* Resize handles on the selected shape. */
-.abs-resize-handle { width: 8px !important; height: 8px !important; border-radius: 2px; background: var(--bg) !important; border: 1.5px solid var(--accent) !important; }
+/* Above the shape's drawing (which would take the inner half of a grab and move the shape) and big enough to hit. */
+.abs-resize-handle { z-index: 20; width: 10px !important; height: 10px !important; border-radius: 2px; background: var(--bg) !important; border: 1.5px solid var(--accent) !important; }
 .abs-resize-line { border-color: var(--accent) !important; border-style: dashed !important; }
 /* Ends of the selected edge: drag to another point or shape. */
 .edge-end { position: absolute; left: 0; top: 0; transform-origin: 0 0; width: 13px; height: 13px; box-sizing: border-box; border-radius: 50%; background: var(--bg); border: 2px solid var(--accent); cursor: move; pointer-events: all; z-index: 100000; /* above every node (parts are 100 + their place in the draw order, Canvas.tsx) */ }
@@ -338,3 +339,8 @@ select.p-input { padding: 0 4px; }
 .p-tabs [role='tab'].on { color: var(--ink); border-bottom-color: var(--accent); }
 .p-tabs [role='tab']:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: -2px; }
 .p-count-note { margin: 0 0 10px; color: var(--muted); font-size: 12px; }
+
+/* The editor's frame shown behind the first-page window of an empty project. */
+.empty-shell .bar, .empty-shell .explorer, .empty-shell .properties { opacity: 0.55; pointer-events: none; }
+.empty-shell .shell-note { pointer-events: auto; top: 50%; transform: translate(-50%, -50%); }
+.empty-shell .shell-note ul { margin: 6px 0 0; padding-left: 18px; text-align: left; }
