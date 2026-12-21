@@ -103,6 +103,9 @@ const isColor = (t: string) => !t.trim() || CSS.supports('color', t.trim());
 function ColorControl({ value, onSet, label }: { value: Scalar | undefined; onSet: (v: string | undefined) => void; label: string }) {
   const ref = useRef<HTMLInputElement>(null);
   const hex = toHex(value);
+  // The colour while the picker is open: a controlled input is put back to its old value after every move otherwise.
+  const [live, setLive] = useState<string>();
+  useEffect(() => setLive(undefined), [hex]);
   const set = useRef(onSet);
   set.current = onSet;
   // React's onChange fires on every move in the picker: only the native `change` (picker closed) is an edit.
@@ -115,7 +118,7 @@ function ColorControl({ value, onSet, label }: { value: Scalar | undefined; onSe
   }, []);
   return (
     <span className="p-color">
-      <input ref={ref} type="color" aria-label={`${label} colour`} value={hex ?? '#ffffff'} className={hex ? '' : 'unset'} onChange={() => undefined} />
+      <input ref={ref} type="color" aria-label={`${label} colour`} value={live ?? hex ?? '#ffffff'} className={live || hex ? '' : 'unset'} onChange={(e) => setLive(e.target.value)} />
       <Field label={label} value={value === undefined ? '' : String(value)} placeholder="none" mono valid={isColor} onCommit={(t) => onSet(t.trim() || undefined)} />
     </span>
   );
@@ -378,7 +381,7 @@ export function ElementProperties({
     <>
       <section aria-label="Properties">
         <Row label="Label">
-          <Field label="Label" value={info.label} placeholder={id} onCommit={(t) => edit([{ op: 'setLabel', path, ...(t.trim() ? { label: t.trim() } : {}) }], `renamed to ${t.trim() || id}`)} />
+          <Field label="Label" value={info.label} placeholder={id} onCommit={(t) => edit([{ op: 'setLabel', path, label: t.trim() }], t.trim() ? `renamed to ${t.trim()}` : 'cleared the text')} />
         </Row>
         {CLASS_SHAPES.has(el.shape) && (
           <>

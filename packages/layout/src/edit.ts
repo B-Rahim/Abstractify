@@ -119,9 +119,10 @@ export function resizeNode(sidecar: Sidecar, viewId: string, id: string, rect: {
     else bottom = top + MIN.height;
   }
   // Then the frame's padding: the whole rectangle stays inside it (the frame grows right and down).
+  // A top-level node has no such bound: it may be left of or above the origin, as when dragged there.
   const parent = n.parent ? nodes.get(n.parent) : undefined;
-  const minLeft = parent ? parent.x + PAD.left : 0;
-  const minTop = parent ? parent.y + PAD.top : 0;
+  const minLeft = parent ? parent.x + PAD.left : -Infinity;
+  const minTop = parent ? parent.y + PAD.top : -Infinity;
   if (left < minLeft) [left, right] = [minLeft, Math.max(right, minLeft + MIN.width)];
   if (top < minTop) [top, bottom] = [minTop, Math.max(bottom, minTop + MIN.height)];
   const old = { x: n.x, y: n.y, width: n.width, height: n.height };

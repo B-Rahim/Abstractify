@@ -1022,12 +1022,8 @@ function AbsNode({ id, data, width: liveW, height: liveH }: NodeProps<Node<NodeD
   }
 
   const stroke = String(style.stroke ?? 'var(--node-stroke)');
-  // Light theme: the given fill. Dark theme: a tint of the (stronger) stroke
-  // colour, since pale fills mixed into a dark ground all turn the same grey.
-  const tintSource = style.stroke ?? style.fill;
-  const fill = style.fill
-    ? `light-dark(${String(style.fill)}, color-mix(in srgb, ${String(tintSource)} 30%, var(--node-bg)))`
-    : 'var(--node-fill)';
+  // The fill is drawn as given, in both themes: a colour the user picked must look like it.
+  const fill = style.fill ? String(style.fill) : 'var(--node-fill)';
   const strokeWidth = Number(style['stroke-width'] ?? (node.role === 'block' ? 1.6 : 1.3));
   const dash = style['stroke-dash'] !== undefined ? String(style['stroke-dash']) : undefined;
   const radius = style['border-radius'] !== undefined ? Number(style['border-radius']) : undefined;
@@ -1044,7 +1040,7 @@ function AbsNode({ id, data, width: liveW, height: liveH }: NodeProps<Node<NodeD
     ...(ins.start ? { alignItems: 'flex-start', justifyContent: 'flex-start', textAlign: 'start' } : {}),
   };
   // On the label itself: its own CSS size and weight would win over inherited ones.
-  const look = textLook(style);
+  const look = textLook(style, style.fill);
 
   if (node.lifeline) {
     // A sequence's participant (ADR-0027): its own shape as the head, a dashed lifeline under it, and its activation bars.
@@ -1334,9 +1330,25 @@ function fontFamily(font: unknown): string | undefined {
 }
 
 /** The text keys of a style (font, size, colour, bold, italic, underline), for a part's or a frame's label. */
-function textLook(style: Record<string, unknown>): React.CSSProperties {
+let swatch: CanvasRenderingContext2D | null | undefined;
+/** Dark or white text, whichever reads on `fill` (any CSS colour); undefined when the colour cannot be read. */
+function readableOn(fill: string): string | undefined {
+  if (typeof document === 'undefined') return undefined;
+  swatch ??= document.createElement('canvas').getContext('2d');
+  if (!swatch) return undefined;
+  swatch.fillStyle = '#000001';
+  swatch.fillStyle = fill;
+  const c = swatch.fillStyle;
+  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(c) ?? /^rgba?\((\d+), (\d+), (\d+)/.exec(c);
+  if (!m) return undefined;
+  const [r, g, b] = [m[1]!, m[2]!, m[3]!].map((v) => (v.length === 2 && c.startsWith('#') ? parseInt(v, 16) : Number(v)));
+  return 0.299 * r! + 0.587 * g! + 0.114 * b! > 150 ? '#1a2238' : '#ffffff';
+}
+
+/** `onFill`: the fill the text sits on, so text without its own colour stays readable on it. */
+function textLook(style: Record<string, unknown>, onFill?: unknown): React.CSSProperties {
   return {
-    color: style['font-color'] ? String(style['font-color']) : undefined,
+    color: style['font-color'] ? String(style['font-color']) : onFill ? readableOn(String(onFill)) : undefined,
     fontSize: style['font-size'] ? Number(style['font-size']) : undefined,
     fontFamily: fontFamily(style.font),
     fontWeight: style.bold === false ? 400 : style.bold === true ? 700 : undefined,
