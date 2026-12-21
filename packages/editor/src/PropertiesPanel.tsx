@@ -328,6 +328,8 @@ export function ElementProperties({
   choices,
   stylePaths,
   node,
+  images = [],
+  onChoosePicture,
   edit,
   onRenamed,
   onShowText,
@@ -342,6 +344,10 @@ export function ElementProperties({
   stylePaths: string[];
   /** The element as drawn in this view, for the line width and corner radius drawn when unset. */
   node?: { role: string; height: number } | undefined;
+  /** The project's pictures (`images/…`), offered by the Icon field. */
+  images?: string[];
+  /** Pick a picture from the computer for this element. */
+  onChoosePicture?: () => void;
   /** One DSL edit of this diagram: one undo step. */
   edit: Edit;
   /** The element's path changed (its id was edited). */
@@ -398,7 +404,17 @@ export function ElementProperties({
         )}
         <Row label="Icon">
           <Field label="Icon" mono value={el.icon ?? ''} placeholder="none" title="A built-in icon's name (database, aws…) or a picture of the project (images/plan.png), drawn on the shape" list="abs-icons" valid={(t) => !t.trim() || t.trim() in ICONS || /\.(png|jpe?g|gif|webp|svg)$/i.test(t.trim())} onCommit={attr('icon', 'icon')} />
+          {onChoosePicture && (
+            <button className="p-pick" title="Choose a picture from your computer" onClick={onChoosePicture}>
+              Choose…
+            </button>
+          )}
           <datalist id="abs-icons">
+            {images.map((f) => (
+              <option key={f} value={f}>
+                picture
+              </option>
+            ))}
             {Object.entries(ICONS).map(([name, d]) => (
               <option key={name} value={name}>
                 {d.label}

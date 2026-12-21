@@ -36,7 +36,7 @@ backend = container "Cloud backend" {
 }
 ```
 
-**Core shapes:** rectangle, rounded, circle, oval, diamond, hexagon, cylinder, parallelogram, document, cloud, person, package, queue, `icon` (a picture with its name under it), and `container` (a neutral frame).
+**Core shapes:** rectangle, rounded, circle, oval, diamond, hexagon, cylinder, parallelogram, document, cloud, person, package, queue, `icon` (a picture with its name under it; without an `icon:` attribute, an empty picture box to fill), and `container` (a neutral frame).
 
 **Advanced shapes** (draw.io's Advanced palette): manual-input, loop-limit, off-page, delay, display, tape, arrow-left, arrow-right, arrow-up, arrow-down, double-arrow, double-arrow-v, cross, corner, tee, or, sum, sort, collate, switch.
 
