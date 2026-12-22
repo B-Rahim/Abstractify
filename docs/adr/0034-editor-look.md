@@ -7,7 +7,7 @@ The first look (navy bars, a pink accent, blue canvas marks, pills) read as a ge
 - **The sheet is apart from the frame.** The canvas is light by default, also in a dark frame: the drawing stands out, and looks as it will on paper. **View > Dark canvas** makes it dark. Pictures, print and presentations use the sheet as shown. The exported viewer has no such setting: all of it follows the reader's own light or dark.
 - **One scale:** text 11, 12 or 13 px (dialogs and panels included), corners 3 px for controls and 6 px for what floats, controls 24 px high.
 - **Where things are:** menus, undo and redo, breadcrumbs and search in the top row; Shapes over Hierarchy on the left, both open; Properties on the right; a strip of tools at the top of the canvas (select, hand, grid, two alignments, distribute, fit: all also in the menus); pointer, grid, selection, saving, problems, DSL and zoom in a status bar.
-- **The X on a page tab deletes the page** (the user's choice; it is not a "close"). It asks first, and the main page has none.
+- **The X on a page tab deletes the page** (the user's choice; it is not a "close"). It asks first, and the main page has none. It always shows, in grey, also under the mouse: shown only on hover, the user did not find it, and turned down a red one.
 
 ## How
 

@@ -337,10 +337,9 @@ select.p-input { padding: 0 3px; }
 .page-tab .page-title { overflow: hidden; text-overflow: ellipsis; }
 .page-tab .page-icon { flex: none; opacity: 0.8; }
 .page-tab.can-delete { padding-right: 4px; }
-/* Deletes the page. Its place is kept on every tab, so the tabs do not move as it shows. */
-.page-x { flex: none; display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 3px; background: none; color: var(--muted); opacity: 0; cursor: pointer; }
-.page-tab:hover .page-x, .page-tab.on .page-x, .page-x:focus-visible { opacity: 1; }
-.page-x:hover { background: var(--danger); color: #fff; }
+/* Deletes the page. Always in sight, and never red (the user's choice): the question it asks is the warning. */
+.page-x { flex: none; display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 3px; background: none; color: var(--muted); cursor: pointer; }
+.page-x:hover { background: var(--line); color: var(--ink); }
 .page-rename { height: 20px; padding: 0 4px; font-size: 12px; border: 1px solid var(--accent); border-radius: 3px; background: var(--field); color: var(--ink); outline: none; }
 .page-add { flex: none; align-self: center; width: 22px; height: 22px; margin: 0 4px; padding: 0; border: 0; border-radius: 3px; background: none; color: var(--muted); font-size: 16px; line-height: 1; cursor: pointer; }
 .page-add:hover { color: var(--ink); background: var(--hover); }
