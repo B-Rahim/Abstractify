@@ -16,6 +16,7 @@ The user picked presentation mode after a look at DrillFlow (2026-12-22, #50, [n
 - **Order**: along the arrows, a shape after everything that leads to it and a chain in one piece; a loop is entered where it is reached. Where arrows don't decide, top to bottom and left to right.
 - **Sequences** are told message by message, with their notes. The heads of the two ends are kept in view while the text stays readable. A page that holds only a sequence starts inside it.
 - **What is lit**: the shape, its contents and its lines. The view moves to it, up to 160 %; at once if the system asks for less motion.
+- **Pointer**: over the diagram the mouse is a red laser dot, as in DrillFlow (PowerPoint has one on Ctrl+L); over the bar it is the normal pointer.
 - **After it**, the app shows the level last presented.
 
 Steps are worked out from the diagram, so nothing is stored in the DSL or the sidecar.

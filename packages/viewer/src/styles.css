@@ -265,6 +265,8 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
 .present-btn:disabled { opacity: 0.45; cursor: default; }
 .present { position: fixed; inset: 0; z-index: 2000; display: grid; grid-template-rows: 1fr auto; background: var(--bg); outline: none; }
 .present-stage { position: relative; min-height: 0; }
+/* The mouse is a red laser dot over the diagram, and itself again over the bar. */
+.present-stage, .present-stage * { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28'%3E%3CradialGradient id='g'%3E%3Cstop offset='.3' stop-color='%23ff1a1a' stop-opacity='.55'/%3E%3Cstop offset='1' stop-color='%23ff1a1a' stop-opacity='0'/%3E%3C/radialGradient%3E%3Ccircle cx='14' cy='14' r='14' fill='url(%23g)'/%3E%3Ccircle cx='14' cy='14' r='5' fill='%23ff1a1a' stroke='%23fff' stroke-opacity='.8'/%3E%3C/svg%3E") 14 14, crosshair !important; }
 .present-bar { justify-self: center; display: flex; align-items: center; gap: 4px; margin: 8px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
 .present-bar .text-btn:disabled { opacity: 0.35; pointer-events: none; }
 .present-count { min-width: 64px; text-align: center; font-variant-numeric: tabular-nums; }
