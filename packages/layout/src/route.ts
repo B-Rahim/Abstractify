@@ -385,6 +385,39 @@ export function simplify(pts: Point[]): Point[] {
   return out;
 }
 
+/** A sideways step this short in a line shaped by hand is a slip, not a shape. */
+const KINK = 4;
+
+/**
+ * A hand-shaped route without its kinks: where the line steps aside by a few
+ * pixels and goes on the same way, the part not attached to a box is moved in
+ * line with the other. The ends stay where they are.
+ */
+export function unkink(points: Point[]): Point[] {
+  const tidy = (pts: Point[]): Point[] => {
+    const out = simplify(pts);
+    return out.length < pts.length ? tidy(out) : out;
+  };
+  let pts = tidy(points);
+  for (let i = 1; i + 2 < pts.length; ) {
+    const [a, b, c, d] = pts.slice(i - 1, i + 3) as [Point, Point, Point, Point];
+    const along = b.x === c.x ? 'x' : 'y'; // the axis the lines before and after the step run on
+    const across = along === 'x' ? 'y' : 'x';
+    const step = Math.abs(c[across] - b[across]);
+    const same = Math.sign(b[along] - a[along]) === Math.sign(d[along] - c[along]);
+    const fromEnd = i === 1;
+    const toEnd = i + 2 === pts.length - 1;
+    if (step > KINK || !same || (fromEnd && toEnd)) {
+      i++;
+      continue;
+    }
+    const to = toEnd ? c[across] : b[across];
+    pts = tidy(pts.map((p, j) => ((toEnd ? j === i - 1 || j === i : j === i + 1 || j === i + 2) ? { ...p, [across]: to } : p)));
+    i = 1;
+  }
+  return unjog(pts);
+}
+
 /** Fallback when no route exists (an end walled in): a Z between the facing borders. */
 function straight(req: RouteRequest): Point[] {
   const s = req.source.rect;

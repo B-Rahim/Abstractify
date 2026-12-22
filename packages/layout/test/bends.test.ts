@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildProject, type ProjectInput } from '@abstractify/core';
-import { layoutDiagram, moveNodes, relayoutView, setBends, type Sidecar } from '../src/index.js';
+import { layoutDiagram, moveNodes, relayoutView, setBends, upgradeSidecar, type Sidecar } from '../src/index.js';
 
 const TEXT = 'web = rectangle "Web"\napi = rectangle "API"\nbox = container "Box" {\n  db = cylinder "DB"\n  cache = cylinder "Cache"\n}\nweb -> api\napi -> box.db\nbox.db -> box.cache\n';
 const project = (text: string): ProjectInput => ({ name: 't', root: 'main.abs', libraries: [], files: [{ file: 'main.abs', text }] }) as unknown as ProjectInput;
@@ -104,6 +104,52 @@ describe('setBends (hand-shaped routes, ADR-0024)', () => {
     expect(edge(reset, 'web->api').points).toEqual(edge(sidecar, 'web->api').points);
     const fresh = await relayoutView(diagram(TEXT), s, '');
     expect(edge(fresh, 'web->api').bends).toBeUndefined();
+  });
+
+  describe('kinks of a few pixels', () => {
+    /** web and api in line, the middle of the line `by` aside. */
+    const kinked = async (by: number) => {
+      let { sidecar: s } = await layoutDiagram(diagram(TEXT));
+      const web = node(s, 'web');
+      const api = node(s, 'api');
+      s = moveNodes(s, '', [{ id: 'web', x: 0, y: 0 }, { id: 'api', x: Math.round((web.width - api.width) / 2), y: 300 }]);
+      s = setBends(s, '', 'web->api', undefined);
+      const [a, b] = [{ x: web.width / 2, y: web.height }, { x: web.width / 2, y: 300 }];
+      return { s, a, b, shape: [a, { x: a.x, y: 130 }, { x: a.x + by, y: 130 }, { x: a.x + by, y: 200 }, { x: b.x, y: 200 }, b] };
+    };
+
+    it('are not kept when a route is shaped', async () => {
+      const { s, a, b, shape } = await kinked(-3);
+      const e = edge(setBends(s, '', 'web->api', shape), 'web->api');
+      expect(e.points).toEqual([a, b]);
+      expect(e.bends).toBeUndefined();
+    });
+
+    it('go when a box of an older shape is moved', async () => {
+      const { s, shape } = await kinked(-1);
+      const old: Sidecar = structuredClone(s);
+      Object.assign(edge(old, 'web->api'), { points: shape, bends: shape.slice(1, -1), sourceAnchor: { side: 'bottom', at: 0.5 }, targetAnchor: { side: 'top', at: 0.5 } });
+      const e = edge(moveNodes(old, '', [{ id: 'web', x: 0, y: -10 }]), 'web->api');
+      expect(e.points).toHaveLength(2);
+      expect(e.bends).toBeUndefined();
+    });
+
+    it('go when an older file is opened; anything else is read as it is', async () => {
+      const { s, a, b, shape } = await kinked(-1);
+      const old: Sidecar = structuredClone(s);
+      Object.assign(edge(old, 'web->api'), { points: shape, bends: shape.slice(1, -1) });
+      const opened = upgradeSidecar(old);
+      expect(edge(opened, 'web->api').points).toEqual([a, b]);
+      expect(edge(opened, 'web->api').bends).toBeUndefined();
+      expect(upgradeSidecar(opened)).toBe(opened);
+    });
+
+    it('a step made on purpose stays', async () => {
+      const { s, shape } = await kinked(-12);
+      const e = edge(setBends(s, '', 'web->api', shape), 'web->api');
+      expect(e.points).toEqual(shape);
+      expect(e.bends).toEqual(shape.slice(1, -1));
+    });
   });
 
   it('a straight line has no bends to keep', async () => {

@@ -63,6 +63,23 @@ export function slideSegment(points: readonly Pt[], k: number, by: number, stub 
   return tidy([...before, ...mid, ...after]);
 }
 
+/**
+ * Where segment k goes when dragged to `to`: in line with another part of the
+ * route, or with an end, if one is within `reach`, so the route can be made
+ * straight again. Undefined when none is.
+ */
+export function snapSegment(points: readonly Pt[], k: number, to: number, reach: number): number | undefined {
+  const axis = points[k]!.x === points[k + 1]!.x ? 'x' : 'y';
+  let best: number | undefined;
+  points.forEach((p, i) => {
+    // Its own corners go with it, but an end of the route stays.
+    if ((i === k || i === k + 1) && i !== 0 && i !== points.length - 1) return;
+    const d = Math.abs(p[axis] - to);
+    if (d <= reach && (best === undefined || d < Math.abs(best - to))) best = p[axis];
+  });
+  return best;
+}
+
 /** Drops repeated and collinear points, as the router does. */
 function tidy(pts: Pt[]): Pt[] {
   const out: Pt[] = [];

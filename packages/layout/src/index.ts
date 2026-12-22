@@ -3,7 +3,7 @@ import { isSequence, layoutSequence } from './sequence.js';
 import { LAYOUT_FINGERPRINT, layoutGraph } from './elk.js';
 import type { View } from './types.js';
 import { measureView } from './measure-view.js';
-import { reconcile } from './reconcile.js';
+import { reconcile, withoutKinks } from './reconcile.js';
 import { applyFolds, hiddenIds, pruneFolds, rememberFolds, type Fold, type KeptRoute } from './fold.js';
 import { fitArrows } from './arrows.js';
 import { keepOrder } from './order.js';
@@ -48,9 +48,18 @@ export function emptySidecar(): Sidecar {
   return { version: 2, views: {} };
 }
 
-/** Reads any sidecar version; anything unknown is treated as empty. */
+/** Reads any sidecar version; anything unknown is treated as empty. Kinks that older versions left in shaped routes go (ADR-0024). */
 export function upgradeSidecar(s: Sidecar | SidecarV1 | undefined | null): Sidecar {
-  if (s?.version === 2 && s.views) return s;
+  if (s?.version === 2 && s.views) {
+    let changed = false;
+    const views = Object.entries(s.views).map(([k, v]): [string, SidecarView] => {
+      const edges = v.view?.edges?.map(withoutKinks);
+      if (!edges || edges.every((e, i) => e === v.view.edges[i])) return [k, v];
+      changed = true;
+      return [k, { ...v, view: { ...v.view, edges } }];
+    });
+    return changed ? { ...s, views: Object.fromEntries(views) } : s;
+  }
   if (s?.version === 1 && s.views) return { version: 2, views: Object.fromEntries(Object.entries(s.views).map(([k, v]) => [k, { hash: v.hash, view: v.view }])) };
   return emptySidecar();
 }
