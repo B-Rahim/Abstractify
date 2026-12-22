@@ -13,7 +13,7 @@ The user asked for a menu bar like the other tools': "from the top, I have a men
 
 - **File**: New page, Rename page, Duplicate page, Delete page; Import image (ADR-0029); Export as PNG, SVG, HTML; Print (Ctrl+P).
 - **Edit**: Undo, Redo; Cut, Copy, Paste (in the middle of the canvas), Duplicate, Delete; Select all, Edit label; Find.
-- **View**: Grid (checked when on); Zoom in, Zoom out, Actual size, Fit (Ctrl+Shift+H); DSL text, Problems; Light, Dark or the system's theme.
+- **View**: Present (F5, ADR-0031); Grid (checked when on); Zoom in, Zoom out, Actual size, Fit (Ctrl+Shift+H); DSL text, Problems; Light, Dark or the system's theme.
 - **Arrange**: To front, To back, Bring forward, Send backward; the six aligns; distribute; Tidy up.
 
 No Save: every change is already written to disk. Most items are commands the editor had as shortcuts or in the right-click menu; the menus make them findable.

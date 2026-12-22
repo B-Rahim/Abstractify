@@ -271,6 +271,9 @@ export interface CanvasHandle {
   image(format: 'svg' | 'png'): Promise<string | undefined>;
 }
 
+/** What a presentation step lights: one shape (with its contents), one connection, or everything. */
+export type Spotlight = 'all' | { node: string } | { edge: string };
+
 export interface CanvasProps {
   bundle: ViewerBundle;
   view: View;
@@ -282,6 +285,8 @@ export interface CanvasProps {
   actions?: CanvasActions;
   /** Node to center on after the view loads (search result, stub jump). */
   centerOn?: string | undefined;
+  /** Presenting (ADR-0031): what is lit instead of the focus; the view moves to it. */
+  spotlight?: Spotlight | undefined;
   editing?: CanvasEditing | undefined;
   /** Filled in while the canvas is shown: zoom, grid, the middle, a picture of it. */
   handle?: { current: CanvasHandle | undefined } | undefined;
@@ -298,15 +303,16 @@ export function Canvas(props: CanvasProps) {
 const nodeTypes = { abs: memo(AbsNode) };
 const edgeTypes = { abs: memo(AbsEdge) };
 
-function CanvasInner({ bundle, view, selected, hovered, interactive = true, actions, centerOn, editing, handle }: CanvasProps) {
+function CanvasInner({ bundle, view, selected, hovered, interactive = true, actions, centerOn, spotlight, editing, handle }: CanvasProps) {
   const flow = useReactFlow();
   // Embedded in another page, the wheel scrolls that page until the reader
   // clicks into the canvas (as embedded maps do); pinch and Ctrl+wheel still zoom.
   const [wheelZoom, setWheelZoom] = useState(() => window.self === window.top);
   // The focus highlight is for reading. While editing, a selection is what the
   // next action applies to: it is outlined, and the rest of the diagram stays as it is.
-  const focus = editing ? undefined : (selected ?? hovered);
-  const { lit, litEdges } = useMemo(() => focusSets(view, focus), [view, focus]);
+  const spot = spotlight === 'all' ? undefined : spotlight;
+  const focus = editing ? undefined : spot ? ('node' in spot ? spot.node : spot.edge) : (selected ?? hovered);
+  const { lit, litEdges } = useMemo(() => (spot ? spotSets(view, spot) : focusSets(view, focus)), [view, focus, spot]);
 
   // Tools (draw.io, Figma): select draws a box over empty space, hand pans. The
   // wheel button pans in both, Space+drag pans while held, V and H switch.
@@ -625,11 +631,34 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
   const latest = useRef(view);
   latest.current = view;
   /** Fit the view; one with no shapes yet (a sequence with only a frame) fits its own size. */
-  const fitAll = () => {
+  const fitAll = (duration = 0) => {
     const v = latest.current;
-    if (v.nodes.length) void flow.fitView({ padding: 0.06, maxZoom: 1.1 });
+    if (v.nodes.length) void flow.fitView({ padding: 0.06, maxZoom: spotlight ? PRESENT_ZOOM : 1.1, duration });
     else void flow.fitBounds({ x: 0, y: 0, width: v.width, height: v.height }, { padding: 0.06 });
   };
+  /** Presenting: centres what the step lights, with room around it, never smaller than the whole level fits. */
+  const showSpot = (duration = 0) => {
+    const v = latest.current;
+    const size = wrap.current?.getBoundingClientRect();
+    const boxes = spot ? spotBoxes(v, spot) : [];
+    if (!boxes.length || !size?.width || !size.height) return fitAll(duration);
+    const whole = Math.min(size.width / Math.max(v.width, 1), size.height / Math.max(v.height, 1)) * 0.94;
+    const zoomFor = (b: Box) => Math.min(PRESENT_ZOOM, Math.max(whole, Math.min((size.width * 0.7) / Math.max(b.width, 1), (size.height * 0.7) / Math.max(b.height, 1))));
+    // The first that can still be read, else the last.
+    const box = boxes.find((b) => zoomFor(b) >= 0.8) ?? boxes.at(-1)!;
+    const zoom = zoomFor(box);
+    void flow.setCenter(box.x + box.width / 2, box.y + box.height / 2, { zoom, duration });
+  };
+  const showSpotNow = useRef(showSpot);
+  showSpotNow.current = showSpot;
+  const spotKey = spotlight && JSON.stringify(spotlight);
+  const spotShown = useRef(spotKey);
+  useEffect(() => {
+    // The first one is shown as the level opens (below); the next ones are moved to.
+    if (!spotKey || spotShown.current === spotKey) return;
+    spotShown.current = spotKey;
+    showSpotNow.current(matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 400);
+  }, [spotKey]);
   useEffect(() => {
     if (!handle) return;
     handle.current = {
@@ -651,6 +680,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
   });
   useEffect(() => {
     const fit = (animate: boolean) => {
+      if (spotShown.current) return showSpotNow.current();
       const target = centerOn ? latest.current.nodes.find((n) => n.id === centerOn) : undefined;
       if (target && interactive) void flow.fitView({ nodes: [{ id: target.id }], padding: 1.4, maxZoom: 1.1, duration: animate ? 250 : 0 });
       else fitAll();
@@ -921,6 +951,40 @@ function focusSets(view: View, focus: string | undefined): { lit: Set<string>; l
   // Frames around lit nodes stay readable.
   for (const id of [...lit]) for (let p = byId.get(id)?.parent; p; p = byId.get(p)?.parent) lit.add(p);
   return { lit, litEdges };
+}
+
+/** The closest a presentation step comes: a small shape stays a shape in its diagram. */
+const PRESENT_ZOOM = 1.6;
+
+/** What a presentation step lights: a shape, its contents and its lines, or a message with its two ends. */
+function spotSets(view: View, spot: Exclude<Spotlight, 'all'>): { lit: Set<string>; litEdges: Set<string> } {
+  if ('edge' in spot) {
+    const e = view.edges.find((x) => x.id === spot.edge);
+    return { lit: new Set(e ? [e.source, e.target] : []), litEdges: new Set([spot.edge]) };
+  }
+  const { litEdges } = focusSets(view, spot.node);
+  const byId = new Map(view.nodes.map((n) => [n.id, n]));
+  const lit = new Set<string>();
+  for (const n of view.nodes) for (let p: ViewNode | undefined = n; p; p = p.parent ? byId.get(p.parent) : undefined) if (p.id === spot.node) lit.add(n.id);
+  // The frames around it stay readable.
+  for (let p = byId.get(spot.node)?.parent; p; p = byId.get(p)?.parent) lit.add(p);
+  return { lit, litEdges };
+}
+
+/** What to bring into view for a step, best first: a message with the heads of its two ends (who is talking), or alone. */
+function spotBoxes(view: View, spot: Exclude<Spotlight, 'all'>): Box[] {
+  if ('node' in spot) return view.nodes.filter((n) => n.id === spot.node);
+  const e = view.edges.find((x) => x.id === spot.edge);
+  if (!e?.points.length) return [];
+  const line = e.points.map((p) => ({ x: p.x, y: p.y, width: 0, height: 0 }));
+  const heads = view.nodes.filter((n) => n.id === e.source || n.id === e.target).map((n) => ({ ...n, height: n.lifeline?.head ?? n.height }));
+  return [around([...line, ...heads]), around(line)];
+}
+
+function around(boxes: Box[]): Box {
+  const x = Math.min(...boxes.map((b) => b.x));
+  const y = Math.min(...boxes.map((b) => b.y));
+  return { x, y, width: Math.max(...boxes.map((b) => b.x + b.width)) - x, height: Math.max(...boxes.map((b) => b.y + b.height)) - y };
 }
 
 // ---------------------------------------------------------------- nodes

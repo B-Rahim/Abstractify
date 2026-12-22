@@ -258,3 +258,15 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
 .seq-msg:hover { fill: color-mix(in srgb, var(--mark) 8%, transparent); }
 .seq-preview { stroke: var(--mark); stroke-width: 1.6; stroke-dasharray: 5 4; }
 .seq-label-input { height: 20px; padding: 0 5px; border: 1px solid var(--accent); border-radius: 4px; background: var(--node-bg); color: inherit; font: 12px system-ui, sans-serif; z-index: 10; pointer-events: auto; }
+
+/* ---------------------------------------------------------------- presentation (ADR-0031) */
+.present-btn { flex: none; background: transparent; border: 1px solid #3a4f86; color: var(--bar-ink); border-radius: 999px; padding: 5px 12px; font-size: 13px; cursor: pointer; }
+.present-btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.1); }
+.present-btn:disabled { opacity: 0.45; cursor: default; }
+.present { position: fixed; inset: 0; z-index: 2000; display: grid; grid-template-rows: 1fr auto; background: var(--bg); outline: none; }
+.present-stage { position: relative; min-height: 0; }
+.present-bar { justify-self: center; display: flex; align-items: center; gap: 4px; margin: 8px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.present-bar .text-btn:disabled { opacity: 0.35; pointer-events: none; }
+.present-count { min-width: 64px; text-align: center; font-variant-numeric: tabular-nums; }
+.present .abs-node, .present .react-flow__edge, .present .edge-label { transition: opacity 0.25s; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

@@ -8,6 +8,8 @@
     "./canvas": "./src/Canvas.tsx",
     "./app": "./src/App.tsx",
     "./data": "./src/data.ts",
+    "./present": "./src/Present.tsx",
+    "./steps": "./src/steps.ts",
     "./shapes": "./src/shapes.tsx",
     "./icons": "./src/icons.tsx",
     "./theme": "./src/theme.ts",
