@@ -12,6 +12,7 @@ import { ShapeOutline } from '@abstractify/viewer/shapes';
 import { getSheet, getTheme, isDark, onThemeChange, setSheet, setTheme, type Sheet, type Theme } from '@abstractify/viewer/theme';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BottomPanel, type PanelTab } from './BottomPanel';
+import { definitionOf as moduleView, levelsTo, openedFrom, type Level } from './levels';
 import { ConfirmDialog, NewPageDialog, PagesBar, type PageTab } from './Pages';
 import { copyTitle, pageFile, pageText, retitle, type PageKind } from './page-kinds';
 import type { TextFocus } from './DslEditor';
@@ -169,30 +170,32 @@ export function App({ ws }: { ws: Workspace }) {
     return () => removeEventListener('hashchange', onHash);
   }, [bundle]);
 
-  const go = useCallback((p: Place, center?: string) => {
+  /** The levels gone through to get here (levels.ts): a module's own path does not say which block led to it. */
+  const [route, setRoute] = useState<Level[]>();
+  const levels = useMemo(() => levelsTo(bundle, (f) => pageHome(project, f), { file: current.file, view: current.view }, route), [bundle, project, current.file, current.view, route]);
+
+  const go = useCallback((p: Place, center?: string, via?: Level[]) => {
     setHovered(undefined);
     setCenterOn(center);
     setPlace(p);
+    // Without a route: the one taken still counts while it leads there (`levelsTo` checks).
+    if (via) setRoute(via);
   }, []);
 
   /** Where a module is edited: the view of its definition, in the file that defines it. */
-  const definitionOf = useCallback(
-    (module: string): Place | undefined => {
-      for (const [k, e] of Object.entries(bundle.elements)) if (e.definition && e.path === module) return { file: k.slice(0, k.length - module.length - 1), view: module };
-      return undefined;
-    },
-    [bundle],
-  );
+  const definitionOf = useCallback((module: string): Place | undefined => moduleView(bundle, module), [bundle]);
 
   /** Opens a container's level; an instance opens its module, where its parts are edited. */
   const open = useCallback(
     (id: string) => {
-      const module = elementOf(nodeOf(id)?.element ?? id)?.instanceOf;
+      const path = nodeOf(id)?.element ?? id;
+      const module = elementOf(path)?.instanceOf;
       const def = module ? definitionOf(module) : undefined;
-      if (def && bundle.views[key(def.file, def.view)]) return go(def);
-      if (bundle.views[key(current.file, id)]) go({ file: current.file, view: id });
+      const via = openedFrom(bundle, levels, path);
+      if (def && bundle.views[key(def.file, def.view)]) return go(def, undefined, via);
+      if (bundle.views[key(current.file, id)]) go({ file: current.file, view: id }, undefined, via);
     },
-    [bundle, current.file, go, elementOf, nodeOf, definitionOf],
+    [bundle, current.file, go, elementOf, nodeOf, definitionOf, levels],
   );
 
   /** Shows an element in the view it lives in, selected and centered. */
@@ -942,25 +945,12 @@ export function App({ ws }: { ws: Workspace }) {
     [editing, project, ws, file, go, bundle],
   );
 
-  const crumbs = useMemo(() => {
-    const home = pageHome(project, current.file);
-    const out = [{ label: bundle.diagrams.find((d) => d.file === current.file)?.title || current.file, view: home }];
-    if (current.view) {
-      const segs = current.view.split('.');
-      for (let i = 1; i <= segs.length; i++) {
-        const path = segs.slice(0, i).join('.');
-        const el = elementOf(path);
-        if (el && path !== home && bundle.views[key(current.file, path)]) out.push({ label: el.label, view: path });
-      }
-    }
-    return out;
-  }, [bundle, current, elementOf, project]);
-
-  /** One level up: the one before the open level in the row above the canvas. */
+  /** One level up: the one before the open level in the row above the canvas, with the block it was opened from selected. */
   const up = useCallback(() => {
-    const parent = crumbs.at(-2);
-    if (parent) go({ file: current.file, view: parent.view, selected: current.view }, current.view);
-  }, [crumbs, current, go]);
+    const parent = levels.at(-2);
+    const from = levels.at(-1)?.from;
+    if (parent) go({ file: parent.file, view: parent.view, ...(from ? { selected: from } : {}) }, from, levels);
+  }, [levels, go]);
 
   const canPresent = useMemo(() => presentationSteps(bundle, current.file).length > 0, [bundle, current.file]);
   useEffect(() => {
@@ -1428,7 +1418,11 @@ export function App({ ws }: { ws: Workspace }) {
         </aside>
 
         <div className="center">
-          <LevelRow levels={crumbs} onOpen={(v) => go({ file: current.file, view: v })} onUp={up} />
+          <LevelRow
+            names={levels.map((l, i) => (l.from ? bundle.elements[key(levels[i - 1]!.file, l.from)]?.label : bundle.diagrams.find((d) => d.file === l.file)?.title) || l.file)}
+            onOpen={(i) => go({ file: levels[i]!.file, view: levels[i]!.view }, undefined, levels)}
+            onUp={up}
+          />
           <main className="stage">
             {ws.configError && (
               <div className="banner" role="status">
@@ -1957,8 +1951,8 @@ const ARRANGE_TOOLS: { how: Arrange; title: string; d: string; needs?: number }[
 ];
 
 /** Where you are: one level up, then the levels down to the open one, marked as the page tabs mark theirs. */
-function LevelRow({ levels, onOpen, onUp }: { levels: { view: string; label: string }[]; onOpen: (view: string) => void; onUp: () => void }) {
-  const last = levels.length - 1;
+function LevelRow({ names, onOpen, onUp }: { names: string[]; onOpen: (level: number) => void; onUp: () => void }) {
+  const last = names.length - 1;
   return (
     <nav className="level-row" aria-label="Levels">
       <button type="button" className="level-up" title={last > 0 ? 'Up one level (Backspace)' : 'You are at the top level'} aria-label="Up one level" disabled={last < 1} onClick={onUp}>
@@ -1966,13 +1960,17 @@ function LevelRow({ levels, onOpen, onUp }: { levels: { view: string; label: str
           <path d="M8 13V3.5M4 7.5l4-4 4 4" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       </button>
-      {levels.map((l, i) => (
-        <Fragment key={l.view}>
-          {i > 0 && <span className="level-sep" aria-hidden="true">›</span>}
+      {names.map((name, i) => (
+        <Fragment key={i}>
+          {i > 0 && (
+            <svg className="level-edge" width="9" height="27" viewBox="0 0 9 27" aria-hidden="true">
+              <path d="M0 0l9 13.5L0 27" fill="none" stroke="currentColor" />
+            </svg>
+          )}
           {i === last ? (
-            <span className="level on" aria-current="page" title={l.label}>{l.label}</span>
+            <span className="level on" aria-current="page" title={name}>{name}</span>
           ) : (
-            <button type="button" className="level" title={`Go to ${l.label}`} onClick={() => onOpen(l.view)}>{l.label}</button>
+            <button type="button" className="level" title={`Go to ${name}`} onClick={() => onOpen(i)}>{name}</button>
           )}
         </Fragment>
       ))}
