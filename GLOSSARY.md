@@ -118,6 +118,10 @@ _Avoid_: Zoom in, step into, descend
 In the viewer, showing a collapsed container's contents as a temporary overlay without moving anything.
 _Avoid_: Preview, popup, quick look
 
+**Presentation**:
+Walking through a page full screen, one step at a time. A step is a whole level, a shape or a sequence's message; what it is about is lit, the rest dimmed.
+_Avoid_: Slides, tour, demo mode
+
 **Focus highlight**:
 In the viewer, graying out everything except one element, its direct connections and their other ends.
 _Avoid_: Spotlight, isolate, dim mode

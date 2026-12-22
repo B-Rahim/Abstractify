@@ -6,6 +6,8 @@ import type { Arrange, OrderChange } from '@abstractify/layout';
 import { Details, Search } from '@abstractify/viewer/app';
 import { ARROW_MIME, Canvas, KIND_MIME, type CanvasEditing, type CanvasHandle, type ContextTarget } from '@abstractify/viewer/canvas';
 import { key, readHash, writeHash, type ArrowEnd, type Place } from '@abstractify/viewer/data';
+import { Present } from '@abstractify/viewer/present';
+import { presentationSteps } from '@abstractify/viewer/steps';
 import { ShapeOutline } from '@abstractify/viewer/shapes';
 import { getTheme, nextTheme, setTheme, type Theme } from '@abstractify/viewer/theme';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -96,6 +98,8 @@ export function App({ ws }: { ws: Workspace }) {
   const pointerAt = useRef<{ x: number; y: number }>(undefined);
   /** The middle of the canvas as shown (view coordinates) and the frame there: File > Import image puts pictures there. */
   const canvas = useRef<CanvasHandle | undefined>(undefined);
+  /** The page being presented (View > Present, F5), if one is (ADR-0031). */
+  const [presenting, setPresenting] = useState<string>();
   /** File > Print, for Ctrl+P (it is defined with the menus, after the keys). */
   const printRef = useRef<() => void>(() => undefined);
   /** File > Import image's file picker. */
@@ -875,6 +879,18 @@ export function App({ ws }: { ws: Workspace }) {
     go({ file: current.file, view: home, selected: current.view }, current.view);
   }, [current, elementOf, go]);
 
+  const canPresent = useMemo(() => presentationSteps(bundle, current.file).length > 0, [bundle, current.file]);
+  useEffect(() => {
+    // PowerPoint's key for the slide show, from anywhere (menus and the DSL text keep their keys to themselves)
+    // but an open dialog. Ctrl+R still reloads.
+    const onF5 = (e: KeyboardEvent) => {
+      if (e.key !== 'F5' || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      if (canPresent && !document.querySelector('[aria-modal="true"]')) (setMenu(undefined), setPresenting(current.file));
+    };
+    addEventListener('keydown', onF5, true);
+    return () => removeEventListener('keydown', onF5, true);
+  }, [canPresent, current.file]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -1243,6 +1259,8 @@ export function App({ ws }: { ws: Workspace }) {
     {
       name: 'View',
       items: () => [
+        { label: 'Present', shortcut: 'F5', disabled: !canPresent, run: () => setPresenting(current.file) },
+        'separator',
         { label: 'Grid', shortcut: 'Ctrl+Shift+G', checked: !!canvas.current?.grid(), disabled: !editing, run: () => canvas.current?.toggleGrid() },
         'separator',
         { label: 'Zoom in', run: () => canvas.current?.zoomIn() },
@@ -1285,7 +1303,8 @@ export function App({ ws }: { ws: Workspace }) {
   ];
 
   return (
-    <div className="app editor">
+    <>
+    <div className="app editor" inert={!!presenting}>
       <header className="bar">
         <div className="brand">
           <span className="project">{bundle.project}</span>
@@ -1555,6 +1574,17 @@ export function App({ ws }: { ws: Workspace }) {
         </aside>
       </div>
     </div>
+    {presenting && (
+      <Present
+        bundle={bundle}
+        file={presenting}
+        onExit={(last) => {
+          setPresenting(undefined);
+          if (last && last.view !== current.view) go({ file: presenting, view: last.view });
+        }}
+      />
+    )}
+    </>
   );
 }
 

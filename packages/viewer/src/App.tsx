@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Canvas, OpenIcon } from './Canvas';
+import { Present } from './Present';
+import { presentationSteps } from './steps';
 import { key, readHash, writeHash, type ElementInfo, type Place, type ViewerBundle } from './data';
 
 export function App({ bundle }: { bundle: ViewerBundle }) {
@@ -8,6 +10,8 @@ export function App({ bundle }: { bundle: ViewerBundle }) {
   const [peek, setPeek] = useState<string>();
   const [centerOn, setCenterOn] = useState<string>();
   const [showProblems, setShowProblems] = useState(false);
+  const [presenting, setPresenting] = useState(false);
+  const canPresent = useMemo(() => presentationSteps(bundle, place.file).length > 0, [bundle, place.file]);
   const searchRef = useRef<HTMLInputElement>(null);
 
   const view = bundle.views[key(place.file, place.view)]!;
@@ -106,7 +110,8 @@ export function App({ bundle }: { bundle: ViewerBundle }) {
   const errors = bundle.diagnostics.filter((d) => d.severity === 'error');
 
   return (
-    <div className="app">
+    <>
+    <div className="app" inert={presenting}>
       <header className="bar">
         <div className="brand">
           {bundle.project !== bundle.diagrams.find((d) => d.file === place.file)?.title && <span className="project">{bundle.project}</span>}
@@ -131,6 +136,9 @@ export function App({ bundle }: { bundle: ViewerBundle }) {
           ))}
         </nav>
         <Search bundle={bundle} file={place.file} inputRef={searchRef} onPick={(path) => reveal(path)} />
+        <button className="present-btn" title="Walk through the diagram step by step, full screen" disabled={!canPresent} onClick={() => setPresenting(true)}>
+          Present
+        </button>
         {errors.length > 0 && (
           <button className="problems-btn" onClick={() => setShowProblems((v) => !v)}>
             {errors.length} problem{errors.length > 1 ? 's' : ''}
@@ -205,6 +213,17 @@ export function App({ bundle }: { bundle: ViewerBundle }) {
         </div>
       </main>
     </div>
+    {presenting && (
+      <Present
+        bundle={bundle}
+        file={place.file}
+        onExit={(last) => {
+          setPresenting(false);
+          if (last && last.view !== place.view) go({ file: place.file, view: last.view });
+        }}
+      />
+    )}
+    </>
   );
 }
 

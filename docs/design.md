@@ -297,7 +297,7 @@ Planned 2026-12-20, after the M2 tag. Each slice is a branch, reviewed and teste
 
 **Next slices** (decided by the user on 2026-12-22, after a look at DrillFlow, see [the notes](./research/drillflow.md)). The concrete UI of each is agreed before it is built.
 
-- **Presentation mode** (#50): walk through a diagram one step at a time, the current shape lit and the rest dimmed. A shape with contents is followed by the steps inside it. In the editor and in the exported HTML viewer.
+- **Presentation mode** (#50): walk through a diagram one step at a time, the current shape lit and the rest dimmed. A shape with contents is followed by the steps inside it. In the editor and in the exported HTML viewer. *Done 2026-12-22: View > Present or F5, and a Present button in the export ([ADR-0031](./adr/0031-presentation-mode.md)).*
 - **Import that creates levels** (#51): File > Import for Mermaid and draw.io. Subgraphs, containers and linked pages become containers that can be opened; the import then lists what could not be carried over.
 - **Open in place** (#24): one click opens a container where it is, neighbours move aside, one undo restores everything ([ADR-0011](./adr/0011-expand-in-place-push-vs-peek.md)). Lines go around the opened frame.
 - **Templates** (#52): starters in the New page dialog, from mixed domains, each at least two levels deep.
