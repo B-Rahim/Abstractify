@@ -4,9 +4,10 @@
  */
 import type { Sidecar, SidecarView } from './index.js';
 import { fitArrows } from './arrows.js';
+import { forgetFolds, forgetRoutes, hiddenIds, type Fold } from './fold.js';
 import { anchorable, portOnBorder, withRoutes } from './reconcile.js';
 import { labelAnchor, simplify } from './route.js';
-import type { Anchor, ArrowEnd, View, ViewEdge, ViewNode } from './types.js';
+import type { Anchor, ArrowEnd, View, ViewEdge, ViewNode, ViewPort } from './types.js';
 
 /** Frame padding; matches FRAME_OPTIONS in elk.ts. */
 const PAD = { top: 46, left: 22, right: 22, bottom: 22 };
@@ -152,7 +153,7 @@ export function setAnchor(sidecar: Sidecar, viewId: string, edgeId: string, end:
   else delete changed[key];
   const edges = entry.view.edges.map((e) => (e.id === edgeId ? changed : e));
   const view = withRoutes({ ...entry.view, edges }, entry.view, new Set([edgeId]));
-  return { ...sidecar, views: { ...sidecar.views, [viewId]: { ...entry, view } } };
+  return { ...sidecar, views: { ...sidecar.views, [viewId]: { ...forgetRoutes(entry, edgeId), view } } };
 }
 
 /**
@@ -184,7 +185,7 @@ export function setBends(sidecar: Sidecar, viewId: string, edgeId: string, point
   const next = { ...entry.view, edges };
   // Shaped: kept as drawn (compared with itself, nothing moved). Reset: routed again.
   const view = points ? withRoutes(next, next) : withRoutes(next, entry.view, new Set([edgeId]));
-  return { ...sidecar, views: { ...sidecar.views, [viewId]: { ...entry, view } } };
+  return { ...sidecar, views: { ...sidecar.views, [viewId]: { ...forgetRoutes(entry, edgeId), view } } };
 }
 
 /**
@@ -237,7 +238,7 @@ function finish(sidecar: Sidecar, viewId: string, entry: SidecarView, nodes: Map
   const after = fitArrows(withRoutes(next, { ...entry.view, nodes: beforeGrowth, edges }, force));
   const pinned = [...new Set([...(entry.pinned ?? []), ...mark.pinned])];
   const sized = [...new Set([...(entry.sized ?? []), ...(mark.sized ?? [])])];
-  return { ...sidecar, views: { ...sidecar.views, [viewId]: { ...entry, view: after, pinned, ...(sized.length ? { sized } : {}) } } };
+  return { ...sidecar, views: { ...sidecar.views, [viewId]: { ...entry, ...forgetFolds(entry, mark.pinned), view: after, pinned, ...(sized.length ? { sized } : {}) } } };
 }
 
 /**
@@ -303,12 +304,9 @@ export function applyIdDeltas(sidecar: Sidecar, idDeltas: Record<string, string 
   };
   const conn = (c: string): string | null => (c in connectionDeltas ? connectionDeltas[c]! : c);
 
-  const views: Record<string, SidecarView> = {};
-  for (const [key, v] of Object.entries(sidecar.views)) {
-    const vid = key === '' ? '' : path(key);
-    if (vid === null) continue;
+  const mapNodes = (list: ViewNode[]): ViewNode[] => {
     const nodes: ViewNode[] = [];
-    for (const n of v.view.nodes) {
+    for (const n of list) {
       const nid = id(n.id);
       if (nid === null) continue;
       const out: ViewNode = { ...n, id: nid, ports: n.ports.flatMap((p) => {
@@ -330,18 +328,51 @@ export function applyIdDeltas(sidecar: Sidecar, idDeltas: Record<string, string 
       }
       nodes.push(out);
     }
-    const ids = new Set(nodes.map((n) => n.id));
+    return nodes;
+  };
+  const mapEdges = (list: ViewEdge[], ids?: ReadonlySet<string>): ViewEdge[] => {
     const edges: ViewEdge[] = [];
-    for (const e of v.view.edges) {
+    for (const e of list) {
       const c = conn(e.connection);
       const s = id(e.source);
       const t = id(e.target);
-      if (c === null || s === null || t === null || !ids.has(s) || !ids.has(t)) continue;
+      if (c === null || s === null || t === null || (ids && (!ids.has(s) || !ids.has(t)))) continue;
       const portId = (p: string | undefined) => (p === undefined ? undefined : p.includes(':') ? id(p) : p);
       const sp = portId(e.sourcePort);
       const tp = portId(e.targetPort);
       edges.push({ ...e, id: conn(e.id) ?? e.id, connection: c, source: s, target: t, ...(sp ? { sourcePort: sp } : {}), ...(tp ? { targetPort: tp } : {}) });
     }
+    return edges;
+  };
+  const mapKeys = <T>(r: Record<string, T>, keep: (from: string, to: string) => boolean = () => true): Record<string, T> =>
+    Object.fromEntries(Object.entries(r).flatMap(([k, x]) => {
+      const to = id(k);
+      return to !== null && keep(k, to) ? [[to, x]] : [];
+    }));
+  const parentOf = (p: string) => p.slice(0, Math.max(0, p.lastIndexOf('.')));
+  const mapFold = (f: Fold): Fold => {
+    const out: Fold = {
+      ...f,
+      // What moved into another frame was not moved by this one.
+      shifts: mapKeys(f.shifts, (a, b) => a.includes(':') || path(parentOf(a)) === parentOf(b)),
+      grew: mapKeys(f.grew),
+    };
+    const ports = (ps: ViewPort[]) => mapNodes([{ id: '', role: 'block', label: '', drillable: false, x: 0, y: 0, width: 0, height: 0, ports: ps }])[0]!.ports;
+    if (f.closed) out.closed = { ...f.closed, ports: ports(f.closed.ports) };
+    if (f.open) out.open = { ...f.open, ports: ports(f.open.ports), nodes: mapNodes(f.open.nodes), edges: mapEdges(f.open.edges) };
+    return out;
+  };
+
+  const views: Record<string, SidecarView> = {};
+  for (const [key, v] of Object.entries(sidecar.views)) {
+    const vid = key === '' ? '' : path(key);
+    if (vid === null) continue;
+    const nodes = mapNodes(v.view.nodes);
+    const ids = new Set(nodes.map((n) => n.id));
+    const edges = mapEdges(v.view.edges, ids);
+    const folds = v.folds && Object.fromEntries(Object.entries(mapKeys(v.folds)).map(([k, f]) => [k, mapFold(f)]));
+    const routes = v.routes?.flatMap((k) => mapEdges([k.edge]).map((edge) => ({ ...k, edge })));
+    const known = new Set([...ids, ...hiddenIds(folds)]);
     // A loose arrow's end follows its node; on a deleted node it stays where it was, loose.
     const end = (e: ArrowEnd): ArrowEnd => {
       if (e.node === undefined) return e;
@@ -349,11 +380,11 @@ export function applyIdDeltas(sidecar: Sidecar, idDeltas: Record<string, string 
       return n === null || !ids.has(n) ? { x: e.x, y: e.y } : { ...e, node: n };
     };
     const arrows = v.view.arrows?.map((a) => ({ ...a, source: end(a.source), target: end(a.target) }));
-    const pinned = v.pinned?.map(id).filter((p): p is string => p !== null && ids.has(p));
-    const sized = v.sized?.map(id).filter((p): p is string => p !== null && ids.has(p));
+    const pinned = v.pinned?.map(id).filter((p): p is string => p !== null && known.has(p));
+    const sized = v.sized?.map(id).filter((p): p is string => p !== null && known.has(p));
     const order = v.view.order?.map(id).filter((p): p is string => p !== null && ids.has(p));
     const { order: _, ...rest } = v.view;
-    views[vid] = { hash: v.hash, view: { ...rest, id: vid, nodes, edges, ...(arrows ? { arrows } : {}), ...(order?.length ? { order } : {}) }, ...(pinned?.length ? { pinned } : {}), ...(sized?.length ? { sized } : {}) };
+    views[vid] = { hash: v.hash, view: { ...rest, id: vid, nodes, edges, ...(arrows ? { arrows } : {}), ...(order?.length ? { order } : {}) }, ...(pinned?.length ? { pinned } : {}), ...(sized?.length ? { sized } : {}), ...(folds ? { folds } : {}), ...(routes?.length ? { routes } : {}) };
   }
   return { ...sidecar, views };
 }

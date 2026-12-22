@@ -53,8 +53,9 @@ export interface ReconcileResult {
  * @param prev the view as it was shown before the change
  * @param pinned ids of nodes a human placed
  * @param fresh ELK's layout of the new graph: sizes, and the inside of new containers
+ * @param force edges to route again although their ends did not move
  */
-export function reconcile(prev: View, pinned: ReadonlySet<string>, g: ViewGraph, fresh: View, sized: ReadonlySet<string> = new Set()): ReconcileResult {
+export function reconcile(prev: View, pinned: ReadonlySet<string>, g: ViewGraph, fresh: View, sized: ReadonlySet<string> = new Set(), force: ReadonlySet<string> = new Set()): ReconcileResult {
   const prevById = new Map(prev.nodes.map((n) => [n.id, n]));
   const freshById = new Map(fresh.nodes.map((n) => [n.id, n]));
   const rel = (n: ViewNode, all: Map<string, ViewNode>) => {
@@ -163,7 +164,7 @@ export function reconcile(prev: View, pinned: ReadonlySet<string>, g: ViewGraph,
     if (fb) fit(fb, kids);
   }
 
-  return { view: assemble(fresh, prev, boxes), placed, pushed, conflicts };
+  return { view: assemble(fresh, prev, boxes, force), placed, pushed, conflicts };
 }
 
 function overlaps(a: { x: number; y: number; w: number; h: number }, b: Box, gap: number): boolean {
@@ -290,7 +291,7 @@ function fit(f: Box, kids: Box[]): void {
   if (bb.y + dy + bb.h > f.h) f.h = bb.y + dy + bb.h + PAD.bottom;
 }
 
-function assemble(fresh: View, prev: View, boxes: Map<string, Box>): View {
+function assemble(fresh: View, prev: View, boxes: Map<string, Box>, force: ReadonlySet<string>): View {
   const abs = new Map<string, Point>();
   const absOf = (id: string): Point => {
     const hit = abs.get(id);
@@ -320,7 +321,7 @@ function assemble(fresh: View, prev: View, boxes: Map<string, Box>): View {
     if (!o || o.source !== e.source || o.target !== e.target) return e;
     return { ...e, ...(o.sourceAnchor ? { sourceAnchor: o.sourceAnchor } : {}), ...(o.targetAnchor ? { targetAnchor: o.targetAnchor } : {}), ...(o.bends ? { bends: o.bends } : {}) };
   });
-  return withRoutes({ ...fresh, nodes, edges }, prev);
+  return withRoutes({ ...fresh, nodes, edges }, prev, force);
 }
 
 /**
@@ -497,7 +498,7 @@ function endOf(n: ViewNode, portId: string | undefined, inward: boolean, anchor?
   return end;
 }
 
-function segmentHits(a: Point, b: Point, r: Rect): boolean {
+export function segmentHits(a: Point, b: Point, r: Rect): boolean {
   const x0 = Math.min(a.x, b.x), x1 = Math.max(a.x, b.x), y0 = Math.min(a.y, b.y), y1 = Math.max(a.y, b.y);
   return x1 > r.x + 0.5 && x0 < r.x + r.width - 0.5 && y1 > r.y + 0.5 && y0 < r.y + r.height - 0.5;
 }
