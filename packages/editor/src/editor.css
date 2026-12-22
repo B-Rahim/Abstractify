@@ -5,7 +5,7 @@
 .editor :is(input, select, textarea, button), .context-menu, .dialog { font-family: var(--font); }
 
 /* ---------------------------------------------------------------- top row: menus, where you are, search */
-.editor .bar { display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(150px, 1fr); gap: 12px; min-height: 0; padding: 0 8px; }
+.editor .bar { display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(270px, 1fr); gap: 12px; min-height: 0; padding: 0 8px; }
 .bar-left { display: flex; align-items: center; gap: 2px; }
 .logo { width: 18px; height: 18px; margin: 0 8px 0 4px; color: var(--accent); flex: none; }
 .menu-bar { flex: none; display: flex; align-items: center; }
@@ -25,7 +25,12 @@
 .editor .crumb-wrap { min-width: 0; }
 .editor .crumb { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .editor .project { flex: none; padding: 0 6px; font-weight: 400; color: var(--bar-dim); }
-.editor .search { justify-self: end; width: 100%; max-width: 220px; }
+.bar-right { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
+.look-btns { flex: none; display: inline-flex; align-items: center; gap: 2px; }
+.canvas-btn { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 6px; border: 0; border-radius: 3px; background: transparent; color: var(--bar-ink); cursor: pointer; }
+.canvas-btn:hover { background: var(--hover); }
+.canvas-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.editor .search { flex: 0 1 220px; min-width: 0; }
 .editor .search input { height: 24px; }
 .editor .search > svg { top: 5px; }
 .editor .search > kbd { top: 4px; }
