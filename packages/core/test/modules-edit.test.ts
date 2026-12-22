@@ -89,7 +89,34 @@ describe('module definitions', () => {
     const text = SYSTEM + '\n' + MODULES;
     expect(() => edit({ 'system.abs': text }, 'system.abs', [{ op: 'connect', from: { path: 'mcu' }, to: { path: 'RadioLink.tx' } }])).toThrow(/self-contained/);
     expect(() => edit({ 'system.abs': text }, 'system.abs', [{ op: 'move', path: 'RadioLink.tx', parent: '' }])).toThrow(/self-contained/);
-    expect(() => edit({ 'system.abs': text }, 'system.abs', [{ op: 'deleteElement', path: 'RadioLink' }])).toThrow(/module itself/);
+    expect(() => edit({ 'system.abs': text }, 'system.abs', [{ op: 'rename', path: 'RadioLink', id: 'Radio' }])).toThrow(/module itself/);
+  });
+
+  it('is deleted when nothing places it', () => {
+    // On its own page, with its comment and its parts.
+    const r = edit({ 'system.abs': 'a = rectangle "A"\n', 'modules.abs': MODULES }, 'modules.abs', [{ op: 'deleteElement', path: 'RadioLink' }]);
+    expect(r.text.trim()).toBe('');
+    expect(r.idDeltas).toEqual({ RadioLink: null, 'RadioLink.tx': null, 'RadioLink.ant': null });
+    // Beside its last instance, once that is gone: the rest of the page stays.
+    const both = edit({ 'system.abs': SYSTEM + '\n' + MODULES }, 'system.abs', [{ op: 'deleteElement', path: 'radio' }, { op: 'deleteElement', path: 'RadioLink' }]);
+    expect(both.text).toBe('mcu   = rectangle "MCU"\ncloud = cloud     "Cloud"\n');
+  });
+
+  it('leaves an empty page when the last thing on an untitled page goes', () => {
+    const files = { 'system.abs': 'a = rectangle "A"\n', 'more.abs': 'b = rectangle "B"\n' };
+    const r = edit(files, 'more.abs', [{ op: 'deleteElement', path: 'b' }]);
+    expect(r.text.trim()).toBe('');
+    expect(buildProject(project({ ...files, 'more.abs': r.text })).diagrams.map((d) => d.file)).toEqual(['system.abs', 'more.abs']);
+    // And it can be drawn on again.
+    expect(edit({ ...files, 'more.abs': r.text }, 'more.abs', [{ op: 'addElement', parent: '', id: 'c', kind: 'rectangle' }]).created.elements).toEqual(['c']);
+  });
+
+  it('is not deleted while something places it, and says where', () => {
+    const del = (files: Record<string, string>) => () => edit({ 'modules.abs': MODULES, ...files }, 'modules.abs', [{ op: 'deleteElement', path: 'RadioLink' }]);
+    expect(del({ 'system.abs': SYSTEM })).toThrow('module `RadioLink` is still placed as "LoRa" in system.abs; delete it first');
+    expect(del({ 'system.abs': [1, 2, 3, 4].map((i) => `r${i} = RadioLink "R${i}"\n`).join('') })).toThrow('"R3" in system.abs and 1 more; delete them first');
+    // Placed inside another module: once, however often that module is placed.
+    expect(del({ 'system.abs': 'n1 = Node "N1"\nn2 = Node "N2"\n\nmodule Node "Node" {\n  r = RadioLink "Inner"\n}\n' })).toThrow('still placed as "Inner" in system.abs; delete it first');
   });
 });
 
