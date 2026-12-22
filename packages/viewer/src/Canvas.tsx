@@ -9,7 +9,7 @@ import {
   MarkerType,
   Position,
   ReactFlow,
-  NodeResizer,
+  NodeResizeControl,
   ReactFlowProvider,
   ViewportPortal,
   useViewport,
@@ -26,6 +26,7 @@ import {
 import { toPng, toSvg } from 'html-to-image';
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { segmentHandles, slideSegment, type Pt } from './bends';
+import { cramped, handlesOf } from './selection';
 import { GRID, snapBox, snapResize, type Box, type Gap, type Guide } from './snap';
 import { dropParent, key, type Anchor, type Arrow, type ConnectionInfo, type ElementInfo, type View, type ViewNode, type ViewerBundle } from './data';
 import { labelInsets, ShapeOutline, SILENT_SHAPES } from './shapes';
@@ -917,13 +918,63 @@ function focusSets(view: View, focus: string | undefined): { lit: Set<string>; l
 
 // ---------------------------------------------------------------- nodes
 
-function AbsNode({ id, data, width: liveW, height: liveH }: NodeProps<Node<NodeData>>) {
+function AbsNode(props: NodeProps<Node<NodeData>>) {
+  const { data, width, height } = props;
+  return (
+    <>
+      <NodeBody {...props} />
+      {/* Beside the shape, not in it: the shape's own look (its opacity too) stays out of the marks, and they out of it. */}
+      {data.state === 'selected' && <SelectionMarks id={props.id} data={data} width={width ?? data.node.width} height={height ?? data.node.height} />}
+    </>
+  );
+}
+
+/**
+ * A selected shape's marks (draw.io): one thin dashed rectangle around it,
+ * whatever the shape, and round handles when it is the only one selected.
+ * The shape itself is drawn as ever. The same size on screen at any zoom.
+ */
+function SelectionMarks({ id, data, width, height }: { id: string; data: NodeData; width: number; height: number }) {
+  const { node } = data;
+  const flow = useReactFlow();
+  const { zoom } = useViewport();
+  const { editing, viewId, resized, inSequence } = useContext(Editing);
+  const resizable = !!editing && !!data.solo && node.role !== 'stub' && !inSequence && node.element !== viewId;
+  const ports = node.ports.map((p) => ({ x: (p.x - node.x + p.width / 2) * zoom, y: (p.y - node.y + p.height / 2) * zoom }));
+  return (
+    <>
+      <svg className={`abs-selection${resizable && cramped(width * zoom, height * zoom) ? ' marks-out' : ''}`} width={width} height={height} overflow="visible" aria-hidden="true">
+        <rect width={width} height={height} strokeWidth={1 / zoom} strokeDasharray={3 / zoom} />
+      </svg>
+      {resizable &&
+        handlesOf(width * zoom, height * zoom, ports).map((h) => (
+          <NodeResizeControl
+            key={h.at}
+            nodeId={id}
+            position={h.at}
+            minWidth={40}
+            minHeight={24}
+            autoScale={false}
+            className="abs-resize-handle"
+            style={{ left: h.x / zoom, top: h.y / zoom, transform: `scale(${1 / zoom})` }}
+            onResizeEnd={(_, p) => {
+              // Where snapping left it; else p, relative to the parent (which did not move during the resize).
+              const parent = node.parent ? flow.getInternalNode(node.parent)?.internals.positionAbsolute : undefined;
+              const b = resized?.(id) ?? { x: (parent?.x ?? 0) + p.x, y: (parent?.y ?? 0) + p.y, width: p.width, height: p.height };
+              editing!.resize(id, { x: Math.round(b.x), y: Math.round(b.y), width: Math.round(b.width), height: Math.round(b.height) });
+            }}
+          />
+        ))}
+    </>
+  );
+}
+
+function NodeBody({ id, data, width: liveW, height: liveH }: NodeProps<Node<NodeData>>) {
   const { info, state, interactive } = data;
   // While resizing, React Flow's size leads; the view's is the last saved one.
   const node = liveW && liveH && (liveW !== data.node.width || liveH !== data.node.height) ? { ...data.node, width: liveW, height: liveH } : data.node;
-  const flow = useReactFlow();
   const actions = useContext(Actions);
-  const { editing, dropTarget, viewId, resized, inSequence } = useContext(Editing);
+  const { editing, dropTarget, viewId, inSequence } = useContext(Editing);
   const cls = `abs-node role-${node.role} state-${state}${dropTarget === node.id ? ' drop-target' : ''}${data.over ? ` drop-over${data.over === true ? ' drop-float' : ''}` : ''}`;
   const style = info?.style ?? {};
   const shape = node.role === 'block' ? 'rectangle' : node.role === 'frame' ? 'rectangle' : (info?.shape ?? 'rectangle');
@@ -963,22 +1014,6 @@ function AbsNode({ id, data, width: liveW, height: liveH }: NodeProps<Node<NodeD
         />
       ))}
       {quick && (['top', 'right', 'bottom', 'left'] as const).map((side) => <QuickArrow key={side} side={side} nodeId={id} editing={editing!} />)}
-      {canEdit && node.element !== viewId && (
-        <NodeResizer
-          nodeId={id}
-          isVisible={state === 'selected' && !!data.solo}
-          minWidth={40}
-          minHeight={24}
-          handleClassName="abs-resize-handle"
-          lineClassName="abs-resize-line"
-          onResizeEnd={(_, p) => {
-            // Where snapping left it; else p, relative to the parent (which did not move during the resize).
-            const parent = node.parent ? flow.getInternalNode(node.parent)?.internals.positionAbsolute : undefined;
-            const b = resized?.(id) ?? { x: (parent?.x ?? 0) + p.x, y: (parent?.y ?? 0) + p.y, width: p.width, height: p.height };
-            editing!.resize(id, { x: Math.round(b.x), y: Math.round(b.y), width: Math.round(b.width), height: Math.round(b.height) });
-          }}
-        />
-      )}
     </>
   );
   const label = (text: string, className: string, look?: React.CSSProperties) =>
@@ -1607,11 +1642,11 @@ function Arrows({ arrows, editing, rewire, start, pointer }: { arrows: Arrow[]; 
         {arrows.map((a) => {
           const { source: p, target: q } = ends(a);
           const on = a.id === editing?.selectedArrow;
-          // Its own look (draw.io's edge style); selected, it is drawn in the accent colour.
+          // Its own look (draw.io's edge style), selected or not: the selection is a line over it.
           const st = a.style ?? {};
           const line = {
-            ...(st.stroke !== undefined && !on ? { stroke: String(st.stroke) } : {}),
-            ...(st['stroke-width'] !== undefined ? { strokeWidth: Number(st['stroke-width']) + (on ? 0.8 : 0) } : {}),
+            ...(st.stroke !== undefined ? { stroke: String(st.stroke) } : {}),
+            ...(st['stroke-width'] !== undefined ? { strokeWidth: Number(st['stroke-width']) } : {}),
             ...(st['stroke-dash'] !== undefined && Number(st['stroke-dash']) > 0 ? { strokeDasharray: `${Number(st['stroke-dash'])} ${Number(st['stroke-dash'])}` } : {}),
             ...(st.opacity !== undefined ? { opacity: Number(st.opacity) } : {}),
           };
@@ -1619,6 +1654,7 @@ function Arrows({ arrows, editing, rewire, start, pointer }: { arrows: Arrow[]; 
           return (
             <g key={a.id} className={`abs-arrow${on ? ' selected' : ''}`} data-arrow={a.id}>
               <line className="arrow-line" x1={p.x} y1={p.y} x2={q.x} y2={q.y} style={line} {...(dir !== 'none' ? { markerEnd: 'url(#abs-arrowhead)' } : {})} {...(dir === 'both' ? { markerStart: 'url(#abs-arrowhead)' } : {})} />
+              {on && <SelectedLine path={`M${p.x},${p.y} L${q.x},${q.y}`} />}
               {a.label && (
                 <text className="arrow-label" x={(p.x + q.x) / 2} y={(p.y + q.y) / 2 - 6} textAnchor="middle">
                   {a.label}
@@ -1652,13 +1688,19 @@ function Arrows({ arrows, editing, rewire, start, pointer }: { arrows: Arrow[]; 
   );
 }
 
+/** The mark of a selected line (draw.io): a thin dashed line over it, the same on screen at any zoom. The line keeps its look. */
+function SelectedLine({ path }: { path: string }) {
+  const { zoom } = useViewport();
+  return <path className="abs-line-selection" d={path} strokeWidth={1 / zoom} strokeDasharray={3 / zoom} />;
+}
+
 function AbsEdge({ id, data, markerEnd, markerStart }: EdgeProps<Edge<EdgeData>>) {
   if (!data) return null;
   const { points, info, state, label, labelBox } = data;
   const path = roundedPath(points, 7);
   const style = info?.style ?? {};
-  const stroke = state === 'lit' || state === 'selected' ? 'var(--accent)' : String(style.stroke ?? 'var(--edge)');
-  const width = Number(style['stroke-width'] ?? 1.4) + (state === 'lit' ? 0.8 : state === 'selected' ? 1.6 : 0);
+  const stroke = state === 'lit' ? 'var(--accent)' : String(style.stroke ?? 'var(--edge)');
+  const width = Number(style['stroke-width'] ?? 1.4) + (state === 'lit' ? 0.8 : 0);
   const dash = style['stroke-dash'] !== undefined ? String(style['stroke-dash']) : info?.look.dashed ? '6 4' : undefined;
   const ends = endLabels(points, info?.fromLabel, info?.toLabel);
   return (
@@ -1671,6 +1713,7 @@ function AbsEdge({ id, data, markerEnd, markerStart }: EdgeProps<Edge<EdgeData>>
         {...(markerStart ? { markerStart } : {})}
         style={{ stroke, strokeWidth: width, strokeDasharray: dash }}
       />
+      {state === 'selected' && <SelectedLine path={path} />}
       {ends.length > 0 && (
         <EdgeLabelRenderer>
           {ends.map((l) => (
@@ -1942,7 +1985,7 @@ export function PeekIcon() {
 }
 
 /** Marks of editing, not of the diagram: left out of a picture of it. */
-const NOT_IN_PICTURE = ['react-flow__handle', 'react-flow__resize-control', 'abs-handle', 'abs-point', 'abs-quick', 'quick-hit', 'edge-end', 'edge-seg', 'icon-btn', 'snap-guides', 'snap-gap', 'rewire-line', 'seq-tools', 'seq-preview', 'class-add', 'block-actions'];
+const NOT_IN_PICTURE = ['react-flow__handle', 'react-flow__resize-control', 'abs-selection', 'abs-line-selection', 'abs-handle', 'abs-point', 'abs-quick', 'quick-hit', 'edge-end', 'edge-seg', 'icon-btn', 'snap-guides', 'snap-gap', 'rewire-line', 'seq-tools', 'seq-preview', 'class-add', 'block-actions'];
 
 /**
  * The whole view as a picture (React Flow's "download image": the viewport

@@ -4,6 +4,9 @@
   --bar-ink: #ffffff;
   --bar-dim: #aab6d3;
   --accent: #e0115f;
+  /* Marks of editing on the canvas (selection, points, guides), in draw.io's blue; the accent is for menus, tabs and buttons. */
+  --mark: #00a8ff;
+  --mark-dot: #29b6f2;
   --bg: light-dark(#ffffff, #070f26);
   --ink: light-dark(#14182b, #e8ecf7);
   --muted: light-dark(#5d6480, #9aa4c2);
@@ -87,12 +90,13 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
 .abs-node.state-dim { opacity: 0.18; }
 .role-frame.state-dim { opacity: 0.35; }
 .shape { position: absolute; inset: 0; overflow: visible; }
-.state-focus .shape > *, .state-focus .shape g > *, .state-selected .shape > *, .state-selected .shape g > * { stroke: var(--accent) !important; }
-.state-selected .shape { filter: drop-shadow(0 0 0.5px var(--accent)); }
+.state-focus .shape > *, .state-focus .shape g > * { stroke: var(--accent) !important; }
 /* `style { shadow: true }`: a soft drop shadow under the outline (draw.io's Shadow). */
 .shape.shadow { filter: drop-shadow(2px 3px 3px rgba(7, 15, 38, 0.25)); }
-.state-selected .shape.shadow, .state-focus .shape.shadow { filter: drop-shadow(0 0 0.5px var(--accent)) drop-shadow(2px 3px 3px rgba(7, 15, 38, 0.25)); }
-.role-frame.state-selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.state-focus .shape.shadow { filter: drop-shadow(0 0 0.5px var(--accent)) drop-shadow(2px 3px 3px rgba(7, 15, 38, 0.25)); }
+/* A selected shape or line keeps its own look: a thin dashed line lies over it (draw.io). */
+.abs-selection { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; z-index: 19; }
+.abs-selection rect, .abs-line-selection { fill: none; stroke: var(--mark); pointer-events: none; }
 .state-focus .shape { filter: drop-shadow(0 0 0.5px var(--accent)); }
 .node-text {
   position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -158,7 +162,7 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
 /* Text by a line's end: a multiplicity such as 0..* (ADR-0026). */
 .edge-end-label { position: absolute; pointer-events: none; font-size: 11px; line-height: 1; color: var(--muted); white-space: nowrap; }
 .edge-end-label.state-dim { opacity: 0.15; }
-.edge-end-label.state-lit, .edge-end-label.state-selected { color: var(--accent); }
+.edge-end-label.state-lit { color: var(--accent); }
 .edge-label.state-lit { color: var(--accent); font-weight: 600; }
 
 /* ---------------------------------------------------------------- details */
@@ -222,15 +226,14 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
 
 /* Loose arrows: drawings kept in the layout, above the shapes. */
 .abs-arrow .arrow-line { stroke: var(--edge); stroke-width: 1.6; fill: none; }
-.abs-arrow.selected .arrow-line { stroke: var(--accent); stroke-width: 2.4; }
 .abs-arrow .arrow-label { font-size: 12px; fill: var(--ink); paint-order: stroke; stroke: var(--bg); stroke-width: 3px; stroke-linejoin: round; }
 
 /* A sequence fragment holding parts: its operator (loop, alt, opt) in a tab at the top left. */
 .frame-fragment { border-radius: 0; }
 .frame-fragment > .frame-title { left: 0; top: 0; right: auto; padding: 3px 14px 3px 10px; border-right: 1.2px solid var(--frame-line); border-bottom: 1.2px solid var(--frame-line); border-bottom-right-radius: 9px; }
-/* Bare text: its box shows only while hovered or selected, so it can be found. */
+/* Bare text: its box shows only while hovered, so it can be found (selected, the selection shows it). */
 .shape-text .text-box { stroke: transparent; }
-.shape-text:hover .text-box, .shape-text.state-selected .text-box { stroke: var(--accent); stroke-dasharray: 3 3; }
+.shape-text:not(.state-selected):hover .text-box { stroke: var(--mark); stroke-dasharray: 3 3; }
 .node-text[hidden] { display: none; }
 
 /* Under a selected class box: add a field or a method (ADR-0026). */
@@ -250,8 +253,8 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
 /* Drawing a sequence by hand (ADR-0027). */
 .react-flow__viewport-portal:has(.seq-tools) { z-index: 1002; position: relative; }
 .seq-lane { fill: transparent; pointer-events: all; cursor: crosshair; }
-.seq-lane:hover { fill: color-mix(in srgb, var(--accent) 10%, transparent); }
+.seq-lane:hover { fill: color-mix(in srgb, var(--mark) 10%, transparent); }
 .seq-msg { fill: transparent; pointer-events: all; cursor: ns-resize; }
-.seq-msg:hover { fill: color-mix(in srgb, var(--accent) 8%, transparent); }
-.seq-preview { stroke: var(--accent); stroke-width: 1.6; stroke-dasharray: 5 4; }
+.seq-msg:hover { fill: color-mix(in srgb, var(--mark) 8%, transparent); }
+.seq-preview { stroke: var(--mark); stroke-width: 1.6; stroke-dasharray: 5 4; }
 .seq-label-input { height: 20px; padding: 0 5px; border: 1px solid var(--accent); border-radius: 4px; background: var(--node-bg); color: inherit; font: 12px system-ui, sans-serif; z-index: 10; pointer-events: auto; }
