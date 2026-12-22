@@ -1,6 +1,7 @@
 /**
- * Snapping while shapes are dragged (draw.io, Figma): smart guides to other
- * shapes' edges and centres, then the grid. Pure: the canvas passes the moving
+ * Snapping while shapes are dragged (draw.io, Figma): to where a connection
+ * becomes straight, then smart guides to other shapes' edges and centres, then
+ * the grid. Pure: the canvas passes the moving
  * box as it would be, the boxes it may line up with, and the zoom-scaled reach.
  */
 
@@ -70,16 +71,60 @@ function spacings(box: Box, others: readonly Box[], k: Axis): { at: number; gaps
   return out;
 }
 
+interface Point {
+  x: number;
+  y: number;
+}
+
+/** A connection of the moving box that is one straight line once its two ends agree on `axis`. */
+export interface Link {
+  axis: 'x' | 'y';
+  /** Its end on the moving box. */
+  mine: Point;
+  /** Its end on a box that stays. */
+  theirs: Point;
+  /** The way it leaves the moving box, on the other axis: it can only be straight while the other end lies that way. */
+  dir: number;
+}
+
 /**
- * Per axis: the closest line-up of the box's start, middle or end with another
+ * The connections between the nodes that move and those that stay which can
+ * become straight: their ends are on facing sides. A move keeps the ends where
+ * they are on their nodes, so this holds for the whole drag. A route shaped by
+ * hand is left alone.
+ */
+export function linksOf(edges: readonly { source: string; target: string; points: Point[]; bends?: Point[] }[], moving: ReadonlySet<string>): Link[] {
+  return edges.flatMap((e): Link[] => {
+    if (moving.has(e.source) === moving.has(e.target) || e.bends?.length || e.points.length < 2) return [];
+    const pts = moving.has(e.source) ? e.points : [...e.points].reverse();
+    const [mine, next] = [pts[0]!, pts[1]!];
+    const [theirs, before] = [pts[pts.length - 1]!, pts[pts.length - 2]!];
+    const axis = mine.x === next.x ? 'x' : 'y';
+    const { cross } = AXES[axis];
+    const dir = Math.sign(next[cross] - mine[cross]);
+    if (!dir || theirs[axis] !== before[axis] || Math.sign(theirs[cross] - before[cross]) !== dir) return [];
+    return [{ axis, mine, theirs, dir }];
+  });
+}
+
+/**
+ * Per axis: where the nearest of `links` becomes straight, if within `reach`;
+ * otherwise the closest line-up of the box's start, middle or end with another
  * box's start, middle or end, or of an even spacing with the boxes level with
  * it, if within `reach`; otherwise, with a grid, the box's start on the nearest
  * grid line. Guides show every box lined up after the snap, spanning the moving
  * box and those boxes; gaps show an even spacing it took.
  */
-export function snapBox(box: Box, others: readonly Box[], reach: number, grid?: number): Snap {
+export function snapBox(box: Box, others: readonly Box[], reach: number, grid?: number, links: readonly Link[] = []): Snap {
   const axis = (a: 'x' | 'y') => {
     const k = AXES[a];
+    let link: Link | undefined;
+    for (const l of links) {
+      if (l.axis !== a || (l.theirs[k.cross] - l.mine[k.cross]) * l.dir <= 0) continue;
+      const d = Math.abs(l.theirs[a] - l.mine[a]);
+      if (d <= reach && (!link || d < Math.abs(link.theirs[a] - link.mine[a]))) link = l;
+    }
+    if (link) return { d: link.theirs[a] - link.mine[a], guided: true, spaced: undefined, link };
     const mine = lines(box[k.pos], box[k.len]);
     let best: number | undefined;
     for (const o of others) {
@@ -122,6 +167,12 @@ export function snapBox(box: Box, others: readonly Box[], reach: number, grid?: 
       gaps.push({ axis: a, from: end(p, k), to: q[k.pos], at: (lo + hi) / 2 });
     }
   };
+  for (const [a, { link }] of [['x', x], ['y', y]] as const) {
+    if (!link) continue;
+    const { cross } = AXES[a];
+    const from = link.mine[cross] + (a === 'x' ? y.d : x.d);
+    guides.push({ axis: a, at: link.theirs[a], from: Math.min(from, link.theirs[cross]), to: Math.max(from, link.theirs[cross]) });
+  }
   if (x.guided) draw('x');
   else if (x.spaced && x.d === x.spaced.at - box.x) space('x', x.spaced);
   if (y.guided) draw('y');
