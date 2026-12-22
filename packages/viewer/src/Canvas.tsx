@@ -129,6 +129,13 @@ export const KIND_MIME = 'application/x-abstractify-kind';
 export const ARROW_MIME = 'application/x-abstractify-arrow';
 
 /**
+ * Whether a shape connects only through its ports: a module instance whose
+ * module declares some (ADR-0006). One without ports has nothing else to
+ * connect to, so it connects like any other shape.
+ */
+export const portsOnly = (instance: boolean, ports: readonly { explicit: boolean }[]): boolean => instance && ports.some((p) => p.explicit);
+
+/**
  * draw.io's fixed connection points, only where the drawn outline lies on its
  * box (an anchor is a point of the box's border, so a point elsewhere would
  * float off the shape): three per straight side, the side middles where a
@@ -980,12 +987,12 @@ function NodeBody({ id, data, width: liveW, height: liveH }: NodeProps<Node<Node
   const shape = node.role === 'block' ? 'rectangle' : node.role === 'frame' ? 'rectangle' : (info?.shape ?? 'rectangle');
   const canEdit = !!editing && node.role !== 'stub' && !inSequence;
   // A module instance is connected through its declared ports (ADR-0006): they are its points.
-  // Anything else, collapsed or not, has draw.io's points on its outline.
-  const instance = !!info?.instanceOf;
-  const points = canEdit && !instance ? connectionPoints(shape) : [];
-  const portPoints = canEdit && instance ? node.ports.filter((p) => p.explicit) : [];
-  // Quick-add arrows on plain parts (a module instance connects through its ports; a frame is a group).
-  const quick = canEdit && !instance && !!node.element && node.element !== viewId && node.role !== 'frame';
+  // Anything else, collapsed or not, a module without ports included, has draw.io's points on its outline.
+  const byPort = portsOnly(!!info?.instanceOf, node.ports);
+  const points = canEdit && !byPort ? connectionPoints(shape) : [];
+  const portPoints = canEdit && byPort ? node.ports.filter((p) => p.explicit) : [];
+  // Quick-add arrows (a module with ports connects through them; a frame is a group).
+  const quick = canEdit && !byPort && !!node.element && node.element !== viewId && node.role !== 'frame';
   const handles = (
     <>
       {/* React Flow draws edges between handles; ours follow the stored routes, these are only their nominal ends. */}

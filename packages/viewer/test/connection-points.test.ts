@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { connectionPoints } from '../src/Canvas';
+import { connectionPoints, portsOnly } from '../src/Canvas';
 
 describe('connectionPoints', () => {
   it('box-like shapes: three on each side', () => {
@@ -14,5 +14,14 @@ describe('connectionPoints', () => {
     expect(connectionPoints('parallelogram').map((a) => a.side)).not.toContain('right');
     expect(connectionPoints('document').map((a) => a.side)).not.toContain('bottom');
     expect(connectionPoints('cloud')).toEqual([]);
+  });
+});
+
+describe('portsOnly', () => {
+  it('holds for a module with declared ports, not for one without, nor for a plain shape', () => {
+    expect(portsOnly(true, [{ explicit: true }])).toBe(true);
+    expect(portsOnly(true, [])).toBe(false);
+    expect(portsOnly(true, [{ explicit: false }])).toBe(false);
+    expect(portsOnly(false, [{ explicit: true }])).toBe(false);
   });
 });
