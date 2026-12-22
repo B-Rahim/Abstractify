@@ -27,7 +27,7 @@ import { toPng, toSvg } from 'html-to-image';
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { segmentHandles, slideSegment, type Pt } from './bends';
 import { cramped, GAP, handlesOf } from './selection';
-import { GRID, snapBox, snapResize, type Box, type Gap, type Guide } from './snap';
+import { GRID, linksOf, snapBox, snapResize, type Box, type Gap, type Guide, type Link } from './snap';
 import { dropParent, key, type Anchor, type Arrow, type ConnectionInfo, type ElementInfo, type View, type ViewNode, type ViewerBundle } from './data';
 import { labelInsets, ShapeOutline, SILENT_SHAPES } from './shapes';
 import { IconGlyph, ImageGlyph, imageSrc, isImagePath } from './icons';
@@ -413,8 +413,8 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
 
   // Dragging moves the nodes here; the drop is laid out by the editor and comes back as a new view.
   const [live, setLive] = useState(nodes);
-  /** A drag: the dragged ids (with what they carry), where the dragged ones started, and for snapping their box and the boxes around. */
-  const drag = useRef<{ ids: Set<string>; start: Map<string, { x: number; y: number }>; box?: Box; others: Box[] } | undefined>(undefined);
+  /** A drag: the dragged ids (with what they carry), where the dragged ones started, and for snapping their box, the boxes around and the connections to them. */
+  const drag = useRef<{ ids: Set<string>; start: Map<string, { x: number; y: number }>; box?: Box; others: Box[]; links: Link[] } | undefined>(undefined);
   // Snapping (draw.io, Figma): smart guides always, the grid when it is on; Alt held while dragging turns both off.
   const [grid, setGrid] = useState(() => typeof localStorage !== 'undefined' && localStorage.getItem('abstractify.grid') === 'on');
   const toggleGrid = useCallback(() => setGrid((g) => (localStorage.setItem('abstractify.grid', g ? 'off' : 'on'), !g)), []);
@@ -471,7 +471,8 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
     const dx = first.position!.x + (base?.x ?? 0) - s0.x;
     const dy = first.position!.y + (base?.y ?? 0) - s0.y;
     const box = { ...d.box!, x: d.box!.x + dx, y: d.box!.y + dy };
-    const snap = snapBox(box, d.others, 6 / flow.getZoom(), grid ? GRID : undefined);
+    const links = d.links.map((l) => ({ ...l, mine: { x: l.mine.x + dx, y: l.mine.y + dy } }));
+    const snap = snapBox(box, d.others, 6 / flow.getZoom(), grid ? GRID : undefined, links);
     for (const m of moves) {
       m.position = { x: m.position!.x + snap.dx, y: m.position!.y + snap.dy };
       if (m.positionAbsolute) m.positionAbsolute = { x: m.positionAbsolute.x + snap.dx, y: m.positionAbsolute.y + snap.dy };
@@ -800,7 +801,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
           const box = boxes.length === dragging.length && boxes.length ? union(boxes) : undefined;
           // Line up with anything shown but what moves and the frames it sits in (their padding is not a line to keep).
           const others = boxesAround(dragging.map((d) => d.id));
-          drag.current = { ids, start, box, others };
+          drag.current = { ids, start, box, others, links: view.sequence ? [] : linksOf(view.edges, ids) };
           actions?.hover(undefined);
           void node;
         }}

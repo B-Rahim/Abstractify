@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GRID, snapBox, snapResize } from '../src/snap';
+import { GRID, linksOf, snapBox, snapResize } from '../src/snap';
 
 const other = { x: 100, y: 100, width: 140, height: 50 };
 
@@ -88,5 +88,46 @@ describe('snapResize', () => {
     expect(snapResize({ x: 0, y: 0, width: 150, height: 50 }, start, [other], 6, GRID, min).box.width).toBe(154);
     // The bottom edge at 25 would snap to 20, under the minimum 24: it stays.
     expect(snapResize({ x: 0, y: 0, width: 100, height: 25 }, start, [{ x: 500, y: 10, width: 10, height: 10 }], 6, undefined, min).box.height).toBe(25);
+  });
+});
+
+describe('snapping to a straight connection', () => {
+  // From a quarter along the bottom of `other` (135, 150) down to the middle of a box's top.
+  const edge = { source: 'o', target: 'm', points: [{ x: 135, y: 150 }, { x: 135, y: 225 }, { x: 180, y: 225 }, { x: 180, y: 300 }] };
+  const box = { x: 130, y: 300, width: 100, height: 40 };
+  const at = (dx: number, dy = 0) => {
+    const links = linksOf([edge], new Set(['m'])).map((l) => ({ ...l, mine: { x: l.mine.x + dx, y: l.mine.y + dy } }));
+    return snapBox({ ...box, x: box.x + dx, y: box.y + dy }, [other], 6, undefined, links);
+  };
+
+  it('goes to where the ends meet, and shows the line', () => {
+    const s = at(-41); // the ends are 4 apart; no edges or centres line up there
+    expect(s.dx).toBe(-4);
+    expect(s.guides).toEqual([{ axis: 'x', at: 135, from: 150, to: 300 }]);
+  });
+
+  it('wins over a closer line-up of the boxes', () => {
+    const near = { x: 91, y: 500, width: 30, height: 20 };
+    const links = linksOf([edge], new Set(['m'])).map((l) => ({ ...l, mine: { ...l.mine, x: l.mine.x - 40 } }));
+    expect(snapBox({ ...box, x: 90 }, [other, near], 6, undefined, links).dx).toBe(-5);
+    expect(snapBox({ ...box, x: 90 }, [other, near], 6).dx).toBe(1);
+  });
+
+  it('works from either end, and sideways', () => {
+    const sideways = { source: 'm', target: 'o', points: [{ x: 0, y: 10 }, { x: 40, y: 10 }, { x: 40, y: 13 }, { x: 80, y: 13 }] };
+    expect(linksOf([sideways], new Set(['m']))).toEqual([{ axis: 'y', mine: { x: 0, y: 10 }, theirs: { x: 80, y: 13 }, dir: 1 }]);
+  });
+
+  it('is off once the box is past the other end', () => {
+    expect(at(-41, -400).dx).toBe(0);
+  });
+
+  it('leaves out lines that cannot be straight', () => {
+    const corner = { ...edge, points: [{ x: 135, y: 150 }, { x: 135, y: 320 }, { x: 130, y: 320 }] };
+    const back = { ...edge, points: [{ x: 135, y: 150 }, { x: 135, y: 400 }, { x: 180, y: 400 }, { x: 180, y: 340 }] };
+    const byHand = { ...edge, bends: [{ x: 135, y: 225 }] };
+    expect(linksOf([corner, back, byHand], new Set(['m']))).toEqual([]);
+    expect(linksOf([edge], new Set(['m', 'o']))).toEqual([]);
+    expect(linksOf([edge], new Set(['x']))).toEqual([]);
   });
 });

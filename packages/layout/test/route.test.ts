@@ -115,3 +115,19 @@ describe('router', () => {
     expect(mid(b, pts.at(-1)!)).toBe(true);
   });
 });
+
+describe('ends that nearly meet', () => {
+  const route = (x: number) => {
+    const a = { x: 0, y: 0, width: 140, height: 50 };
+    const b = { x, y: 200, width: 121, height: 50 };
+    const port = (r: Rect, side: 'top' | 'bottom') => ({ rect: r, port: { x: r.x + r.width / 2, y: side === 'top' ? r.y : r.y + r.height, side } });
+    return routeEdges([{ id: 'e', source: port(a, 'bottom'), target: port(b, 'top'), obstacles: [] }]).get('e')!;
+  };
+  it('are joined by a straight line when half a pixel apart', () => {
+    expect(route(9)).toEqual([{ x: 70, y: 50 }, { x: 70, y: 200 }]);
+    expect(route(10)).toEqual([{ x: 70, y: 50 }, { x: 70, y: 200 }]);
+  });
+  it('keep their corners when further apart', () => {
+    expect(route(12)).toHaveLength(4);
+  });
+});

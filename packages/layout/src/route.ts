@@ -187,7 +187,22 @@ function routeOne(req: RouteRequest, opt: RouteOptions, used: Map<string, number
   const b = req.target.rect;
   const pad = 240;
   const win = { x0: Math.min(a.x, b.x) - pad, y0: Math.min(a.y, b.y) - pad, x1: Math.max(a.x + a.width, b.x + b.width) + pad, y1: Math.max(a.y + a.height, b.y + b.height) + pad };
-  return routeIn(req, opt, used, win) ?? routeIn(req, opt, used, undefined) ?? straight(req);
+  const pts = routeIn(req, opt, used, win) ?? routeIn(req, opt, used, undefined) ?? straight(req);
+  // A route from or to a hand-placed bend must end exactly on it.
+  return req.source.point || req.target.point ? pts : unjog(pts);
+}
+
+/**
+ * Two ends that miss each other by a pixel at most are drawn as one straight
+ * line. Boxes sit on whole pixels, so the middles of an odd and an even box
+ * can never agree exactly.
+ */
+function unjog(pts: Point[]): Point[] {
+  if (pts.length !== 4) return pts;
+  const [a, b, c, d] = pts as [Point, Point, Point, Point];
+  if (a.x === b.x && c.x === d.x && Math.abs(b.x - c.x) <= 1 && Math.sign(b.y - a.y) === Math.sign(d.y - c.y)) return [a, { x: a.x, y: d.y }];
+  if (a.y === b.y && c.y === d.y && Math.abs(b.y - c.y) <= 1 && Math.sign(b.x - a.x) === Math.sign(d.x - c.x)) return [a, { x: d.x, y: a.y }];
+  return pts;
 }
 
 type Window = { x0: number; y0: number; x1: number; y1: number };
