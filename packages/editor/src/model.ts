@@ -1,4 +1,4 @@
-import { applyEdits, buildProject, copyElements, type CopyResult, type Diagnostic, type EditOp, type EditResult, type Project, type SourceFile } from '@abstractify/core';
+import { applyEdits, buildProject, copyElements, throughPorts, type Connection, type CopyResult, type Diagnostic, type EditOp, type EditResult, type Endpoint, type Project, type SourceFile, type ThroughPorts } from '@abstractify/core';
 import { addArrow, applyIdDeltas, arrangeMoves, type Arrange, buildBundle, moveArrow, moveNodes, removeArrows, reorderNodes, resizeNode, setAnchor, setBends, type OrderChange, setArrowEnd, setArrowLook, upgradeSidecar, type Anchor, type ArrowEnd, type ArrowLook, type NodeMove, type Sidecar, type View, type ViewerBundle } from '@abstractify/layout';
 import type { Change, LayoutFor, Snapshot, WriteResult } from './api';
 
@@ -31,11 +31,20 @@ interface Step {
   file: string;
   text: string;
   layout: Sidecar | undefined;
+  /** The other files the same change touched (a port added to a module elsewhere, ADR-0033). */
+  also?: { file: string; text: string; layout: Sidecar | undefined }[];
   /** What the change was, for the status line ("added Cache"). */
   label: string;
   /** Repeated changes of one kind (typing, arrow-key nudges): steps close together merge into one. */
   merge?: 'typing' | 'nudge';
   at: number;
+}
+
+export interface EditOptions {
+  /** What the change was, for the status line and Undo. */
+  status?: string;
+  place?: (r: Extract<EditResult, { ok: true }>) => Placement | undefined;
+  setup?: { file: string; ops: EditOp[] }[];
 }
 
 /** Undo steps kept; older ones are forgotten. */
@@ -271,20 +280,24 @@ export class EditorModel {
       if (this.state) this.publish({ ...this.state, status: verb === 'undid' ? 'nothing to undo' : 'nothing to redo' });
       return undefined;
     }
-    to.push(this.stepOf(step.file, step.label));
-    this.putText(step.file, step.text, step.layout);
+    const also = step.also ?? [];
+    to.push(this.stepOf(step.file, step.label, undefined, also.map((a) => a.file)));
+    // What the file uses from the others is there before it, and goes after it.
+    const files = verb === 'undid' ? [step, ...also] : [...also, step];
+    for (const f of files) this.putText(f.file, f.text, f.layout);
     // Drops still waiting to be placed belong to the change being taken back or redone.
-    this.pending = this.pending.filter((p) => p.file !== step.file);
+    this.pending = this.pending.filter((p) => !files.some((f) => f.file === p.file));
     void this.rebuild(`${verb} ${step.label}`);
     return { file: step.file, label: step.label };
   }
 
-  private stepOf(file: string, label: string, merge?: Step['merge']): Step {
-    return { file, text: this.files.get(file) ?? '', layout: this.sidecars[file], label, ...(merge ? { merge } : {}), at: Date.now() };
+  private stepOf(file: string, label: string, merge?: Step['merge'], also: string[] = []): Step {
+    const was = (f: string) => ({ file: f, text: this.files.get(f) ?? '', layout: this.sidecars[f] });
+    return { ...was(file), ...(also.length ? { also: also.map(was) } : {}), label, ...(merge ? { merge } : {}), at: Date.now() };
   }
 
   /** Remembers a file as it is now, before a change: Undo comes back here. A new change clears Redo. */
-  private record(file: string, label: string, merge?: Step['merge']): void {
+  private record(file: string, label: string, merge?: Step['merge'], also: string[] = []): void {
     const top = this.undoSteps[this.undoSteps.length - 1];
     const now = Date.now();
     this.redoSteps = [];
@@ -292,14 +305,15 @@ export class EditorModel {
       top.at = now; // one step for a run of keys: its start is what Undo comes back to
       return;
     }
-    this.undoSteps.push(this.stepOf(file, label, merge));
+    this.undoSteps.push(this.stepOf(file, label, merge, also));
     if (this.undoSteps.length > HISTORY_LIMIT) this.undoSteps.shift();
   }
 
   /** Someone else changed this file (disk, another tab, a refused save): undoing past that would overwrite them. */
   private forget(file: string): void {
-    this.undoSteps = this.undoSteps.filter((s) => s.file !== file);
-    this.redoSteps = this.redoSteps.filter((s) => s.file !== file);
+    const other = (s: Step) => s.file !== file && !s.also?.some((a) => a.file === file);
+    this.undoSteps = this.undoSteps.filter(other);
+    this.redoSteps = this.redoSteps.filter(other);
   }
 
   /**
@@ -370,23 +384,36 @@ export class EditorModel {
   /**
    * Applies canvas edits to one diagram file: the text changes at once (and is
    * saved), the layout follows renamed and moved elements, and `place` puts
-   * new or re-parented nodes where they were dropped.
+   * new or re-parented nodes where they were dropped. `setup` holds edits it
+   * needs first, possibly in other files: all or nothing, and one undo step.
    */
-  edit(file: string, ops: EditOp[], opts: { status?: string; place?: (r: Extract<EditResult, { ok: true }>) => Placement | undefined } = {}): EditResult {
+  edit(file: string, ops: EditOp[], opts: EditOptions = {}): EditResult {
     this.flushTyping(); // the panel's last keys decide whether the text parses
     if (this.state?.stale.length) return { ok: false, error: 'Fix the syntax error first: editing is paused while a file does not parse.' };
     const text = this.files.get(file);
     if (text === undefined) return { ok: false, error: `no file ${file}` };
-    const files = [...this.files].map(([f, t]) => ({ file: f, text: t }));
-    const r = applyEdits({ ...this.snap.project, files }, file, ops);
-    if (!r.ok) {
-      if (this.state) this.publish({ ...this.state, status: r.error });
-      return r;
+    const files = new Map(this.files);
+    const layouts = new Map<string, Sidecar | undefined>();
+    const apply = (f: string, o: EditOp[]): EditResult => {
+      const done = applyEdits({ ...this.snap.project, files: [...files].map(([name, t]) => ({ file: name, text: t })) }, f, o);
+      if (done.ok) {
+        const sc = layouts.has(f) ? layouts.get(f) : this.sidecars[f];
+        files.set(f, done.text);
+        layouts.set(f, sc && applyIdDeltas(sc, done.idDeltas, done.connectionDeltas));
+      } else if (this.state) this.publish({ ...this.state, status: done.error });
+      return done;
+    };
+    for (const s of opts.setup ?? []) {
+      const done = apply(s.file, s.ops);
+      if (!done.ok) return done;
     }
-    if (!r.changed && r.text === text) return r;
-    this.record(file, opts.status ?? 'an edit');
-    const sc = this.sidecars[file];
-    this.putText(file, r.text, sc && applyIdDeltas(sc, r.idDeltas, r.connectionDeltas));
+    const r = apply(file, ops);
+    if (!r.ok) return r;
+    if (!r.changed && files.get(file) === text && layouts.size === 1) return r;
+    // The others first: this file may use what they gained.
+    const others = [...layouts.keys()].filter((f) => f !== file);
+    this.record(file, opts.status ?? 'an edit', undefined, others);
+    for (const f of [...others, file]) this.putText(f, files.get(f)!, layouts.get(f));
     // Drops still waiting to be placed follow renames and moves.
     const follow = (id: string) => (id in r.idDeltas ? r.idDeltas[id] : id);
     const followConn = (id: string) => (id in r.connectionDeltas ? r.connectionDeltas[id] : id);
@@ -403,6 +430,12 @@ export class EditorModel {
     const place = opts.place?.(r);
     void this.rebuild(opts.status ?? 'edited', place ? { file, ...place } : undefined);
     return r;
+  }
+
+  /** How a line between two parts is written when one is inside a module: through its ports (nothing changes). */
+  throughPorts(file: string, from: Endpoint, to: Endpoint, direction?: Connection['direction'], picked?: { from?: string; to?: string }): ThroughPorts {
+    this.flushTyping();
+    return throughPorts({ ...this.snap.project, files: [...this.files].map(([f, t]) => ({ file: f, text: t })) }, file, from, to, direction, picked);
   }
 
   /** The elements at `paths` of `file` as DSL text, for a later `paste` edit (nothing changes). */

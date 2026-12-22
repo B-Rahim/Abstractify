@@ -296,6 +296,8 @@ select.p-input { padding: 0 4px; }
 .quick-picker button.quick-rel { grid-column: 1 / -1; width: auto; height: 28px; display: flex; justify-content: flex-start; gap: 8px; padding: 0 6px; color: var(--ink, inherit); font-size: 12.5px; }
 .quick-picker button.quick-rel:last-of-type { margin-bottom: 6px; }
 /* What a line means (UML): pictures with plain names. */
+.canvas-notice { position: absolute; left: 0; right: 0; bottom: 44px; z-index: 30; display: grid; place-items: center; pointer-events: none; }
+.canvas-notice span { max-width: min(520px, calc(100% - 120px)); padding: 8px 14px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 10px 30px rgb(0 0 0 / 25%); font-size: 13px; }
 .relation-picker { position: fixed; z-index: 50; display: grid; gap: 1px; padding: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 10px 30px rgb(0 0 0 / 25%); }
 .relation-picker .rp-title { font-size: 12px; color: var(--muted); padding: 2px 6px 6px; }
 .relation-picker button { display: flex; align-items: center; gap: 10px; height: 31px; padding: 0 6px; border: 0; border-radius: 5px; background: none; color: inherit; font-size: 13px; text-align: start; cursor: pointer; }
