@@ -6,7 +6,7 @@ import type { Sidecar, SidecarView } from './index.js';
 import { fitArrows } from './arrows.js';
 import { forgetFolds, forgetRoutes, hiddenIds, type Fold } from './fold.js';
 import { anchorable, portOnBorder, withRoutes } from './reconcile.js';
-import { labelAnchor, simplify } from './route.js';
+import { labelAnchor, unkink } from './route.js';
 import type { Anchor, ArrowEnd, View, ViewEdge, ViewNode, ViewPort } from './types.js';
 
 /** Frame padding; matches FRAME_OPTIONS in elk.ts. */
@@ -158,8 +158,8 @@ export function setAnchor(sidecar: Sidecar, viewId: string, edgeId: string, end:
 
 /**
  * Shapes an edge's route by hand (ADR-0024): `points` is the whole route as
- * drawn, ends included, orthogonal. It is kept as drawn; its inner corners are
- * stored as the bends. `undefined` drops the bends and routes it again.
+ * drawn, ends included, orthogonal. It is kept as drawn, but for kinks of a few
+ * pixels; its inner corners are stored as the bends. `undefined` drops the bends and routes it again.
  */
 export function setBends(sidecar: Sidecar, viewId: string, edgeId: string, points: { x: number; y: number }[] | undefined): Sidecar {
   const entry = sidecar.views[viewId];
@@ -167,7 +167,7 @@ export function setBends(sidecar: Sidecar, viewId: string, edgeId: string, point
   if (!entry || !edge) return sidecar;
   const changed: ViewEdge = { ...edge };
   if (points) {
-    const route = simplify(points.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) })));
+    const route = unkink(points.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) })));
     if (route.length < 2) return sidecar;
     changed.points = route;
     if (route.length > 2) changed.bends = route.slice(1, -1);

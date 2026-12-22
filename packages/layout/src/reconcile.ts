@@ -14,7 +14,7 @@
  * Routes whose ends did not move, and that no node now covers, are kept; the
  * others are routed again around the nodes (route.ts).
  */
-import { routeEdges, labelAnchor, simplify, type Point, type Rect, type RouteEnd, type RouteRequest, type Side } from './route.js';
+import { routeEdges, labelAnchor, simplify, unkink, type Point, type Rect, type RouteEnd, type RouteRequest, type Side } from './route.js';
 import type { Anchor, View, ViewEdge, ViewNode, ViewPort } from './types.js';
 import type { ViewGraph } from './views.js';
 
@@ -412,8 +412,9 @@ export function withRoutes(input: View, prev: View | undefined, force: ReadonlyS
     const k = kept.get(original.id);
     if (k) return k;
     const e = trimmed.get(original.id)!;
-    const points = e.bends?.length ? simplify([...routes.get(`${e.id}\0head`)!, ...e.bends.slice(1, -1), ...routes.get(`${e.id}\0tail`)!]) : routes.get(e.id)!;
-    const out: ViewEdge = { ...e, points };
+    const routed = e.bends?.length ? simplify([...routes.get(`${e.id}\0head`)!, ...e.bends.slice(1, -1), ...routes.get(`${e.id}\0tail`)!]) : routes.get(e.id)!;
+    const out = withoutKinks({ ...e, points: routed });
+    const points = out.points;
     if (e.labelBox) {
       const m = labelAnchor(points);
       out.labelBox = { ...e.labelBox, x: Math.round(m.x - e.labelBox.width / 2), y: Math.round(m.y - e.labelBox.height / 2) };
@@ -432,6 +433,15 @@ export function withRoutes(input: View, prev: View | undefined, force: ReadonlyS
   const size = (want: number, was: number | undefined) => (was !== undefined && was >= want && was <= want + MARGIN ? was : want + MARGIN);
   const { x: _x, y: _y, ...rest } = view;
   return { ...rest, ...(ox ? { x: ox } : {}), ...(oy ? { y: oy } : {}), edges, width: size(need.w, (prev?.x ?? 0) === ox ? prev?.width : undefined), height: size(need.h, (prev?.y ?? 0) === oy ? prev?.height : undefined) };
+}
+
+/** A shaped route brought (nearly) in line loses its kinks; once straight, it is an ordinary line again. */
+export function withoutKinks(e: ViewEdge): ViewEdge {
+  if (!e.bends?.length) return e;
+  const points = unkink(e.points);
+  if (points.length === e.points.length && points.length > 2) return e;
+  const { bends: _, ...rest } = e;
+  return { ...rest, points, ...(points.length > 2 ? { bends: points.slice(1, -1) } : {}) };
 }
 
 const rectOf = (n: { x: number; y: number; width: number; height: number }): Rect => ({ x: n.x, y: n.y, width: n.width, height: n.height });

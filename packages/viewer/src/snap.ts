@@ -91,19 +91,25 @@ export interface Link {
  * The connections between the nodes that move and those that stay which can
  * become straight: their ends are on facing sides. A move keeps the ends where
  * they are on their nodes, so this holds for the whole drag. A route shaped by
- * hand is left alone.
+ * hand stays as it is, so the end can also be in line with any part of it that
+ * runs the same way.
  */
 export function linksOf(edges: readonly { source: string; target: string; points: Point[]; bends?: Point[] }[], moving: ReadonlySet<string>): Link[] {
   return edges.flatMap((e): Link[] => {
-    if (moving.has(e.source) === moving.has(e.target) || e.bends?.length || e.points.length < 2) return [];
+    if (moving.has(e.source) === moving.has(e.target) || e.points.length < 2) return [];
     const pts = moving.has(e.source) ? e.points : [...e.points].reverse();
     const [mine, next] = [pts[0]!, pts[1]!];
-    const [theirs, before] = [pts[pts.length - 1]!, pts[pts.length - 2]!];
     const axis = mine.x === next.x ? 'x' : 'y';
     const { cross } = AXES[axis];
     const dir = Math.sign(next[cross] - mine[cross]);
-    if (!dir || theirs[axis] !== before[axis] || Math.sign(theirs[cross] - before[cross]) !== dir) return [];
-    return [{ axis, mine, theirs, dir }];
+    if (!dir) return [];
+    const out: Link[] = [];
+    // The parts that run on the way the end leaves; for a routed line, only its last: the rest is drawn anew.
+    for (let i = e.bends?.length ? 2 : pts.length - 2; i < pts.length - 1; i++) {
+      const [from, to] = [pts[i]!, pts[i + 1]!];
+      if (from[axis] === to[axis] && Math.sign(to[cross] - from[cross]) === dir) out.push({ axis, mine, theirs: i === pts.length - 2 ? to : from, dir });
+    }
+    return out;
   });
 }
 

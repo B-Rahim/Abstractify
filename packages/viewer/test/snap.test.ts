@@ -122,11 +122,18 @@ describe('snapping to a straight connection', () => {
     expect(at(-41, -400).dx).toBe(0);
   });
 
+  it('lines up with the parts of a route shaped by hand', () => {
+    // Down, 1 px aside, down, back, down: the middle part and the far end both run on the same way.
+    const points = [{ x: -65, y: -254 }, { x: -65, y: -190 }, { x: -66, y: -190 }, { x: -66, y: -116 }, { x: -65, y: -116 }, { x: -65, y: -44 }];
+    const shaped = { source: 'o', target: 'm', points, bends: points.slice(1, -1) };
+    expect(linksOf([shaped], new Set(['o'])).map((l) => l.theirs)).toEqual([points[2], points[5]]);
+    expect(linksOf([shaped], new Set(['m'])).map((l) => l.theirs)).toEqual([points[3], points[0]]);
+  });
+
   it('leaves out lines that cannot be straight', () => {
     const corner = { ...edge, points: [{ x: 135, y: 150 }, { x: 135, y: 320 }, { x: 130, y: 320 }] };
     const back = { ...edge, points: [{ x: 135, y: 150 }, { x: 135, y: 400 }, { x: 180, y: 400 }, { x: 180, y: 340 }] };
-    const byHand = { ...edge, bends: [{ x: 135, y: 225 }] };
-    expect(linksOf([corner, back, byHand], new Set(['m']))).toEqual([]);
+    expect(linksOf([corner, back], new Set(['m']))).toEqual([]);
     expect(linksOf([edge], new Set(['m', 'o']))).toEqual([]);
     expect(linksOf([edge], new Set(['x']))).toEqual([]);
   });

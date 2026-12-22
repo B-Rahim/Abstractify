@@ -25,7 +25,7 @@ import {
 } from '@xyflow/react';
 import { toPng, toSvg } from 'html-to-image';
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { segmentHandles, slideSegment, type Pt } from './bends';
+import { segmentHandles, slideSegment, snapSegment, type Pt } from './bends';
 import { cramped, GAP, handlesOf } from './selection';
 import { GRID, linksOf, snapBox, snapResize, type Box, type Gap, type Guide, type Link } from './snap';
 import { dropParent, key, type Anchor, type Arrow, type ConnectionInfo, type ElementInfo, type View, type ViewNode, type ViewerBundle } from './data';
@@ -1656,8 +1656,8 @@ function EdgeEnds({ edge, start, dragging }: { edge: View['edges'][number] | und
 /**
  * Handles in the middle of the selected edge's segments (draw.io): drag one
  * sideways to slide that segment. The route is drawn as it would be while
- * dragging, and stored on release (ADR-0024). With the grid on, the segment
- * lands on a grid line.
+ * dragging, and stored on release (ADR-0024). The segment goes in line with the
+ * rest of the route when near; otherwise, with the grid on, to a grid line.
  */
 function SegmentHandles({ edge, pointer, grid, onPreview, onDone }: { edge: View['edges'][number] | undefined; pointer: (e: { clientX: number; clientY: number }) => Pt; grid: boolean; onPreview: (id: string, pts: Pt[] | undefined) => void; onDone: (id: string, pts: Pt[]) => void }) {
   const { zoom } = useViewport();
@@ -1675,24 +1675,28 @@ function SegmentHandles({ edge, pointer, grid, onPreview, onDone }: { edge: View
     let pts: Pt[] | undefined;
     setDragging(k);
     const move = (m: PointerEvent) => {
+      if (m.pointerId !== e.pointerId) return;
       const p = pointer(m);
       let to = at + (vertical ? p.x - start.x : p.y - start.y);
-      if (grid) to = Math.round(to / GRID) * GRID;
+      // In line with the rest of the route first, then the grid; Alt turns both off, as for shapes.
+      if (!m.altKey) to = snapSegment(base, k, to, 6 / zoom) ?? (grid ? Math.round(to / GRID) * GRID : to);
       const by = Math.round(to - at);
       pts = by ? slideSegment(base, k, by) : undefined;
       onPreview(edge.id, pts);
     };
-    const up = () => {
-      el.removeEventListener('pointermove', move);
-      el.removeEventListener('pointerup', up);
-      el.removeEventListener('pointercancel', up);
+    const up = (m: PointerEvent) => {
+      if (m.pointerId !== e.pointerId) return;
+      removeEventListener('pointermove', move);
+      removeEventListener('pointerup', up);
+      removeEventListener('pointercancel', up);
       setDragging(undefined);
       if (pts) onDone(edge.id, pts);
       else onPreview(edge.id, undefined);
     };
-    el.addEventListener('pointermove', move);
-    el.addEventListener('pointerup', up);
-    el.addEventListener('pointercancel', up);
+    // On the window: the handle itself goes away when its segment joins the ones next to it.
+    addEventListener('pointermove', move);
+    addEventListener('pointerup', up);
+    addEventListener('pointercancel', up);
   };
   return (
     <ViewportPortal>
