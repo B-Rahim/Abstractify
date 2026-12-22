@@ -292,8 +292,15 @@ Order rationale: [ADR-0017](./adr/0017-viewer-before-editor.md).
 Planned 2026-12-20, after the M2 tag. Each slice is a branch, reviewed and tested, merged with a demo.
 
 1. **Copy, paste and duplicate** in the editor (Ctrl+C, Ctrl+V, Ctrl+D, Ctrl+X). The clipboard holds the selected elements as DSL text, with the connections between them, their tags and inline style, plus their sizes and relative positions. Pasting goes into the view on screen (at the pointer, or offset when it would cover the original), may cross containers and files, gives new ids from the names, and is one undo step. Plain DSL text copied from anywhere else pastes too, so an agent's snippet can be dropped onto the canvas. *Done 2026-12-20 (#46): `copyElements` and the `paste` edit op in core; Cut, Copy, Paste here and Duplicate in the editor's keys and right-click menu. Paste goes at the pointer, inside the frame there; without a pointer, beside the originals. Parts inside a pasted container are laid out afresh (their hand-made positions are not copied yet).*
-2. **MCP server for agents** (`abstractify mcp`, stdio). Tools to read the guide, list and read a project's diagrams and elements, check, and change the model through the same edit operations as the canvas (`applyEdits`). Writes go through the same versioned file path as `serve`, so an editor that is open shows the agent's changes live, and they never move pinned elements ([ADR-0018](./adr/0018-agent-edits-never-move-pinned-elements.md)). Demo: an agent edits a diagram while it is open in the editor.
+2. **MCP server for agents**: moved to Later on 2026-12-22 (#28).
 3. **Export pictures**: SVG, PNG and PDF of one view or every view, from the CLI (`abstractify export --format`) and from an Export button in the editor. A short prototype first: how to rasterize to PNG and PDF without a browser in the CLI, with the same fonts as on screen.
+
+**Next slices** (decided by the user on 2026-12-22, after a look at DrillFlow, see [the notes](./research/drillflow.md)). The concrete UI of each is agreed before it is built.
+
+- **Presentation mode** (#50): walk through a diagram one step at a time, the current shape lit and the rest dimmed. A shape with contents is followed by the steps inside it. In the editor and in the exported HTML viewer.
+- **Import that creates levels** (#51): File > Import for Mermaid and draw.io. Subgraphs, containers and linked pages become containers that can be opened; the import then lists what could not be carried over.
+- **Open in place** (#24): one click opens a container where it is, neighbours move aside, one undo restores everything ([ADR-0011](./adr/0011-expand-in-place-push-vs-peek.md)). Lines go around the opened frame.
+- **Templates** (#52): starters in the New page dialog, from mixed domains, each at least two levels deep.
 
 **Shape palettes** (2026-12-20, the user's request, after draw.io's libraries and D2's shapes): the left panel offers shapes in palettes, Basic open and the others folded: Basic (the general shapes, D2's note and text), Advanced (draw.io's symbols, D2's step, callout and stored data), UML and Sequence. Tiles show pictures only; the name shows on hover and the search finds it. A shape may sit in several palettes under the name it has there (UML's "Use case" is an oval, "State" a rounded rectangle), so palettes add names, not copies (`SHAPE_CATEGORIES` in core). Sequence shapes are drawn by hand for now; a sequence layout (D2's `layout: sequence`) stays in "Later". Next palettes in view: Flowchart, Data (ER), Architecture (C4), Network; and a class box filled from its fields and methods, as D2's `shape: class`.
 
@@ -302,10 +309,10 @@ Planned 2026-12-20, after the M2 tag. Each slice is a branch, reviewed and teste
 ### Later
 
 - Copy/paste style, create tag style from this, select all of a kind or tag, multi-select editing of fields other than style. (Hover quick-add, override indicators with reset, and style for several selected elements are done.)
-- Push-neighbors expand. (Manual connection bends, fixed attachment points, smart guides and Tidy up are done.)
-- Detach instance and detach style, templates, tag filtering in the viewer, net tracing across levels.
+- Detach instance and detach style, tag filtering in the viewer, net tracing across levels.
 - Sequence diagrams as views over the same elements (element paths are already stable for this).
-- Comments and review, real-time collaboration, icons, D2/Mermaid import, a VS Code extension, one-key tools.
+- Comments and review, real-time collaboration, icons, D2 import, a VS Code extension, one-key tools.
+- **MCP server for agents** (#28) (`abstractify mcp`, stdio). Tools to read the guide, list and read a project's diagrams and elements, check, and change the model through the same edit operations as the canvas (`applyEdits`). Writes go through the same versioned file path as `serve`, so an editor that is open shows the agent's changes live, and they never move pinned elements ([ADR-0018](./adr/0018-agent-edits-never-move-pinned-elements.md)). Demo: an agent edits a diagram while it is open in the editor. Lessons from DrillFlow's server are in [the notes](./research/drillflow.md).
 
 ## Testing decisions
 
