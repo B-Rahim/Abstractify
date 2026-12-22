@@ -84,7 +84,7 @@
 
 /* The viewer's details card, docked. */
 .properties .details { position: static; width: auto; max-height: none; padding: 12px; border: 0; border-radius: 0; box-shadow: none; overflow: visible; font-size: 12px; background: none; }
-.properties .details :is(.fold, .d-source) { margin-inline: -12px; padding-inline: 12px; }
+.properties .details .fold { margin-inline: -12px; padding-inline: 12px; }
 .properties .d-title { font-size: 13px; }
 .properties .d-kind, .properties .d-path { font-size: 11px; }
 .empty-props .muted { color: var(--muted); margin-top: 12px; }

@@ -17,3 +17,4 @@ Every colour is a `light-dark()` pair in the viewer's `styles.css`. The sheet is
 
 - The theme and the canvas are in the View menu, and, since 2026-12-22 at the user's request, also one click away in the top bar, left of the search: a sun or moon for the frame, and Canvas for the sheet. The system's theme is in the menu only.
 - The pointer and zoom go to the status bar through a store of their own (`StatusBar.tsx`), so moving the mouse redraws nothing else.
+- **A shape is named by its label only** (2026-12-22, the user's request). Its kind or module, its id and the line of text it comes from are not shown on the block, in Hierarchy, in search results or in Properties: they mostly repeated the label. The technology stays, as the user wrote it. The names are in the DSL text.

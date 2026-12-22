@@ -1128,7 +1128,6 @@ function NodeBody({ id, data, width: liveW, height: liveH }: NodeProps<Node<Node
         {collapse}
         <div className="frame-title">
           {label(node.label, 'frame-label', textLook(style))}
-          {kindText(info) && <span className="frame-kind">{kindText(info)}</span>}
           {interactive && node.drillable && node.id !== viewId && (
             <button className="icon-btn" title="Open this level" onClick={(e) => (e.stopPropagation(), actions?.open(node.id))}>
               <OpenIcon />
@@ -1153,7 +1152,8 @@ function NodeBody({ id, data, width: liveW, height: liveH }: NodeProps<Node<Node
   // A class box with rows: its parts come from the layout (ADR-0026). Without rows it stays the classic empty box.
   const box = node.role === 'element' ? info?.classBox : undefined;
   const silent = SILENT_SHAPES.has(shape) && editing?.renaming !== node.id;
-  const sub = [kindText(info), info?.tech].filter(Boolean).join(' · ');
+  // Under the label only the technology, which the user wrote: a kind's or module's name mostly repeats the label (ADR-0034).
+  const sub = info?.tech;
   const textStyle: React.CSSProperties = {
     paddingTop: ins.top,
     paddingBottom: ins.bottom,
@@ -1458,13 +1458,6 @@ function RenameBox({ initial, typed, onDone }: { initial: string; typed?: string
       onBlur={(e) => finish(e.currentTarget.value)}
     />
   );
-}
-
-/** Library kinds and modules carry meaning; core shape names ("Rectangle") are noise. */
-function kindText(info: ElementInfo | undefined): string | undefined {
-  if (!info) return undefined;
-  if (info.instanceOf) return info.kindLabel;
-  return info.library ? info.kindLabel : undefined;
 }
 
 /** D2's `font` names, as the canvas draws them; any other value is used as a CSS font family. */

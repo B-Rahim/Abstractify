@@ -551,7 +551,6 @@ export function ConnectionProperties({ conn, style, tagStyles, fromLabel, toLabe
           <h2 className="d-title p-conn-title">
             {fromLabel} {arrow} {toLabel}
           </h2>
-          <code className="d-path">{id}</code>
         </div>
         <button className="text-btn" onClick={onClose} aria-label="Close details">
           ✕
@@ -565,9 +564,6 @@ export function ConnectionProperties({ conn, style, tagStyles, fromLabel, toLabe
           ]}
         />
       </div>
-      <p className="d-source">
-        Defined in <code>{conn.span.file}:{conn.span.line}</code>
-      </p>
     </aside>
   );
 }
@@ -591,9 +587,7 @@ export function ArrowProperties({ arrow, onLook, onDelete, onClose }: { arrow: {
     <aside className="details" aria-label="Arrow">
       <div className="d-head">
         <div>
-          <div className="d-kind">Arrow</div>
           <h2 className="d-title">{arrow.label || 'Arrow'}</h2>
-          <code className="d-path">{arrow.id}</code>
         </div>
         <button className="text-btn" onClick={onClose} aria-label="Close details">
           ✕
