@@ -1,12 +1,45 @@
 #!/usr/bin/env node
 import { Command } from 'commander';
 import { check, exportHtml, fmt, guideText } from './commands.js';
+import { edit, view } from './open.js';
 import { serve } from './serve.js';
 
+function fail(e: unknown): void {
+  console.error(e instanceof Error ? e.message : String(e));
+  process.exitCode = 1;
+}
+
 const program = new Command()
-  .name('abstractify')
+  .name('abstract')
   .description('Diagrams as code with drill-down: check, format, view and export Abstractify projects.')
   .version('0.0.1');
+
+program
+  .command('edit')
+  .description('open a project in the browser editor (Ctrl+C to stop)')
+  .argument('[dir]', 'project folder (holds abstractify.yml)', '.')
+  .option('-p, --port <port>', 'port (default: the first free one from 4100)')
+  .option('--no-open', 'do not open the browser')
+  .action(async (dir: string, opts: { port?: string; open: boolean }) => {
+    try {
+      await edit(dir, { port: opts.port === undefined ? undefined : Number(opts.port), open: opts.open });
+    } catch (e) {
+      fail(e);
+    }
+  });
+
+program
+  .command('view')
+  .description('open a project in the read-only viewer')
+  .argument('[dir]', 'project folder', '.')
+  .option('--no-open', 'write the page without opening the browser')
+  .action(async (dir: string, opts: { open: boolean }) => {
+    try {
+      process.exitCode = await view(dir, opts);
+    } catch (e) {
+      fail(e);
+    }
+  });
 
 program
   .command('check')
@@ -36,7 +69,7 @@ program
 
 program
   .command('serve')
-  .description('open the browser editor for a project; follows changes made on disk')
+  .description('run the browser editor on a fixed port without opening it (for scripts)')
   .argument('[dir]', 'project folder', '.')
   .option('-p, --port <port>', 'port', '4100')
   .option('--host <host>', 'host', '127.0.0.1')
@@ -44,8 +77,7 @@ program
     try {
       await serve(dir, { port: Number(opts.port), host: opts.host });
     } catch (e) {
-      console.error(e instanceof Error ? e.message : String(e));
-      process.exitCode = 1;
+      fail(e);
     }
   });
 

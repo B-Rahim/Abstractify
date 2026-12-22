@@ -10,21 +10,22 @@ Requires Node 24 and pnpm.
 
 ```powershell
 pnpm install
-pnpm --filter @abstractify/viewer build
-pnpm --filter @abstractify/editor build
-pnpm abs:dev check corpus/irrigation
-pnpm abs:dev serve corpus/irrigation
+pnpm build
+npm install -g ./packages/cli
+abstract edit corpus/irrigation
 ```
 
-Then open http://127.0.0.1:4100/ for the editor. Edit `corpus/irrigation/system.abs` in any editor and the canvas follows. The editor saves layouts next to the diagram (`system.layout.json`).
+`npm install -g` links the `abstract` command to this folder, so it works from anywhere; after changing the code, run `pnpm build` again. The editor opens in your browser. Edit `corpus/irrigation/system.abs` in any editor and the canvas follows. The editor saves layouts next to the diagram (`system.layout.json`).
 
 | Command | What it does |
 |---|---|
-| `abstractify check [dir]` | validate, with errors written for agents (exit code 1 on errors) |
-| `abstractify fmt [dir] [--check]` | rewrite files in canonical form |
-| `abstractify export [dir] [-o file]` | write one self-contained HTML viewer |
-| `abstractify serve [dir]` | open the browser editor on this computer; follows changes made on disk |
-| `abstractify guide` | print the [DSL guide for agents](packages/cli/guide.md) |
+| `abstract edit [dir] [--port n] [--no-open]` | open the editor in the browser, on the first free port from 4100 |
+| `abstract view [dir] [--no-open]` | open the read-only viewer in the browser; the project is not changed |
+| `abstract check [dir]` | validate, with errors written for agents (exit code 1 on errors) |
+| `abstract fmt [dir] [--check]` | rewrite files in canonical form |
+| `abstract export [dir] [-o file]` | write one self-contained HTML viewer |
+| `abstract serve [dir]` | run the editor on a fixed port without opening the browser (for scripts) |
+| `abstract guide` | print the [DSL guide for agents](packages/cli/guide.md) |
 
 ## Layout of the repo
 
@@ -34,7 +35,7 @@ Then open http://127.0.0.1:4100/ for the editor. Edit `corpus/irrigation/system.
 | `packages/layout` | views per container, ELK layout, layout sidecar, viewer bundle |
 | `packages/viewer` | React + React Flow viewer, built into one HTML file |
 | `packages/editor` | browser editor served by `abstractify serve`; shares the viewer's canvas |
-| `packages/cli` | the `abstractify` command |
+| `packages/cli` | the `abstract` command (`abstractify` works too) |
 | `corpus/` | benchmark systems in Abstractify, D2 and Mermaid; also the regression suite |
 | `docs/` | design, ADRs, research notes; vocabulary in [GLOSSARY.md](GLOSSARY.md) |
 

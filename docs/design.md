@@ -229,6 +229,7 @@ A single self-contained HTML file, read-only, rendered by the same components as
 
 ### CLI and agents
 
+- `abstract edit` and `abstract view` (added 2026-12-22): open the editor or the read-only viewer in the browser. `abstract` is the short name of the command; `abstractify` does the same.
 - `abstractify check`: validation, with errors written for agents.
 - `abstractify fmt`: canonical formatting.
 - `abstractify export`: the self-contained HTML viewer.
