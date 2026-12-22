@@ -91,7 +91,7 @@
 .editing .abs-point::after { transform: translate(-50%, -50%) rotate(-45deg); }
 .editing .react-flow__node:hover .abs-point, .react-flow__node .abs-point.connectingto, .react-flow__node .abs-point.connectingfrom { opacity: 1; }
 .react-flow__node .abs-point.connectingto::before, .react-flow__node .abs-point.connectingto::after { width: 13px; height: 2.4px; }
-/* A selected shape shows its handles instead (draw.io); its arrows still connect it. A frame or a module has no arrows: its points stay. */
+/* A selected shape shows its handles instead (draw.io); its arrows still connect it. A frame or a module with ports has no arrows: its points stay. */
 .editing:not(.aiming) .react-flow__node:has(.abs-selection):has(.abs-quick) .abs-point { opacity: 0; pointer-events: none; }
 /* While a connection is being drawn, every shape shows its points (they are the targets). */
 /* While an end is dragged: only the shape under the pointer shows its points (draw.io). */
@@ -193,6 +193,7 @@
 .react-flow__handle.abs-quick { display: grid; place-items: center; min-width: 0; min-height: 0; border: 0 !important; border-radius: 4px; background: transparent !important; color: var(--mark-dot); fill: currentColor; opacity: 0; pointer-events: none; cursor: pointer; z-index: 6; transition: opacity 0.1s; }
 .react-flow__handle.abs-quick .quick-hit { position: absolute; inset: 0; display: grid; place-items: inherit; justify-items: inherit; align-items: inherit; }
 .react-flow__handle.abs-quick svg { display: block; width: calc(18px / var(--qz, 1)); height: calc(18px / var(--qz, 1)); opacity: 0.35; }
+.react-flow__node:has(.abs-selection) .abs-quick svg { opacity: 0.85; } /* a selected shape hides its points: its arrows are the way to connect it */
 .react-flow__handle.abs-quick:hover svg { opacity: 1; }
 /* Each touches the shape's edge, so the pointer never leaves the shape on its way there; sizes are divided by the zoom (--qz). */
 .react-flow__handle.abs-quick-right, .react-flow__handle.abs-quick-left { width: calc(30px / var(--qz, 1)) !important; height: calc(24px / var(--qz, 1)) !important; top: 50% !important; transform: translate(0, -50%) !important; }
