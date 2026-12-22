@@ -498,7 +498,7 @@ function splitKey(key: string): [string, string | undefined] {
 
 function planEdit(idx: Index, op: EditOp): Plan {
   const none = { idDeltas: {}, dropped: [] };
-  if ('path' in op && idx.defs.has(op.path)) throw new EditError(`\`${op.path}\` is the module itself; change its parts, or its name in the text`);
+  if ('path' in op && op.op !== 'deleteElement' && idx.defs.has(op.path)) throw new EditError(`\`${op.path}\` is the module itself; change its parts, or its name in the text`);
   switch (op.op) {
     case 'addElement': {
       checkId(op.id);
@@ -801,8 +801,26 @@ function setConnectionAttribute(idx: Index, id: string, key: string, value: Attr
   return { text: splice(idx.text, edits), idDeltas: {}, dropped: droppedBy(idx, edits), expect: { kind: 'connection', id, field: key, value } };
 }
 
+/** Where a module is placed, project-wide: instances as written, not their copies inside other instances. */
+function placementsOf(project: Project, module: string): { label: string; file: string }[] {
+  return project.diagrams.flatMap((d) => {
+    const whole = withDefinitions(d);
+    const mirror = mirrored(whole);
+    return [...walkElements(whole.elements)].filter((e) => e.instanceOf === module && !mirror.path(e.path)).map((e) => ({ label: e.label, file: d.file }));
+  });
+}
+
 function deleteElement(idx: Index, path: string): Plan {
   const el = idx.element(path);
+  if (idx.defs.has(path)) {
+    // A module goes only when nothing places it: its instances would be left without a kind.
+    const uses = placementsOf(idx.project, path);
+    if (uses.length) {
+      const shown = uses.slice(0, 3).map((u) => `"${u.label}" in ${u.file}`).join(', ');
+      const more = uses.length > 3 ? ` and ${uses.length - 3} more` : '';
+      throw new EditError(`module \`${path}\` is still placed as ${shown}${more}; delete ${uses.length === 1 ? 'it' : 'them'} first`);
+    }
+  }
   const inside = (p: string) => p === path || p.startsWith(path + '.');
   const r = idx.stmtRange(el.node);
   const edits: Splice[] = [{ start: r.start, end: r.end, text: '' }];

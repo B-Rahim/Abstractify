@@ -725,10 +725,12 @@ export function App({ ws }: { ws: Workspace }) {
       return sum + (el ? countInside(el) : 0);
     }, 0);
     const what = paths.length === 1 ? (nodes.find((n) => n.element === paths[0])?.label ?? paths[0]) : `${paths.length} elements`;
-    if (inside > 0 && !confirm(`Delete ${what} and the ${inside} element${inside > 1 ? 's' : ''} inside ${paths.length === 1 ? 'it' : 'them'}?`)) return;
+    // A module still placed somewhere is refused by the edit, which says where: no question first.
+    const refused = paths.some((p) => elementOf(p)?.definition && Object.values(bundle.elements).some((e) => e.instanceOf === p));
+    if (inside > 0 && !refused && !confirm(`Delete ${what} and the ${inside} element${inside > 1 ? 's' : ''} inside ${paths.length === 1 ? 'it' : 'them'}?`)) return;
     const r = ws.edit(file, paths.map((path) => ({ op: 'deleteElement' as const, path })), { status: `deleted ${what}` });
     if (r.ok) follow(undefined);
-  }, [editing, selectedEdge, selectedArrow, view, ws, file, nodeOf, selection, current.view, diagramModel, follow]);
+  }, [editing, selectedEdge, selectedArrow, view, ws, file, nodeOf, elementOf, bundle, selection, current.view, diagramModel, follow]);
 
   /** The selected elements' paths, a part inside another selected one left out (it goes with it). */
   const selectedPaths = useCallback(() => {
