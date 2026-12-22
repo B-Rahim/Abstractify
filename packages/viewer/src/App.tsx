@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Canvas, OpenIcon } from './Canvas';
 import { Present } from './Present';
+import { Section } from './Section';
 import { presentationSteps } from './steps';
 import { key, readHash, writeHash, type ElementInfo, type Place, type ViewerBundle } from './data';
 
@@ -125,7 +126,7 @@ export function App({ bundle }: { bundle: ViewerBundle }) {
             </select>
           )}
         </div>
-        <nav className={`crumbs ${bundle.project === crumbs[0]?.label ? 'solo' : ''}`} aria-label="Breadcrumbs">
+        <nav className="crumbs" aria-label="Breadcrumbs">
           {crumbs.map((c, i) => (
             <span key={c.view} className="crumb-wrap">
               {i > 0 && <span className="crumb-sep">›</span>}
@@ -258,6 +259,10 @@ export function Search({ bundle, file, inputRef, onPick }: { bundle: ViewerBundl
 
   return (
     <div className="search">
+      <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+        <circle cx="7" cy="7" r="4.5" />
+        <path d="m10.5 10.5 3.5 3.5" />
+      </svg>
       <input
         id="search"
         ref={inputRef}
@@ -273,6 +278,7 @@ export function Search({ bundle, file, inputRef, onPick }: { bundle: ViewerBundl
         }}
         aria-label="Search parts"
       />
+      {!q && <kbd aria-hidden="true">Ctrl+K</kbd>}
       {results.length > 0 && (
         <ul className="results" role="listbox">
           {results.map((r, i) => (
@@ -341,26 +347,22 @@ export function Details({ info, bundle, file, canOpen, onOpen, onReveal, onClose
       )}
       {editor}
       {!editor && info.tech && (
-        <section>
-          <h3>Technology</h3>
+        <Section title="Technology">
           <p>{info.tech}</p>
-        </section>
+        </Section>
       )}
       {!editor && info.description && (
-        <section>
-          <h3>Description</h3>
+        <Section title="Description">
           <p className="d-desc">{info.description}</p>
-        </section>
+        </Section>
       )}
       {!editor && info.tags.length > 0 && (
-        <section>
-          <h3>Tags</h3>
+        <Section title="Tags">
           <p>{info.tags.map((t) => <span key={t} className="tag">{t}</span>)}</p>
-        </section>
+        </Section>
       )}
       {info.ports.length > 0 && (
-        <section>
-          <h3>Ports</h3>
+        <Section title="Ports">
           <ul className="d-list">
             {info.ports.map((p) => (
               <li key={p.id}>
@@ -368,11 +370,10 @@ export function Details({ info, bundle, file, canOpen, onOpen, onReveal, onClose
               </li>
             ))}
           </ul>
-        </section>
+        </Section>
       )}
       {(incoming.length > 0 || outgoing.length > 0) && (
-        <section>
-          <h3>Connections</h3>
+        <Section title="Connections">
           <ul className="d-list conns">
             {incoming.map((c) => (
               <li key={c.id}>
@@ -391,11 +392,10 @@ export function Details({ info, bundle, file, canOpen, onOpen, onReveal, onClose
               </li>
             ))}
           </ul>
-        </section>
+        </Section>
       )}
       {!editor && meta.length > 0 && (
-        <section>
-          <h3>Metadata</h3>
+        <Section title="Metadata">
           <dl className="meta">
             {meta.map(([k, v]) => (
               <div key={k}>
@@ -404,17 +404,16 @@ export function Details({ info, bundle, file, canOpen, onOpen, onReveal, onClose
               </div>
             ))}
           </dl>
-        </section>
+        </Section>
       )}
       {!editor && info.link && (
-        <section>
-          <h3>Link</h3>
+        <Section title="Link">
           <p>
             <a href={info.link} target="_blank" rel="noreferrer">
               {info.link}
             </a>
           </p>
-        </section>
+        </Section>
       )}
       <p className="d-source">
         Defined in <code>{info.source.file}:{info.source.line}</code>

@@ -26,7 +26,7 @@ import {
 import { toPng, toSvg } from 'html-to-image';
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { segmentHandles, slideSegment, type Pt } from './bends';
-import { cramped, handlesOf } from './selection';
+import { cramped, GAP, handlesOf } from './selection';
 import { GRID, snapBox, snapResize, type Box, type Gap, type Guide } from './snap';
 import { dropParent, key, type Anchor, type Arrow, type ConnectionInfo, type ElementInfo, type View, type ViewNode, type ViewerBundle } from './data';
 import { labelInsets, ShapeOutline, SILENT_SHAPES } from './shapes';
@@ -267,8 +267,16 @@ export interface CanvasHandle {
   fit(): void;
   grid(): boolean;
   toggleGrid(): void;
-  /** The whole view as a picture (a data URL), on the theme's background; selection marks left out. */
+  /** The whole view as a picture (a data URL), on the sheet's background; selection marks left out. */
   image(format: 'svg' | 'png'): Promise<string | undefined>;
+}
+
+/** What a status bar shows of the canvas. `at`: the pointer, in view coordinates, while it is over the canvas. */
+export interface CanvasStatus {
+  zoom: number;
+  /** The grid's step, when the grid is on. */
+  grid: number | undefined;
+  at: { x: number; y: number } | undefined;
 }
 
 /** What a presentation step lights: one shape (with its contents), one connection, or everything. */
@@ -290,6 +298,10 @@ export interface CanvasProps {
   editing?: CanvasEditing | undefined;
   /** Filled in while the canvas is shown: zoom, grid, the middle, a picture of it. */
   handle?: { current: CanvasHandle | undefined } | undefined;
+  /** Told of every zoom and pointer move: must not redraw the canvas. */
+  onStatus?: ((s: Partial<CanvasStatus>) => void) | undefined;
+  /** The app's own buttons in the tool strip, between the grid and Fit. */
+  tools?: React.ReactNode;
 }
 
 export function Canvas(props: CanvasProps) {
@@ -303,7 +315,7 @@ export function Canvas(props: CanvasProps) {
 const nodeTypes = { abs: memo(AbsNode) };
 const edgeTypes = { abs: memo(AbsEdge) };
 
-function CanvasInner({ bundle, view, selected, hovered, interactive = true, actions, centerOn, spotlight, editing, handle }: CanvasProps) {
+function CanvasInner({ bundle, view, selected, hovered, interactive = true, actions, centerOn, spotlight, editing, handle, onStatus, tools }: CanvasProps) {
   const flow = useReactFlow();
   // Embedded in another page, the wheel scrolls that page until the reader
   // clicks into the canvas (as embedded maps do); pinch and Ctrl+wheel still zoom.
@@ -633,8 +645,8 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
   /** Fit the view; one with no shapes yet (a sequence with only a frame) fits its own size. */
   const fitAll = (duration = 0) => {
     const v = latest.current;
-    // While editing, a container at the top or right has its open/close button outside its corner: room for that.
-    const padding = editing ? ({ top: '32px', right: '36px', bottom: 0.06, left: 0.06 } as const) : 0.06;
+    // In the editor: room for the tools (or a message) at the top, and for the open/close button outside a container's top right corner.
+    const padding = editing || onStatus ? ({ top: '72px', right: '40px', bottom: 0.06, left: 0.06 } as const) : 0.06;
     if (v.nodes.length) void flow.fitView({ padding, maxZoom: spotlight ? PRESENT_ZOOM : 1.1, duration });
     else void flow.fitBounds({ x: 0, y: 0, width: v.width, height: v.height }, { padding: 0.06 });
   };
@@ -910,8 +922,10 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
       >
         {/* With the grid on, it is drawn as lines (draw.io): what is snapped to is what is seen. */}
         {interactive && (editing && grid ? <Background variant={BackgroundVariant.Lines} gap={GRID} lineWidth={0.5} color="color-mix(in srgb, var(--grid) 60%, transparent)" bgColor="var(--bg)" /> : <Background variant={BackgroundVariant.Dots} gap={GRID} size={1.2} color="var(--grid)" bgColor="var(--bg)" />)}
-        {interactive && <Controls showInteractive={false} position="bottom-left" onFitView={() => !latest.current.nodes.length && fitAll()} />}
-        {editing && <ToolBar tool={tool} onTool={setTool} grid={grid} onGrid={toggleGrid} />}
+        {/* The editor zooms from its status bar. */}
+        {interactive && !editing && !onStatus && <Controls showInteractive={false} position="bottom-left" onFitView={() => !latest.current.nodes.length && fitAll()} />}
+        {editing && <ToolBar tool={tool} onTool={setTool} grid={grid} onGrid={toggleGrid} onFit={() => ((userMoved.current = false), fitAll())} extra={tools} />}
+        {onStatus && <StatusReport onStatus={onStatus} grid={grid} wrap={wrap} />}
         {(hints.guides.length > 0 || hints.gaps.length > 0) && <Guides guides={hints.guides} gaps={hints.gaps} />}
         {/* Stays mounted while an end is dragged: the handle holds the pointer capture. */}
         {view.sequence && editing?.sequence && <SequenceTools view={view} tools={editing.sequence} pointer={pointer} selectEdge={editing.selectEdge} menu={editing.contextMenu} />}
@@ -1003,7 +1017,7 @@ function AbsNode(props: NodeProps<Node<NodeData>>) {
 }
 
 /**
- * A selected shape's marks (draw.io): one thin dashed rectangle around it,
+ * A selected shape's marks (draw.io): one thin dashed rectangle just off it,
  * whatever the shape, and round handles when it is the only one selected.
  * The shape itself is drawn as ever. The same size on screen at any zoom.
  */
@@ -1013,11 +1027,12 @@ function SelectionMarks({ id, data, width, height }: { id: string; data: NodeDat
   const { zoom } = useViewport();
   const { editing, viewId, resized, inSequence } = useContext(Editing);
   const resizable = !!editing && !!data.solo && node.role !== 'stub' && !inSequence && node.element !== viewId;
+  const gap = GAP / zoom;
   const ports = node.ports.map((p) => ({ x: (p.x - node.x + p.width / 2) * zoom, y: (p.y - node.y + p.height / 2) * zoom }));
   return (
     <>
       <svg className={`abs-selection${resizable && cramped(width * zoom, height * zoom) ? ' marks-out' : ''}`} width={width} height={height} overflow="visible" aria-hidden="true">
-        <rect width={width} height={height} strokeWidth={1 / zoom} strokeDasharray={3 / zoom} />
+        <rect x={-gap} y={-gap} width={width + 2 * gap} height={height + 2 * gap} strokeWidth={1.25 / zoom} strokeDasharray={`${4 / zoom} ${3 / zoom}`} />
       </svg>
       {resizable &&
         handlesOf(width * zoom, height * zoom, ports).map((h) => (
@@ -1474,7 +1489,7 @@ function readableOn(fill: string): string | undefined {
   const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(c) ?? /^rgba?\((\d+), (\d+), (\d+)/.exec(c);
   if (!m) return undefined;
   const [r, g, b] = [m[1]!, m[2]!, m[3]!].map((v) => (v.length === 2 && c.startsWith('#') ? parseInt(v, 16) : Number(v)));
-  return 0.299 * r! + 0.587 * g! + 0.114 * b! > 150 ? '#1a2238' : '#ffffff';
+  return 0.299 * r! + 0.587 * g! + 0.114 * b! > 150 ? '#1f1f1f' : '#ffffff';
 }
 
 /** `onFill`: the fill the text sits on, so text without its own colour stays readable on it. */
@@ -1500,7 +1515,7 @@ function frameStyle(style: Record<string, unknown>): React.CSSProperties {
   if (style['stroke-width']) s.borderWidth = Number(style['stroke-width']);
   if (style['stroke-dash']) s.borderStyle = 'dashed';
   if (style.opacity !== undefined) s.opacity = Number(style.opacity);
-  if (style.shadow) s.boxShadow = '2px 3px 6px rgba(7, 15, 38, 0.22)';
+  if (style.shadow) s.boxShadow = '2px 3px 6px rgb(0 0 0 / 22%)';
   return s;
 }
 
@@ -1527,8 +1542,26 @@ function flip(side: string): string {
 
 // ---------------------------------------------------------------- edges
 
-/** Select and hand tools, as in draw.io and Figma. */
-function ToolBar({ tool, onTool, grid, onGrid }: { tool: CanvasTool; onTool: (t: CanvasTool) => void; grid: boolean; onGrid: () => void }) {
+/** Reports the zoom, the grid and the pointer. It draws nothing, so following them redraws nothing else. */
+function StatusReport({ onStatus, grid, wrap }: { onStatus: (s: Partial<CanvasStatus>) => void; grid: boolean; wrap: React.RefObject<HTMLDivElement | null> }) {
+  const flow = useReactFlow();
+  const { zoom } = useViewport();
+  useEffect(() => onStatus({ zoom }), [zoom, onStatus]);
+  useEffect(() => onStatus({ grid: grid ? GRID : undefined }), [grid, onStatus]);
+  useEffect(() => {
+    const el = wrap.current;
+    if (!el) return;
+    const move = (e: PointerEvent) => onStatus({ at: flow.screenToFlowPosition({ x: e.clientX, y: e.clientY }) });
+    const leave = () => onStatus({ at: undefined });
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerleave', leave);
+    return () => (el.removeEventListener('pointermove', move), el.removeEventListener('pointerleave', leave), leave());
+  }, [flow, onStatus, wrap]);
+  return null;
+}
+
+/** The tool strip at the top of the canvas (Altium's Active Bar, Figma): select and hand, the grid, the app's own, Fit. */
+function ToolBar({ tool, onTool, grid, onGrid, onFit, extra }: { tool: CanvasTool; onTool: (t: CanvasTool) => void; grid: boolean; onGrid: () => void; onFit: () => void; extra?: React.ReactNode }) {
   const tools: { id: CanvasTool; title: string; icon: React.ReactNode }[] = [
     {
       id: 'select',
@@ -1556,6 +1589,14 @@ function ToolBar({ tool, onTool, grid, onGrid }: { tool: CanvasTool; onTool: (t:
       <button type="button" className={grid ? 'on' : undefined} aria-pressed={grid} title={`Snap to grid (Ctrl+Shift+G): ${grid ? 'on' : 'off'}. Hold Alt while dragging to place freely`} onClick={onGrid}>
         <svg viewBox="0 0 22 22" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
           <path d="M4 8h14M4 14h14M8 4v14M14 4v14" />
+        </svg>
+      </button>
+      {extra && <span className="canvas-tools-sep" />}
+      {extra}
+      <span className="canvas-tools-sep" />
+      <button type="button" title="Fit the diagram in the window (Ctrl+Shift+H)" aria-label="Fit" onClick={onFit}>
+        <svg viewBox="0 0 22 22" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M4 8V4h4M14 4h4v4M18 14v4h-4M8 18H4v-4" />
         </svg>
       </button>
     </div>
@@ -2086,7 +2127,7 @@ const NOT_IN_PICTURE = ['react-flow__handle', 'react-flow__resize-control', 'abs
 
 /**
  * The whole view as a picture (React Flow's "download image": the viewport
- * drawn at 100 % around every node), on the background the theme shows.
+ * drawn at 100 % around every node), on the sheet's background.
  */
 async function viewImage(wrap: HTMLElement, nodes: Node[], format: 'svg' | 'png'): Promise<string | undefined> {
   const viewport = wrap.querySelector<HTMLElement>('.react-flow__viewport');
@@ -2098,7 +2139,8 @@ async function viewImage(wrap: HTMLElement, nodes: Node[], format: 'svg' | 'png'
   const opts = {
     width,
     height,
-    backgroundColor: getComputedStyle(wrap).getPropertyValue('--bg').trim() || getComputedStyle(document.body).backgroundColor,
+    // As drawn, not `--bg` as written: that is a light and dark pair.
+    backgroundColor: getComputedStyle(wrap.querySelector('.react-flow') ?? wrap).backgroundColor,
     style: { width: `${width}px`, height: `${height}px`, transform: `translate(${pad - b.x}px, ${pad - b.y}px) scale(1)` },
     filter: (el: HTMLElement) => !(el.classList && NOT_IN_PICTURE.some((c) => el.classList.contains(c))),
   };

@@ -12,7 +12,7 @@ vi.stubGlobal('addEventListener', target.addEventListener.bind(target));
 vi.stubGlobal('removeEventListener', target.removeEventListener.bind(target));
 vi.stubGlobal('dispatchEvent', target.dispatchEvent.bind(target));
 
-const { applyTheme, getTheme, isDark, nextTheme, onThemeChange, setTheme } = await import('../src/theme');
+const { applyTheme, getTheme, isDark, applySheet, getSheet, onThemeChange, setSheet, setTheme } = await import('../src/theme');
 
 describe('theme', () => {
   beforeEach(() => {
@@ -34,11 +34,23 @@ describe('theme', () => {
     expect(root.dataset.theme).toBeUndefined();
   });
 
-  it('applies the stored theme at start-up and cycles System → Light → Dark', () => {
+  it('applies the stored theme at start-up', () => {
     store.set('abstractify.theme', 'dark');
     applyTheme();
     expect(root.dataset.theme).toBe('dark');
-    expect([nextTheme('system'), nextTheme('light'), nextTheme('dark')]).toEqual(['light', 'dark', 'system']);
+  });
+
+  it('keeps the sheet apart from the theme: light until the user picks dark, and remembered', () => {
+    setTheme('dark');
+    applySheet();
+    expect(getSheet()).toBe('light');
+    expect(root.dataset).toEqual({ theme: 'dark', sheet: 'light' });
+    setSheet('dark');
+    root.dataset = {};
+    applySheet();
+    expect(root.dataset.sheet).toBe('dark');
+    setTheme('light');
+    expect(getSheet()).toBe('dark');
   });
 
   it('tells listeners (the DSL panel) when the theme changes', () => {

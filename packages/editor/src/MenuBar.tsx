@@ -7,6 +7,16 @@ export interface Menu {
   items: () => MenuItem[];
 }
 
+/** The mark at the top left: a block inside a block. */
+export function Logo() {
+  return (
+    <svg className="logo" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
+      <rect x="1.5" y="1.5" width="15" height="15" rx="2.5" />
+      <rect x="5.5" y="5.5" width="7" height="7" rx="1" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
 /**
  * The menu bar in the top bar (draw.io, Office): File, Edit, View, Arrange.
  * A click opens a menu; while one is open, moving over another title opens that one.

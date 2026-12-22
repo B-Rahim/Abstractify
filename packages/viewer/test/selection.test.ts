@@ -4,12 +4,12 @@ import { cramped, handlesOf } from '../src/selection';
 const names = (hs: ReturnType<typeof handlesOf>) => hs.map((h) => h.at);
 
 describe('handles of a selected shape (draw.io)', () => {
-  it('puts eight on the corners and the middles of the sides', () => {
+  it('puts eight on the corners and the middles of the sides, just off the shape', () => {
     const hs = handlesOf(120, 60);
     expect(hs).toHaveLength(8);
-    expect(hs.find((h) => h.at === 'top-left')).toMatchObject({ x: 0, y: 0 });
-    expect(hs.find((h) => h.at === 'right')).toMatchObject({ x: 120, y: 30 });
-    expect(hs.find((h) => h.at === 'bottom')).toMatchObject({ x: 60, y: 60 });
+    expect(hs.find((h) => h.at === 'top-left')).toMatchObject({ x: -4, y: -4 });
+    expect(hs.find((h) => h.at === 'right')).toMatchObject({ x: 124, y: 30 });
+    expect(hs.find((h) => h.at === 'bottom')).toMatchObject({ x: 60, y: 64 });
   });
 
   it('moves them outside a small or thin box', () => {
