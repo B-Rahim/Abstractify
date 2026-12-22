@@ -15,5 +15,5 @@ Every colour is a `light-dark()` pair in the viewer's `styles.css`. The sheet is
 
 ## Consequences
 
-- The theme is in the View menu only; the top bar's button is gone.
+- The theme and the canvas are in the View menu, and, since 2026-12-22 at the user's request, also one click away in the top bar, left of the search: a sun or moon for the frame, and Canvas for the sheet. The system's theme is in the menu only.
 - The pointer and zoom go to the status bar through a store of their own (`StatusBar.tsx`), so moving the mouse redraws nothing else.
