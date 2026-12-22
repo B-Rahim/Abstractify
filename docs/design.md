@@ -177,7 +177,7 @@ The core offers neutral shapes only, in draw.io's two palettes. General: rectang
 Screen layout, borrowing from draw.io, Figma, Vivado and VS Code:
 
 - **Look** ([ADR-0034](./adr/0034-editor-look.md)): grey frame, one green accent, and a light canvas unless View > Dark canvas is on. The frame's theme (System, Light, Dark) is in the View menu; the top bar has a button for each of the two; both are kept in the browser.
-- **Top bar:** menus, undo and redo, breadcrumbs, and search (Ctrl+K). **Status bar:** pointer, grid, selection, saving, problems, DSL text and zoom.
+- **Top bar:** menus, undo and redo, and search (Ctrl+K). **Above the canvas:** the levels down to the open one, and an arrow to go up. **Status bar:** pointer, grid, selection, saving, problems, DSL text and zoom.
 - **Left:** a files and hierarchy tree (Vivado hierarchy pane, Figma layers) and a library of the core shapes: the General palette, then a folded Advanced one (draw.io). The properties panel's Kind list offers the same two groups; the double-click picker lists the same shapes. A kind from a project library or a module shows in the Kind list only as the element's current kind.
 - **Center:** the canvas.
 - **Right:** a properties panel with label, kind, tags, description, metadata, and a full Style section visible by default (draw.io).

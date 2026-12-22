@@ -10,7 +10,7 @@ import { Present } from '@abstractify/viewer/present';
 import { presentationSteps } from '@abstractify/viewer/steps';
 import { ShapeOutline } from '@abstractify/viewer/shapes';
 import { getSheet, getTheme, isDark, onThemeChange, setSheet, setTheme, type Sheet, type Theme } from '@abstractify/viewer/theme';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BottomPanel, type PanelTab } from './BottomPanel';
 import { ConfirmDialog, NewPageDialog, PagesBar, type PageTab } from './Pages';
 import { copyTitle, pageFile, pageText, retitle, type PageKind } from './page-kinds';
@@ -41,7 +41,7 @@ const FRAMES = [
 ] as const;
 
 /**
- * The editor shell (docs/design.md "Editor"): top bar with breadcrumbs and
+ * The editor shell (docs/design.md "Editor"): top bar with menus and
  * status, explorer on the left, the shared canvas in the middle, properties on
  * the right. Canvas edits are written into the diagram's text (ADR-0020) and
  * its layout sidecar (ADR-0021); editing pauses while a file does not parse.
@@ -942,11 +942,25 @@ export function App({ ws }: { ws: Workspace }) {
     [editing, project, ws, file, go, bundle],
   );
 
+  const crumbs = useMemo(() => {
+    const home = pageHome(project, current.file);
+    const out = [{ label: bundle.diagrams.find((d) => d.file === current.file)?.title || current.file, view: home }];
+    if (current.view) {
+      const segs = current.view.split('.');
+      for (let i = 1; i <= segs.length; i++) {
+        const path = segs.slice(0, i).join('.');
+        const el = elementOf(path);
+        if (el && path !== home && bundle.views[key(current.file, path)]) out.push({ label: el.label, view: path });
+      }
+    }
+    return out;
+  }, [bundle, current, elementOf, project]);
+
+  /** One level up: the one before the open level in the row above the canvas. */
   const up = useCallback(() => {
-    if (!current.view) return;
-    const home = elementOf(current.view)?.home ?? '';
-    go({ file: current.file, view: home, selected: current.view }, current.view);
-  }, [current, elementOf, go]);
+    const parent = crumbs.at(-2);
+    if (parent) go({ file: current.file, view: parent.view, selected: current.view }, current.view);
+  }, [crumbs, current, go]);
 
   const canPresent = useMemo(() => presentationSteps(bundle, current.file).length > 0, [bundle, current.file]);
   useEffect(() => {
@@ -1189,20 +1203,6 @@ export function App({ ws }: { ws: Workspace }) {
     return { name, label: elementOf(name)!.label, uses };
   }, [bundle, current.view, elementOf]);
 
-  const crumbs = useMemo(() => {
-    const home = pageHome(project, current.file);
-    const out = [{ label: bundle.diagrams.find((d) => d.file === current.file)?.title || current.file, view: home }];
-    if (current.view) {
-      const segs = current.view.split('.');
-      for (let i = 1; i <= segs.length; i++) {
-        const path = segs.slice(0, i).join('.');
-        const el = elementOf(path);
-        if (el && path !== home && bundle.views[key(current.file, path)]) out.push({ label: el.label, view: path });
-      }
-    }
-    return out;
-  }, [bundle, current, elementOf, project]);
-
   // ------------------------------------------------------------ pages
   const [newPage, setNewPage] = useState(false);
   const [deleting, setDeleting] = useState<string>();
@@ -1402,22 +1402,6 @@ export function App({ ws }: { ws: Workspace }) {
             if (files.length) void addImages(files, c?.at, c?.parent);
           }}
         />
-        <nav className="crumbs" aria-label="Breadcrumbs">
-          {bundle.project !== crumbs[0]?.label && (
-            <>
-              <span className="project">{bundle.project}</span>
-              <span className="crumb-sep">›</span>
-            </>
-          )}
-          {crumbs.map((c, i) => (
-            <span key={c.view} className="crumb-wrap">
-              {i > 0 && <span className="crumb-sep">›</span>}
-              <button className={`crumb ${i === crumbs.length - 1 ? 'current' : ''}`} onClick={() => go({ file: current.file, view: c.view })} disabled={i === crumbs.length - 1}>
-                {c.label}
-              </button>
-            </span>
-          ))}
-        </nav>
         <div className="bar-right">
           <LookButtons dark={dark} onDark={() => chooseTheme(dark ? 'light' : 'dark')} sheet={sheet} onSheet={toggleSheet} />
           <Search bundle={bundle} file={current.file} inputRef={searchRef} onPick={(path) => reveal(path)} />
@@ -1444,6 +1428,7 @@ export function App({ ws }: { ws: Workspace }) {
         </aside>
 
         <div className="center">
+          <LevelRow levels={crumbs} onOpen={(v) => go({ file: current.file, view: v })} onUp={up} />
           <main className="stage">
             {ws.configError && (
               <div className="banner" role="status">
@@ -1970,6 +1955,30 @@ const ARRANGE_TOOLS: { how: Arrange; title: string; d: string; needs?: number }[
   { how: 'distribute-v', title: 'Distribute vertically: equal space between (Alt+Shift+V)', d: 'M4 3h14M4 19h14M7 8h8v6H7z', needs: 3 },
   { how: 'tidy', title: 'Tidy up: even rows and columns (Ctrl+Alt+T)', d: 'M4 4h5v5H4zM13 4h5v5h-5zM4 13h5v5H4zM13 13h5v5h-5z' },
 ];
+
+/** Where you are: one level up, then the levels down to the open one, marked as the page tabs mark theirs. */
+function LevelRow({ levels, onOpen, onUp }: { levels: { view: string; label: string }[]; onOpen: (view: string) => void; onUp: () => void }) {
+  const last = levels.length - 1;
+  return (
+    <nav className="level-row" aria-label="Levels">
+      <button type="button" className="level-up" title={last > 0 ? 'Up one level (Backspace)' : 'You are at the top level'} aria-label="Up one level" disabled={last < 1} onClick={onUp}>
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M8 13V3.5M4 7.5l4-4 4 4" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+      {levels.map((l, i) => (
+        <Fragment key={l.view}>
+          {i > 0 && <span className="level-sep" aria-hidden="true">›</span>}
+          {i === last ? (
+            <span className="level on" aria-current="page" title={l.label}>{l.label}</span>
+          ) : (
+            <button type="button" className="level" title={`Go to ${l.label}`} onClick={() => onOpen(l.view)}>{l.label}</button>
+          )}
+        </Fragment>
+      ))}
+    </nav>
+  );
+}
 
 /** The top bar's shortcuts to View's theme and Dark canvas: a sun or moon (what a click gives), and the canvas by name. */
 function LookButtons({ dark, onDark, sheet, onSheet }: { dark: boolean; onDark: () => void; sheet: Sheet; onSheet: () => void }) {
