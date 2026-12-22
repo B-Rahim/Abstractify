@@ -2134,8 +2134,7 @@ function Tree({ elements, view, selected, onPick, onOpen, hasView }: { elements:
           <button className="t-label" onClick={() => onPick(el.path)} onDoubleClick={() => hasView(el.path) && onOpen(el.path)} title={el.path} aria-label={el.label}>
             <TreeIcon el={el} />
             <span className="t-name">{el.label}</span>
-            {/* What the picture does not say: the module, the technology, a library's kind. */}
-            <span className="t-kind">{el.instanceOf ?? el.tech ?? (CORE_SHAPES[el.kind] ? '' : el.kindLabel)}</span>
+            <span className="t-kind">{el.tech}</span>
           </button>
         </div>
         {kids.length > 0 && !isClosed && <ul>{kids.map((c) => row(c, depth + 1))}</ul>}

@@ -284,10 +284,7 @@ export function Search({ bundle, file, inputRef, onPick }: { bundle: ViewerBundl
           {results.map((r, i) => (
             <li key={r.path} role="option" aria-selected={i === active} className={i === active ? 'active' : ''} onMouseDown={(e) => (e.preventDefault(), pick(r))} onMouseEnter={() => setActive(i)}>
               <span className="r-label">{r.label}</span>
-              <span className="r-meta">
-                {r.kindLabel}
-                {pathContext(bundle, file, r.path)}
-              </span>
+              <span className="r-meta">{pathContext(bundle, file, r.path)}</span>
             </li>
           ))}
         </ul>
@@ -303,7 +300,7 @@ function pathContext(bundle: ViewerBundle, file: string, path: string): string {
     const el = bundle.elements[key(file, segs.slice(0, i).join('.'))];
     if (el) parts.push(el.label);
   }
-  return parts.length ? ` · in ${parts.join(' › ')}` : '';
+  return parts.length ? `in ${parts.join(' › ')}` : '';
 }
 
 export function Details({ info, bundle, file, canOpen, onOpen, onReveal, onClose, editor }: {
@@ -328,13 +325,7 @@ export function Details({ info, bundle, file, canOpen, onOpen, onReveal, onClose
     <aside className="details" aria-label="Details">
       <div className="d-head">
         <div>
-          <div className="d-kind">
-            {info.kindLabel}
-            {info.instanceOf ? ' (module)' : ''}
-            {info.library ? <span className="d-lib"> · {info.library}</span> : null}
-          </div>
           <h2 className="d-title">{info.label}</h2>
-          <code className="d-path">{info.path}</code>
         </div>
         <button className="text-btn" onClick={onClose} aria-label="Close details">
           ✕
@@ -366,7 +357,7 @@ export function Details({ info, bundle, file, canOpen, onOpen, onReveal, onClose
           <ul className="d-list">
             {info.ports.map((p) => (
               <li key={p.id}>
-                <code>{p.id}</code> {p.label !== p.id && p.label}
+                {p.label}
               </li>
             ))}
           </ul>
@@ -415,9 +406,6 @@ export function Details({ info, bundle, file, canOpen, onOpen, onReveal, onClose
           </p>
         </Section>
       )}
-      <p className="d-source">
-        Defined in <code>{info.source.file}:{info.source.line}</code>
-      </p>
     </aside>
   );
 }
