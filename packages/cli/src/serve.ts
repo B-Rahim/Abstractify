@@ -153,7 +153,12 @@ export async function serve(dir: string, opts: { port: number; host: string; edi
     return staticFile(res, assets, url.pathname, token);
   };
 
-  await new Promise<void>((ok) => server.listen(opts.port, opts.host, ok));
+  try {
+    await new Promise<void>((ok, fail) => server.once('error', fail).listen(opts.port, opts.host, ok));
+  } catch (e) {
+    ws.close();
+    throw e;
+  }
   const port = (server.address() as { port: number }).port;
   io.out(`editing ${ws.root} at http://${opts.host === '0.0.0.0' ? 'localhost' : opts.host}:${port}/ (Ctrl+C to stop)`);
   server.on('close', () => ws.close());

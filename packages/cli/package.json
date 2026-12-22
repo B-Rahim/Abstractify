@@ -2,8 +2,9 @@
   "name": "@abstractify/cli",
   "version": "0.0.1",
   "type": "module",
-  "description": "Abstractify command line: check, fmt, export, serve, guide.",
+  "description": "Abstractify command line: edit, view, check, fmt, export, serve, guide.",
   "bin": {
+    "abstract": "./dist/index.js",
     "abstractify": "./dist/index.js"
   },
   "exports": {
