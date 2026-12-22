@@ -77,18 +77,35 @@ function register(): void {
     },
   });
   const rules = (dark: boolean): monaco.editor.ITokenThemeRule[] => [
-    { token: 'comment', foreground: dark ? '7f8bb0' : '6b7391', fontStyle: 'italic' },
+    { token: 'comment', foreground: dark ? '9a9a9a' : '6a6a6a', fontStyle: 'italic' },
     { token: 'string', foreground: dark ? 'e8a87c' : 'a3420e' },
-    { token: 'keyword', foreground: dark ? 'ff6fa4' : 'c0104f', fontStyle: 'bold' },
-    { token: 'type', foreground: dark ? '6fc2ff' : '1559b0' },
-    { token: 'variable', foreground: dark ? 'e8ecf7' : '14182b', fontStyle: 'bold' },
-    { token: 'attribute.name', foreground: dark ? '9aa4c2' : '5d6480' },
-    { token: 'operator', foreground: dark ? 'ff6fa4' : 'c0104f' },
+    { token: 'keyword', foreground: dark ? '5cc99a' : '17805a', fontStyle: 'bold' },
+    { token: 'type', foreground: dark ? '8cc4e8' : '1f5f8f' },
+    { token: 'variable', foreground: dark ? 'ededed' : '1f1f1f', fontStyle: 'bold' },
+    { token: 'attribute.name', foreground: dark ? 'b4b4b4' : '5c5c5c' },
+    { token: 'operator', foreground: dark ? '5cc99a' : '17805a' },
     { token: 'number', foreground: dark ? 'b5e08c' : '3d7a12' },
     { token: 'constant', foreground: dark ? 'b5e08c' : '3d7a12' },
   ];
-  monaco.editor.defineTheme('abs-light', { base: 'vs', inherit: true, rules: rules(false), colors: { 'editor.background': '#ffffff' } });
-  monaco.editor.defineTheme('abs-dark', { base: 'vs-dark', inherit: true, rules: rules(true), colors: { 'editor.background': '#070f26', 'editorGutter.background': '#070f26' } });
+  // The frame's greys and its one accent (styles.css).
+  const colors = (accent: string, field: string, panel: string, hover: string, bracket: string): monaco.editor.IColors => ({
+    // Brackets in one grey, not Monaco's gold, purple and blue.
+    ...Object.fromEntries([1, 2, 3, 4, 5, 6].map((n) => [`editorBracketHighlight.foreground${n}`, bracket])),
+    'editor.background': field,
+    'editorGutter.background': field,
+    'editorCursor.foreground': accent,
+    'editor.selectionBackground': `${accent}40`,
+    'editorWidget.background': panel,
+    'editorSuggestWidget.background': panel,
+    'editorHoverWidget.background': panel,
+    'list.hoverBackground': hover,
+    'editorSuggestWidget.selectedBackground': `${accent}40`,
+    'editorSuggestWidget.highlightForeground': accent,
+    'editorSuggestWidget.focusHighlightForeground': accent,
+    focusBorder: accent,
+  });
+  monaco.editor.defineTheme('abs-light', { base: 'vs', inherit: true, rules: rules(false), colors: colors('#17805a', '#ffffff', '#f4f4f4', '#e2e2e2', '#5c5c5c') });
+  monaco.editor.defineTheme('abs-dark', { base: 'vs-dark', inherit: true, rules: rules(true), colors: colors('#45b985', '#2a2a2a', '#383838', '#474747', '#b4b4b4') });
 }
 
 const themeName = () => (isDark() ? 'abs-dark' : 'abs-light');
@@ -116,8 +133,8 @@ export default function DslEditor({ file, text, diagnostics, focus, onType, onUn
       theme: themeName(),
       automaticLayout: true,
       minimap: { enabled: false },
-      fontSize: 13,
-      lineHeight: 19,
+      fontSize: 12,
+      lineHeight: 18,
       fontFamily: "ui-monospace, 'Cascadia Code', 'SF Mono', Menlo, Consolas, monospace",
       tabSize: 2,
       insertSpaces: true,

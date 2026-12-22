@@ -9,7 +9,7 @@ The user asked for a menu bar like the other tools': "from the top, I have a men
 
 ## Decision
 
-**File, Edit, View, Arrange** in the top bar, next to the project name. A click opens a menu; while one is open, moving over another title opens that one. Each item shows its shortcut and is greyed out when it does not apply now (Align with fewer than two shapes, Delete page on the main page).
+**File, Edit, View, Arrange** in the top bar. A click opens a menu; while one is open, moving over another title opens that one. Each item shows its shortcut and is greyed out when it does not apply now (Align with fewer than two shapes, Delete page on the main page).
 
 - **File**: New page, Rename page, Duplicate page, Delete page; Import image (ADR-0029); Export as PNG, SVG, HTML; Print (Ctrl+P).
 - **Edit**: Undo, Redo; Cut, Copy, Paste (in the middle of the canvas), Duplicate, Delete; Select all, Edit label; Find.

@@ -1,10 +1,12 @@
 import '@xyflow/react/dist/base.css';
 import '@abstractify/viewer/styles.css';
 import './editor.css';
-import { applyTheme } from '@abstractify/viewer/theme';
+import { applySheet, applyTheme } from '@abstractify/viewer/theme';
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
+import { Logo } from './MenuBar';
+import { ProblemsButton } from './StatusBar';
 import { pageText } from './page-kinds';
 import { NewPageDialog } from './Pages';
 import { useWorkspace, type Workspace } from './workspace';
@@ -24,23 +26,22 @@ function EmptyProject({ ws }: { ws: Workspace }) {
       {/* The editor's frame, greyed out: what is there once the first page exists. */}
       <div className="app editor empty-shell">
         <header className="bar">
-          <div className="brand">
-            <span className="project">{ws.project.name}</span>
+          <div className="bar-left">
+            <Logo />
+            <div className="menu-bar" role="menubar" aria-label="Menu">
+              {['File', 'Edit', 'View', 'Arrange'].map((m) => (
+                <button key={m} className="menu-btn" disabled>
+                  {m}
+                </button>
+              ))}
+            </div>
           </div>
-          <div className="menu-bar" role="menubar" aria-label="Menu">
-            {['File', 'Edit', 'View', 'Arrange'].map((m) => (
-              <button key={m} className="menu-btn" disabled>
-                {m}
-              </button>
-            ))}
-          </div>
-          <span className="spacer" style={{ flex: 1 }} />
-          <button className={`problems-btn ${problems.length ? '' : 'ok'}`} disabled>
-            {problems.length ? `${problems.length} problem${problems.length > 1 ? 's' : ''}` : 'No problems'}
-          </button>
+          <span className="project">{ws.project.name}</span>
         </header>
         <div className="workbench">
-          <aside className="explorer" aria-label="Explorer" />
+          <aside className="explorer" aria-label="Explorer">
+            <h3 className="panel-title">Shapes</h3>
+          </aside>
           <div className="center">
             <main className="stage">
               <div className="canvas-empty shell-note" role="status">
@@ -61,8 +62,14 @@ function EmptyProject({ ws }: { ws: Workspace }) {
               </div>
             </main>
           </div>
-          <aside className="properties" aria-label="Properties" />
+          <aside className="properties" aria-label="Properties">
+            <h3 className="panel-title">Properties</h3>
+          </aside>
         </div>
+        <footer className="statusbar">
+          <span className="s-gap" />
+          <ProblemsButton errors={problems.length} />
+        </footer>
       </div>
       {asking && (
         <NewPageDialog
@@ -86,6 +93,7 @@ function Root() {
   return <App ws={ws} />;
 }
 
-// The chosen theme, before the first paint.
+// The chosen theme and sheet, before the first paint.
 applyTheme();
+applySheet();
 createRoot(document.getElementById('root')!).render(<Root />);

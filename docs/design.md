@@ -176,7 +176,8 @@ The core offers neutral shapes only, in draw.io's two palettes. General: rectang
 
 Screen layout, borrowing from draw.io, Figma, Vivado and VS Code:
 
-- **Top bar:** breadcrumbs, validation status, Re-layout, Export, a theme switch (System, Light, Dark, as draw.io's Appearance; kept in the browser), and a Ctrl+K command palette.
+- **Look** ([ADR-0034](./adr/0034-editor-look.md)): grey frame, one green accent, and a light canvas unless View > Dark canvas is on. The frame's theme (System, Light, Dark) is in the View menu; both are kept in the browser.
+- **Top bar:** menus, undo and redo, breadcrumbs, and search (Ctrl+K). **Status bar:** pointer, grid, selection, saving, problems, DSL text and zoom.
 - **Left:** a files and hierarchy tree (Vivado hierarchy pane, Figma layers) and a library of the core shapes: the General palette, then a folded Advanced one (draw.io). The properties panel's Kind list offers the same two groups; the double-click picker lists the same shapes. A kind from a project library or a module shows in the Kind list only as the element's current kind.
 - **Center:** the canvas.
 - **Right:** a properties panel with label, kind, tags, description, metadata, and a full Style section visible by default (draw.io).
@@ -193,7 +194,7 @@ Behavior:
   - Done (2026-12-20, [ADR-0025](./adr/0025-modules-are-edited-in-their-definition.md)): opening an instance opens its module, in the file that defines it, where its parts are edited like any container's. A banner names the module and says how many instances the change reaches. Make module (right-click a shape or container) turns the element into an instance of a new module holding its parts, at the end of the file; connections across its border go through new ports. A file of modules only is shown as a diagram whose pages are its modules. A module's frame is roomy even when empty (with a hint to drop or double-click shapes in), and frames grow on every side to hold a part dragged past them.
 - **Tidiness:** smart guides and spacing hints, optional grid snap, align/distribute, and Tidy up selection.
   - Done (#23 part 1, 2026-12-20): while shapes are dragged, their box snaps to other shapes' edges and centres within 6 screen px, and guide lines show what it lines up with (`snapBox` in the viewer). Frames around the dragged shapes are not lined up with.
-  - The grid (22 px, the background's spacing) is optional: a toolbar button or Ctrl+Shift+G (draw.io) turns it on, and the background shows lines while it is on. A guide wins over the grid on its axis. The setting is kept in the browser.
+  - The grid (22 px, the background's spacing) is optional: a button in the canvas's tool strip or Ctrl+Shift+G (draw.io) turns it on, and the background shows lines while it is on. A guide wins over the grid on its axis. The setting is kept in the browser.
   - Holding Alt while dragging places freely (draw.io).
   - Done (#23 part 2, 2026-12-20):
     - Spacing hints: a dragged shape also snaps to an even spacing with the shapes level with it, halfway between its neighbours or repeating the gap its neighbour already has. The gaps are drawn as measures.

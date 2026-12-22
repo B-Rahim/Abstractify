@@ -9,7 +9,7 @@ import { key, readHash, writeHash, type ArrowEnd, type Place } from '@abstractif
 import { Present } from '@abstractify/viewer/present';
 import { presentationSteps } from '@abstractify/viewer/steps';
 import { ShapeOutline } from '@abstractify/viewer/shapes';
-import { getTheme, nextTheme, setTheme, type Theme } from '@abstractify/viewer/theme';
+import { getSheet, getTheme, setSheet, setTheme, type Sheet, type Theme } from '@abstractify/viewer/theme';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BottomPanel, type PanelTab } from './BottomPanel';
 import { ConfirmDialog, NewPageDialog, PagesBar, type PageTab } from './Pages';
@@ -20,8 +20,9 @@ import { childIds, dropParent, kindChoices, matchKinds, moduleName, palettes, pa
 import { ContextMenu, type MenuItem } from './ContextMenu';
 import { IconPalette } from './IconPalette';
 import { exportHtml, imageUrl, uploadImage } from './api';
-import { MenuBar, type Menu } from './MenuBar';
-import { setImageResolver } from '@abstractify/viewer/icons';
+import { Logo, MenuBar, type Menu } from './MenuBar';
+import { StatusBar, statusStore } from './StatusBar';
+import { IconGlyph, ICONS, setImageResolver } from '@abstractify/viewer/icons';
 
 // Pictures of the project (`icon: "images/plan.png"`) come from the server.
 setImageResolver(imageUrl);
@@ -65,9 +66,9 @@ export function App({ ws }: { ws: Workspace }) {
   const searchRef = useRef<HTMLInputElement>(null);
   const [selectedEdge, setSelectedEdge] = useState<string>();
   const [selectedArrow, setSelectedArrow] = useState<string>();
-  // The Hierarchy section of the explorer: closed unless the user opened it (remembered).
-  const [treeOpen, setTreeOpen] = useState(() => localStorage.getItem('abstractify.hierarchy') === 'open');
-  useEffect(() => localStorage.setItem('abstractify.hierarchy', treeOpen ? 'open' : 'closed'), [treeOpen]);
+  // The Hierarchy part of the explorer: open unless the user closed it (remembered).
+  const [treeOpen, setTreeOpen] = useState(() => localStorage.getItem('abstractify.tree') !== 'closed');
+  useEffect(() => localStorage.setItem('abstractify.tree', treeOpen ? 'open' : 'closed'), [treeOpen]);
   /** Nodes selected along with the main selection (box select, Shift-click), in the view they were picked in. */
   const [also, setAlso] = useState<{ view: string; ids: string[] }>();
   const [renaming, setRenaming] = useState<string>();
@@ -113,9 +114,17 @@ export function App({ ws }: { ws: Workspace }) {
   const printRef = useRef<() => void>(() => undefined);
   /** File > Import image's file picker. */
   const importInput = useRef<HTMLInputElement>(null);
-  /** The theme (System, Light, Dark): the top bar's button and View's items. */
+  /** The zoom, grid and pointer, from the canvas to the status bar. */
+  const [status] = useState(statusStore);
+  /** The theme (System, Light, Dark) of the frame, and the canvas's own light or dark: View's items. */
   const [theme, setThemeState] = useState<Theme>(getTheme);
   const chooseTheme = useCallback((t: Theme) => (setTheme(t), setThemeState(t)), []);
+  const [sheet, setSheetState] = useState<Sheet>(getSheet);
+  const toggleSheet = () => {
+    const next = sheet === 'dark' ? 'light' : 'dark';
+    setSheet(next);
+    setSheetState(next);
+  };
   /** File > Rename page asks the page tabs to rename the page in place. */
   const [renamePage, setRenamePage] = useState<{ file: string; n: number }>();
   /** How far the next Paste or Duplicate beside the originals goes (draw.io steps each one further). */
@@ -1331,6 +1340,8 @@ export function App({ ws }: { ws: Workspace }) {
         { label: 'Light theme', checked: theme === 'light', run: () => chooseTheme('light') },
         { label: 'Dark theme', checked: theme === 'dark', run: () => chooseTheme('dark') },
         { label: 'Theme of the system', checked: theme === 'system', run: () => chooseTheme('system') },
+        'separator',
+        { label: 'Dark canvas', checked: sheet === 'dark', run: toggleSheet },
       ],
     },
     {
@@ -1363,10 +1374,18 @@ export function App({ ws }: { ws: Workspace }) {
     <>
     <div className="app editor" inert={!!presenting}>
       <header className="bar">
-        <div className="brand">
-          <span className="project">{bundle.project}</span>
+        <div className="bar-left">
+          <Logo />
+          <MenuBar menus={menus} />
+          <span className="history-btns">
+            <button className="icon-btn" aria-label="Undo" title={ws.history.undo ? `Undo ${ws.history.undo} (Ctrl+Z)` : 'Nothing to undo'} disabled={!ws.history.undo} onClick={() => travel(true)}>
+              <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3.5 2.5 6.5l3 3M3 6.5h6.5a3.5 3.5 0 0 1 0 7H7" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
+            </button>
+            <button className="icon-btn" aria-label="Redo" title={ws.history.redo ? `Redo ${ws.history.redo} (Ctrl+Y)` : 'Nothing to redo'} disabled={!ws.history.redo} onClick={() => travel(false)}>
+              <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M10.5 3.5l3 3-3 3M13 6.5H6.5a3.5 3.5 0 0 0 0 7H9" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
+            </button>
+          </span>
         </div>
-        <MenuBar menus={menus} />
         <input
           ref={importInput}
           type="file"
@@ -1381,6 +1400,12 @@ export function App({ ws }: { ws: Workspace }) {
           }}
         />
         <nav className="crumbs" aria-label="Breadcrumbs">
+          {bundle.project !== crumbs[0]?.label && (
+            <>
+              <span className="project">{bundle.project}</span>
+              <span className="crumb-sep">›</span>
+            </>
+          )}
           {crumbs.map((c, i) => (
             <span key={c.view} className="crumb-wrap">
               {i > 0 && <span className="crumb-sep">›</span>}
@@ -1391,35 +1416,16 @@ export function App({ ws }: { ws: Workspace }) {
           ))}
         </nav>
         <Search bundle={bundle} file={current.file} inputRef={searchRef} onPick={(path) => reveal(path)} />
-        <span className={`status ${ws.live ? 'live' : 'offline'}`} title={`${ws.live ? 'Following changes on disk' : 'Not connected to `abstractify serve`'}: ${ws.status}`}>
-          <span className="dot" />
-          <span className="status-text">{ws.live || /reload/.test(ws.status) ? ws.status : 'offline'}</span>
-        </span>
-        <span className="history-btns">
-          <button className="icon-btn" aria-label="Undo" title={ws.history.undo ? `Undo ${ws.history.undo} (Ctrl+Z)` : 'Nothing to undo'} disabled={!ws.history.undo} onClick={() => travel(true)}>
-            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3.5 2.5 6.5l3 3M3 6.5h6.5a3.5 3.5 0 0 1 0 7H7" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
-          </button>
-          <button className="icon-btn" aria-label="Redo" title={ws.history.redo ? `Redo ${ws.history.redo} (Ctrl+Y)` : 'Nothing to redo'} disabled={!ws.history.redo} onClick={() => travel(false)}>
-            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M10.5 3.5l3 3-3 3M13 6.5H6.5a3.5 3.5 0 0 0 0 7H9" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
-          </button>
-        </span>
-        <ThemeButton theme={theme} onTheme={chooseTheme} />
-        <button className={`dsl-btn ${panel === 'dsl' ? 'on' : ''}`} title="Show the DSL text (Ctrl+J)" aria-pressed={panel === 'dsl'} onClick={() => setPanel((t) => (t === 'dsl' ? undefined : 'dsl'))}>
-          DSL
-        </button>
-        <button className={`problems-btn ${errors.length ? '' : 'ok'}`} onClick={() => setPanel((t) => (t === 'problems' ? undefined : 'problems'))}>
-          {errors.length ? `${errors.length} problem${errors.length > 1 ? 's' : ''}` : 'No problems'}
-        </button>
       </header>
 
       <div className="workbench">
         <aside className="explorer" aria-label="Explorer">
-          {editable && <Library choices={choices} page={bundle.diagrams.find((d) => d.file === current.file)?.page ?? 'general'} />}
-          {/* Docked at the bottom and closed by default (as VS Code's Outline): the shapes stay in view as the diagram grows. */}
+          <Library disabled={!editable} choices={choices} page={bundle.diagrams.find((d) => d.file === current.file)?.page ?? 'general'} />
+          {/* Docked under the shapes, with its own scrolling: they stay in view as the diagram grows. */}
           <section className={`tree-section${treeOpen ? ' open' : ''}`}>
-            <h3>
+            <h3 className="panel-title">
               <button className="section-toggle" aria-expanded={treeOpen} onClick={() => setTreeOpen((o) => !o)}>
-                <span className="chevron" aria-hidden="true">›</span>
+                <span className="chevron" aria-hidden="true" />
                 Hierarchy
               </button>
             </h3>
@@ -1458,7 +1464,7 @@ export function App({ ws }: { ws: Workspace }) {
                 <b>An empty sequence.</b> Drag a <b>Participant</b> or an <b>Actor</b> from the left onto it to start.
               </div>
             )}
-            <div className="canvas-wrap">{view && <Canvas key={key(current.file, current.view)} bundle={bundle} view={view} selected={current.selected} hovered={hovered} actions={actions} centerOn={centerOn} editing={editing} handle={canvas} />}</div>
+            <div className="canvas-wrap">{view && <Canvas key={key(current.file, current.view)} bundle={bundle} view={view} selected={current.selected} hovered={hovered} actions={actions} centerOn={centerOn} editing={editing} handle={canvas} onStatus={status.set} tools={<ArrangeButtons only={['left', 'center', 'distribute-h']} count={editing ? editableSelection.length : 0} onArrange={arrange} />} />}</div>
             {quick && editing && (
               <QuickPicker
                 shapes={shapeChoices(choices, 'Basic')}
@@ -1567,6 +1573,8 @@ export function App({ ws }: { ws: Workspace }) {
         </div>
 
         <aside className="properties" aria-label="Properties">
+          <h3 className="panel-title">Properties</h3>
+          <div className="properties-body">
           {selection.length > 1 && (
             <div className="multi-selected" role="status">
               {selection.length} selected · Delete removes them all, dragging one moves them all
@@ -1630,8 +1638,20 @@ export function App({ ws }: { ws: Workspace }) {
               <p className="muted">Select an element to see its properties.</p>
             </div>
           )}
+          </div>
         </aside>
       </div>
+      <StatusBar
+        store={status}
+        canvas={canvas}
+        selected={selection.length || (selectedEdge || selectedArrow ? 1 : 0)}
+        live={ws.live}
+        status={ws.status}
+        errors={errors.length}
+        dsl={panel === 'dsl'}
+        onProblems={() => setPanel((t) => (t === 'problems' ? undefined : 'problems'))}
+        onDsl={() => setPanel((t) => (t === 'dsl' ? undefined : 'dsl'))}
+      />
     </div>
     {presenting && (
       <Present
@@ -1675,39 +1695,6 @@ const TILE: Record<string, [number, number]> = {
   lifeline: [26, 40], 'actor-lifeline': [22, 40], activation: [10, 36], fragment: [42, 32],
 };
 
-/** draw.io's Appearance switch: follows the computer, or light, or dark (kept in the browser). */
-function ThemeButton({ theme, onTheme }: { theme: Theme; onTheme: (t: Theme) => void }) {
-  const next = nextTheme(theme);
-  const name = { system: 'System', light: 'Light', dark: 'Dark' };
-  return (
-    <span className="history-btns">
-      <button
-        className="icon-btn theme-btn"
-        aria-label={`Theme: ${name[theme]}`}
-        title={`Theme: ${name[theme]} (click for ${name[next]})`}
-        onClick={() => onTheme(next)}
-      >
-        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-          {theme === 'light' ? (
-            <>
-              <circle cx="8" cy="8" r="3" />
-              <path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1" />
-            </>
-          ) : theme === 'dark' ? (
-            <path d="M13.5 9.6A5.8 5.8 0 0 1 6.4 2.5a5.8 5.8 0 1 0 7.1 7.1z" />
-          ) : (
-            <>
-              <circle cx="8" cy="8" r="5.8" />
-              <path d="M8 2.2v11.6A5.8 5.8 0 0 0 8 2.2z" fill="currentColor" />
-            </>
-          )}
-        </svg>
-      </button>
-    </span>
-  );
-}
-
-/** One shape to drag onto the canvas, drawn as it looks. */
 /** Bare text has no outline: its icon is a letter. */
 function TextGlyph({ w, h }: { w: number; h: number }) {
   return (
@@ -1717,6 +1704,7 @@ function TextGlyph({ w, h }: { w: number; h: number }) {
   );
 }
 
+/** One shape to drag onto the canvas, drawn as it looks. */
 function ShapeTile({ c }: { c: KindChoice }) {
   const [w, h] = TILE[c.name] ?? [44, 30];
   return (
@@ -1742,7 +1730,7 @@ function ShapeTile({ c }: { c: KindChoice }) {
  * open, the others folded until opened (remembered). Pictures only: the name
  * shows on hover, and the search finds shapes by it.
  */
-function Library({ choices, page }: { choices: KindChoice[]; page: PageKind }) {
+function Library({ choices, page, disabled }: { choices: KindChoice[]; page: PageKind; /** Editing is paused: greyed out, in its place. */ disabled: boolean }) {
   const [open, setOpen] = useState<Record<string, boolean>>(() => {
     try {
       const kept = JSON.parse(localStorage.getItem('abstractify.palettes') ?? 'null');
@@ -1759,12 +1747,15 @@ function Library({ choices, page }: { choices: KindChoice[]; page: PageKind }) {
     const seq = all.find((p) => p.name === 'Sequence');
     return (
       <section className="library">
-        <h3>Sequence</h3>
+        <h3 className="panel-title">Shapes</h3>
+        <div className="library-body" inert={disabled}>
+        <div className="library-group open"><h3><span className="section-toggle">Sequence</span></h3></div>
         <ul className="shape-grid" aria-label="Sequence shapes">
           {seq?.items.map((c) => <ShapeTile key={`${c.name}:${c.label}`} c={c} />)}
           <ArrowTile label="Message" />
         </ul>
         <p className="library-hint">Drop a participant where its column goes. To send a message, drag from one dashed line to another; it lands at the time you let go.</p>
+        </div>
       </section>
     );
   }
@@ -1772,13 +1763,15 @@ function Library({ choices, page }: { choices: KindChoice[]; page: PageKind }) {
   const list = page === 'class' ? [...all.filter((p) => p.name === 'UML'), ...all.filter((p) => p.name !== 'UML')] : all;
   return (
     <section className="library">
+      <h3 className="panel-title">Shapes</h3>
+      <div className="library-body" inert={disabled}>
       {list.map((p) => {
         const shown = page === 'class' && p.name === 'UML' ? open[p.name] !== false : (open[p.name] ?? p.name === shownFirst);
         return (
           <div key={p.name} className={`library-group${shown ? ' open' : ''}`}>
             <h3>
               <button className="section-toggle" aria-expanded={shown} onClick={() => setOpen((o) => ({ ...o, [p.name]: !shown }))}>
-                <span className="chevron" aria-hidden="true">›</span>
+                <span className="chevron" aria-hidden="true" />
                 {p.name}
               </button>
             </h3>
@@ -1799,7 +1792,7 @@ function Library({ choices, page }: { choices: KindChoice[]; page: PageKind }) {
           <div key={name} className={`library-group${shown ? ' open' : ''}`}>
             <h3>
               <button className="section-toggle" aria-expanded={shown} onClick={() => setOpen((o) => ({ ...o, [name]: !shown }))}>
-                <span className="chevron" aria-hidden="true">›</span>
+                <span className="chevron" aria-hidden="true" />
                 {name}
               </button>
             </h3>
@@ -1807,6 +1800,7 @@ function Library({ choices, page }: { choices: KindChoice[]; page: PageKind }) {
           </div>
         );
       })] : [group]))}
+      </div>
     </section>
   );
 }
@@ -1958,29 +1952,35 @@ const ARRANGE_KEYS: { code: string; mod: boolean; how: Arrange }[] = [
   { code: 'KeyT', mod: true, how: 'tidy' },
 ];
 
+/** Icons: a bar for the line kept, boxes against it. */
+const ARRANGE_TOOLS: { how: Arrange; title: string; d: string; needs?: number }[] = [
+  { how: 'left', title: 'Align left (Alt+Shift+L)', d: 'M4 3v16M7 6h9v4H7zM7 13h6v4H7z' },
+  { how: 'center', title: 'Align centres (Alt+Shift+C)', d: 'M11 3v16M6 6h10v4H6zM8 13h6v4H8z' },
+  { how: 'right', title: 'Align right (Alt+Shift+R)', d: 'M18 3v16M6 6h9v4H6zM9 13h6v4H9z' },
+  { how: 'top', title: 'Align tops (Alt+Shift+T)', d: 'M3 4h16M6 7h4v9H6zM13 7h4v6h-4z' },
+  { how: 'middle', title: 'Align middles (Alt+Shift+M)', d: 'M3 11h16M6 6h4v10H6zM13 8h4v6h-4z' },
+  { how: 'bottom', title: 'Align bottoms (Alt+Shift+B)', d: 'M3 18h16M6 6h4v9H6zM13 9h4v6h-4z' },
+  { how: 'distribute-h', title: 'Distribute horizontally: equal space between (Alt+Shift+H)', d: 'M3 4v14M19 4v14M8 7h6v8H8z', needs: 3 },
+  { how: 'distribute-v', title: 'Distribute vertically: equal space between (Alt+Shift+V)', d: 'M4 3h14M4 19h14M7 8h8v6H7z', needs: 3 },
+  { how: 'tidy', title: 'Tidy up: even rows and columns (Ctrl+Alt+T)', d: 'M4 4h5v5H4zM13 4h5v5h-5zM4 13h5v5H4zM13 13h5v5h-5z' },
+];
+
+/** The buttons of the arrangements named (all of them unless `only` says), greyed out while too few shapes are selected. */
+function ArrangeButtons({ count, onArrange, only }: { count: number; onArrange: (how: Arrange) => void; only?: Arrange[] }) {
+  return ARRANGE_TOOLS.filter((t) => !only || only.includes(t.how)).map((t) => (
+    <button key={t.how} type="button" title={t.title} aria-label={t.title} disabled={count < (t.needs ?? 2)} onClick={() => onArrange(t.how)}>
+      <svg viewBox="0 0 22 22" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true">
+        <path d={t.d} />
+      </svg>
+    </button>
+  ));
+}
+
 /** Align, distribute and Tidy up for a selection (draw.io's Arrange panel, Figma's alignment row). */
 function ArrangeBar({ count, onArrange }: { count: number; onArrange: (how: Arrange) => void }) {
-  // Icons: a bar for the line kept, boxes against it.
-  const tools: { how: Arrange; title: string; d: string; needs?: number }[] = [
-    { how: 'left', title: 'Align left (Alt+Shift+L)', d: 'M4 3v16M7 6h9v4H7zM7 13h6v4H7z' },
-    { how: 'center', title: 'Align centres (Alt+Shift+C)', d: 'M11 3v16M6 6h10v4H6zM8 13h6v4H8z' },
-    { how: 'right', title: 'Align right (Alt+Shift+R)', d: 'M18 3v16M6 6h9v4H6zM9 13h6v4H9z' },
-    { how: 'top', title: 'Align tops (Alt+Shift+T)', d: 'M3 4h16M6 7h4v9H6zM13 7h4v6h-4z' },
-    { how: 'middle', title: 'Align middles (Alt+Shift+M)', d: 'M3 11h16M6 6h4v10H6zM13 8h4v6h-4z' },
-    { how: 'bottom', title: 'Align bottoms (Alt+Shift+B)', d: 'M3 18h16M6 6h4v9H6zM13 9h4v6h-4z' },
-    { how: 'distribute-h', title: 'Distribute horizontally: equal space between (Alt+Shift+H)', d: 'M3 4v14M19 4v14M8 7h6v8H8z', needs: 3 },
-    { how: 'distribute-v', title: 'Distribute vertically: equal space between (Alt+Shift+V)', d: 'M4 3h14M4 19h14M7 8h8v6H7z', needs: 3 },
-    { how: 'tidy', title: 'Tidy up: even rows and columns (Ctrl+Alt+T)', d: 'M4 4h5v5H4zM13 4h5v5h-5zM4 13h5v5H4zM13 13h5v5h-5z' },
-  ];
   return (
     <div className="arrange-bar" role="toolbar" aria-label="Arrange">
-      {tools.map((t) => (
-        <button key={t.how} type="button" title={t.title} aria-label={t.title} disabled={count < (t.needs ?? 2)} onClick={() => onArrange(t.how)}>
-          <svg viewBox="0 0 22 22" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true">
-            <path d={t.d} />
-          </svg>
-        </button>
-      ))}
+      <ArrangeButtons count={count} onArrange={onArrange} />
     </div>
   );
 }
@@ -2044,6 +2044,30 @@ function Picker({ choices, screen, onPick, onClose }: { choices: KindChoice[]; s
   );
 }
 
+/** A part in the hierarchy, as it looks: its own picture, a chip for a module, else its shape. */
+function TreeIcon({ el }: { el: Element }) {
+  if (el.icon && ICONS[el.icon])
+    return (
+      <svg className="t-icon" viewBox="0 0 24 24" aria-hidden="true">
+        <IconGlyph name={el.icon} size={24} />
+      </svg>
+    );
+  if (el.instanceOf)
+    return (
+      <svg className="t-icon" viewBox="0 0 16 14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round">
+        <rect x="4" y="2" width="8" height="10" rx="1" />
+        <path d="M1.5 5H4M1.5 9H4M12 5h2.5M12 9h2.5" />
+      </svg>
+    );
+  // Drawn as in the palette and scaled down; the lines keep their width (editor.css).
+  const [w, h] = TILE[el.shape] ?? [44, 30];
+  return (
+    <svg className="t-icon" viewBox={`0 0 ${w} ${h}`} aria-hidden="true">
+      {el.shape === 'text' ? <TextGlyph w={w} h={h} /> : <ShapeOutline shape={el.shape === 'container' || el.shape === 'sequence' ? 'rectangle' : el.shape} w={w} h={h} fill="none" stroke="currentColor" strokeWidth={1.2} />}
+    </svg>
+  );
+}
+
 /** The element hierarchy (Vivado's hierarchy pane): click to show, double-click to open. */
 function Tree({ elements, view, selected, onPick, onOpen, hasView }: { elements: Element[]; view: string; selected?: string | undefined; onPick: (path: string) => void; onOpen: (path: string) => void; hasView: (path: string) => boolean }) {
   const [closed, setClosed] = useState<Set<string>>(() => new Set());
@@ -2052,11 +2076,12 @@ function Tree({ elements, view, selected, onPick, onOpen, hasView }: { elements:
     const isClosed = closed.has(el.path);
     return (
       <li key={el.path}>
-        <div className={`t-row ${el.path === selected ? 'selected' : ''} ${el.path === view ? 'in-view' : ''}`} style={{ paddingLeft: 6 + depth * 14 }}>
+        <div className={`t-row ${el.path === selected ? 'selected' : ''} ${el.path === view ? 'in-view' : ''}`} style={{ paddingLeft: 8 + depth * 14 }}>
           {kids.length ? (
             <button
               className="t-twist"
               aria-label={isClosed ? 'Expand' : 'Collapse'}
+              aria-expanded={!isClosed}
               onClick={() =>
                 setClosed((s) => {
                   const n = new Set(s);
@@ -2066,14 +2091,16 @@ function Tree({ elements, view, selected, onPick, onOpen, hasView }: { elements:
                 })
               }
             >
-              {isClosed ? '▸' : '▾'}
+              <span className="chevron" aria-hidden="true" />
             </button>
           ) : (
             <span className="t-twist" />
           )}
           <button className="t-label" onClick={() => onPick(el.path)} onDoubleClick={() => hasView(el.path) && onOpen(el.path)} title={el.path} aria-label={el.label}>
-            {el.label}
-            <span className="t-kind">{el.instanceOf ? el.instanceOf : el.kindLabel}</span>
+            <TreeIcon el={el} />
+            <span className="t-name">{el.label}</span>
+            {/* What the picture does not say: the module, the technology, a library's kind. */}
+            <span className="t-kind">{el.instanceOf ?? el.tech ?? (CORE_SHAPES[el.kind] ? '' : el.kindLabel)}</span>
           </button>
         </div>
         {kids.length > 0 && !isClosed && <ul>{kids.map((c) => row(c, depth + 1))}</ul>}

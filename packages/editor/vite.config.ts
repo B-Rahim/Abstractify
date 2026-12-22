@@ -29,5 +29,11 @@ export default defineConfig({
         configure: (proxy) => proxy.on('proxyReq', (req) => req.removeHeader('origin')),
       },
     } },
-  build: { target: 'es2022', chunkSizeWarningLimit: 4000 },
+  build: {
+    target: 'es2022',
+    // Browsers with their own light-dark(): rewritten for older ones, it is settled once
+    // for the whole page, and the sheet could not be light in a dark frame (ADR-0034).
+    cssTarget: ['chrome123', 'edge123', 'firefox120', 'safari17.5'],
+    chunkSizeWarningLimit: 4000,
+  },
 });

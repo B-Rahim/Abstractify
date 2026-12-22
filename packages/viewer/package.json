@@ -10,6 +10,7 @@
     "./data": "./src/data.ts",
     "./present": "./src/Present.tsx",
     "./steps": "./src/steps.ts",
+    "./section": "./src/Section.tsx",
     "./shapes": "./src/shapes.tsx",
     "./icons": "./src/icons.tsx",
     "./theme": "./src/theme.ts",

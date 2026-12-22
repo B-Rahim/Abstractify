@@ -1,0 +1,19 @@
+# The editor's look: grey frame, one green, a light sheet
+
+The first look (navy bars, a pink accent, blue canvas marks, pills) read as a generated web page, not a tool. The user asked for the look of an established one and chose **Altium Designer**: neutral dark greys and one green. Spacing, corners and menus follow Figma; where commands are stays as in draw.io (ADR-0030).
+
+- **Grey frame.** Bars, panels and menus have no colour of their own, so the diagram is what has colour.
+- **One accent, green**, for what is chosen or active, **on the canvas too**: selection, handles, connection points, guides. The user turned down a second, blue one for the selection. Red is only for errors and deleting. As a shape can be green itself, the selection is drawn 4 px outside it, dashed.
+- **The sheet is apart from the frame.** The canvas is light by default, also in a dark frame: the drawing stands out, and looks as it will on paper. **View > Dark canvas** makes it dark. Pictures, print and presentations use the sheet as shown. The exported viewer has no such setting: all of it follows the reader's own light or dark.
+- **One scale:** text 11, 12 or 13 px (dialogs and panels included), corners 3 px for controls and 6 px for what floats, controls 24 px high.
+- **Where things are:** menus, undo and redo, breadcrumbs and search in the top row; Shapes over Hierarchy on the left, both open; Properties on the right; a strip of tools at the top of the canvas (select, hand, grid, two alignments, distribute, fit: all also in the menus); pointer, grid, selection, saving, problems, DSL and zoom in a status bar.
+- **The X on a page tab deletes the page** (the user's choice; it is not a "close"). It asks first, and the main page has none.
+
+## How
+
+Every colour is a `light-dark()` pair in the viewer's `styles.css`. The sheet is `color-scheme` set on the canvas, so the same variables take their other half there. That needs the browser's own `light-dark()`: the editor's build keeps it (`cssTarget` in `vite.config.ts`: Chrome and Edge 123, Firefox 120, Safari 17.5). The exported viewer still has the version for older browsers.
+
+## Consequences
+
+- The theme is in the View menu only; the top bar's button is gone.
+- The pointer and zoom go to the status bar through a store of their own (`StatusBar.tsx`), so moving the mouse redraws nothing else.

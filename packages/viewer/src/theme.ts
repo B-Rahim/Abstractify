@@ -28,9 +28,6 @@ export function setTheme(t: Theme): void {
   dispatchEvent(new Event(EVENT));
 }
 
-/** The next theme of the toolbar button: System → Light → Dark → System. */
-export const nextTheme = (t: Theme): Theme => (t === 'system' ? 'light' : t === 'light' ? 'dark' : 'system');
-
 /** Whether the page is dark now, whichever way it was decided. */
 export function isDark(t: Theme = getTheme()): boolean {
   return t === 'dark' || (t === 'system' && media().matches);
@@ -45,4 +42,25 @@ export function onThemeChange(fn: () => void): () => void {
     m.removeEventListener('change', fn);
     removeEventListener(EVENT, fn);
   };
+}
+
+/**
+ * The editor's sheet (the canvas), apart from the frame around it: light unless
+ * the user picks dark (View > Dark canvas), so the drawing stands out in a dark
+ * frame and looks as it will on paper. The exported viewer never calls
+ * `applySheet`: its canvas follows the reader's own light or dark.
+ */
+export type Sheet = 'light' | 'dark';
+
+const SHEET_KEY = 'abstractify.sheet';
+
+export const getSheet = (): Sheet => (localStorage.getItem(SHEET_KEY) === 'dark' ? 'dark' : 'light');
+
+export function applySheet(s: Sheet = getSheet()): void {
+  document.documentElement.dataset.sheet = s;
+}
+
+export function setSheet(s: Sheet): void {
+  localStorage.setItem(SHEET_KEY, s);
+  applySheet(s);
 }
