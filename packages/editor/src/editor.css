@@ -104,10 +104,10 @@
 /* Resize handles on the selected shape: draw.io's round dots, 11 px in a larger area to grab. Placed and sized by the canvas (selection.ts). */
 /* Above the shape's drawing (which would take the inner half of a grab and move the shape) and big enough to hit. */
 .abs-resize-handle { z-index: 20; width: 18px !important; height: 18px !important; background: none !important; border: 0 !important; }
-.abs-resize-handle::before { content: ''; position: absolute; inset: 3.5px; box-sizing: border-box; border-radius: 50%; background: var(--mark-dot); border: 1px solid #fff; }
-/* Ends of the selected edge, hollow rings: drag to another point or shape. */
+.abs-resize-handle::before, .edge-end::before { content: ''; position: absolute; inset: 3.5px; box-sizing: border-box; border-radius: 50%; background: var(--mark-dot); border: 1px solid #fff; }
+/* Ends of the selected edge: drag to another point or shape. */
 .edge-end { position: absolute; left: 0; top: 0; transform-origin: 0 0; width: 18px; height: 18px; cursor: move; pointer-events: all; z-index: 100000; /* above every node (parts are 100 + their place in the draw order, Canvas.tsx) */ }
-.edge-end::before { content: ''; position: absolute; inset: 2.5px; box-sizing: border-box; border-radius: 50%; background: var(--bg); border: 2px solid var(--mark-dot); }
+.edge-end::before { inset: 2.5px; }
 .edge-end.dragging { opacity: 0; }
 .rewire-line line { stroke: var(--mark); stroke-width: 1.8; stroke-dasharray: 5 4; }
 
