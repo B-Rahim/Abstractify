@@ -306,11 +306,15 @@ select.p-input { padding: 0 3px; }
 .level-up { flex: none; width: 28px; display: grid; place-items: center; padding: 0; border: 0; border-right: 1px solid var(--line); background: none; color: var(--bar-ink); cursor: pointer; }
 .level-up:disabled { color: var(--bar-dim); cursor: default; }
 .level-up:disabled svg { opacity: 0.45; }
-.level { flex: 0 1 auto; min-width: 32px; padding: 0 10px; border: 0; border-top: 2px solid transparent; background: none; color: inherit; font-size: 12px; line-height: 23px; overflow: hidden; text-overflow: ellipsis; }
+/* Each level is a block that points into the next one and fills up to the angled edge between them. */
+.level { --cut: 9px; flex: 0 1 auto; min-width: 52px; margin-left: calc(-1 * var(--cut)); padding: 0 calc(var(--cut) + 8px) 0 calc(var(--cut) + 12px); border: 0; border-top: 2px solid transparent; background: none; color: inherit; font-size: 12px; line-height: 23px; overflow: hidden; text-overflow: ellipsis; clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% 50%, calc(100% - var(--cut)) 100%, 0 100%, var(--cut) 50%); }
+.level-up + .level { margin-left: 0; padding-left: 12px; clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% 50%, calc(100% - var(--cut)) 100%, 0 100%); }
+.level-edge { flex: none; position: relative; z-index: 1; margin-left: -9px; color: var(--bar-dim); opacity: 0.7; pointer-events: none; }
 button.level { cursor: pointer; }
 button.level:hover, .level-up:hover:not(:disabled) { background: var(--hover); color: var(--ink); }
-.level.on { flex-shrink: 0.2; border-top-color: var(--accent); background: var(--panel); color: var(--ink); }
-.level-sep { flex: none; align-self: center; } .level-sep + .level.on { margin-left: 8px; }
+/* The open level: the page tabs' grey and green line, from its angled edge to a straight end. */
+.level.on { flex-shrink: 0.2; padding-right: 14px; border-top-color: var(--accent); background: var(--panel); color: var(--ink); clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, var(--cut) 50%); }
+.level-up + .level.on { clip-path: none; }
 :is(.level, .level-up):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .bottom-panel { position: relative; flex: none; display: flex; flex-direction: column; border-top: 1px solid var(--line); background: var(--panel); min-height: 0; }
 .panel-resize { position: absolute; left: 0; right: 0; top: -4px; height: 8px; cursor: ns-resize; z-index: 30; }
