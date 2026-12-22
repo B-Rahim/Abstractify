@@ -1,8 +1,8 @@
-import type { CopyResult, EditOp, EditResult } from '@abstractify/core';
+import type { Connection, CopyResult, EditOp, EditResult, Endpoint, ThroughPorts } from '@abstractify/core';
 import type { Anchor, Arrange, NodeMove, OrderChange, View } from '@abstractify/layout';
 import { useEffect, useRef, useState } from 'react';
 import { loadSnapshot, removeFile, watchChanges, writeFile, type WriteResult } from './api';
-import { EditorModel, type ArrowChange, type ModelState, type Placement } from './model';
+import { EditorModel, type ArrowChange, type EditOptions, type ModelState } from './model';
 
 export { sidecarFile, sidecarsToSave } from './model';
 
@@ -10,7 +10,9 @@ export interface Workspace extends ModelState {
   /** The server's event stream is connected. */
   live: boolean;
   /** Edits one diagram file (see EditorModel.edit). */
-  edit(file: string, ops: EditOp[], opts?: { status?: string; place?: (r: Extract<EditResult, { ok: true }>) => Placement | undefined }): EditResult;
+  edit(file: string, ops: EditOp[], opts?: EditOptions): EditResult;
+  /** The ports a line to a part inside a module goes through (see EditorModel.throughPorts). */
+  throughPorts(file: string, from: Endpoint, to: Endpoint, direction?: Connection['direction'], picked?: { from?: string; to?: string }): ThroughPorts;
   /** Copies elements of a diagram as DSL text (see EditorModel.copy). */
   copy(file: string, paths: string[]): CopyResult;
   /** Moves dragged nodes of a view (layout only). */
@@ -99,6 +101,7 @@ export function useWorkspace(): { ws?: Workspace; error?: string } {
       ...state,
       live,
       edit: (file, ops, opts) => m.edit(file, ops, opts),
+      throughPorts: (file, from, to, direction, picked) => m.throughPorts(file, from, to, direction, picked),
       copy: (file, paths) => m.copy(file, paths),
       move: (file, view, moves) => m.move(file, view, moves),
       previewMove: (file, view, moves) => m.previewMove(file, view, moves),

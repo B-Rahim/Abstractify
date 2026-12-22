@@ -1,5 +1,5 @@
-import type { Diagnostic, EditOp, Element, Project } from '@abstractify/core';
-import { CLASS_SHAPES, CORE_SHAPES, FRAGMENT_KINDS, RELATIONS, withDefinitions } from '@abstractify/core';
+import type { Connection, Diagnostic, EditOp, Element, Endpoint, Project, ThroughPorts } from '@abstractify/core';
+import { CLASS_SHAPES, CORE_SHAPES, FRAGMENT_KINDS, NEW_PORT, RELATIONS, withDefinitions } from '@abstractify/core';
 import { RelationGlyph, relationLabel } from './relations';
 import type { ElementInfo } from '@abstractify/viewer/data';
 import type { Arrange, OrderChange } from '@abstractify/layout';
@@ -80,6 +80,15 @@ export function App({ ws }: { ws: Workspace }) {
   const [addRow, setAddRow] = useState<{ node: string; part: 'fields' | 'methods'; seq: number }>();
   const requestRow = useCallback((node: string, part: 'fields' | 'methods') => setAddRow((r) => ({ node, part, seq: (r?.seq ?? 0) + 1 })), []);
   /** The relation picker (ADR-0026): after a line is drawn between two classes, or from a line's menu. */
+  /** A question about a line just drawn to a part inside a module (ADR-0033). */
+  const [ask, setAsk] = useState<Ask>();
+  /** Said on the canvas for a few seconds: a change that reaches further than what was drawn. */
+  const [notice, setNotice] = useState<string>();
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(undefined), 7000);
+    return () => clearTimeout(t);
+  }, [notice]);
   const [relPick, setRelPick] = useState<{ connection: string; screen: { x: number; y: number } }>();
   // Where the pointer last let go: the picker opens there after a line is drawn.
   const lastUp = useRef({ x: innerWidth / 2, y: innerHeight / 2 });
@@ -423,6 +432,7 @@ export function App({ ws }: { ws: Workspace }) {
     (back: boolean) => {
       const r = back ? ws.undo() : ws.redo();
       if (!r) return;
+      setNotice(undefined);
       setSelectedEdge(undefined);
       setSelectedArrow(undefined);
       setRenaming(undefined);
@@ -449,6 +459,38 @@ export function App({ ws }: { ws: Workspace }) {
       const el = elementOf(path);
       const name = el?.label ?? path;
       return port ? `${name} (${el?.ports?.find((p) => p.id === port)?.label ?? port})` : name;
+    };
+    /**
+     * A line to a part inside a module goes through the module's ports: `draw` gets the
+     * ends to write and the ports to add first. Several ports: asked first. Both ends in
+     * one module: its page is offered instead.
+     */
+    const through = (from: Endpoint, to: Endpoint, direction: Connection['direction'], draw: (p: ThroughLine) => void, picked: { from?: string; to?: string } = {}): void => {
+      const plain = { from, to, setup: [], via: [] };
+      if (ws.stale.length) return draw(plain); // refused there, with the reason
+      const p = ws.throughPorts(file, from, to, direction, picked);
+      if (p.ok) {
+        draw(p);
+        const added = p.via.filter((v) => v.added);
+        if (added.length) setNotice(added.map((v) => `Added the port “${v.port.label}” to the module ${v.moduleLabel}${copiesText(v.copies)}.`).join(' '));
+        return;
+      }
+      if (p.why === 'refused') return draw(plain);
+      const screen = lastUp.current;
+      if (p.why === 'same-module') {
+        const def = definitionOf(p.module);
+        return setAsk({
+          screen,
+          title: `Both are parts of the module ${p.moduleLabel}. Connect them in the module: every copy gets the line.`,
+          options: def ? [{ label: `Open ${p.moduleLabel}`, run: () => go(def) }] : [],
+        });
+      }
+      const again = (port: string) => through(from, to, direction, draw, { ...picked, [p.end]: port });
+      setAsk({
+        screen,
+        title: `Connect through which port of ${elementOf(p.instance)?.label ?? p.instance}?`,
+        options: [...p.ports.map((x) => ({ label: x.label === x.id ? x.id : `${x.label} (${x.id})`, run: () => again(x.id) })), { label: 'A new port', run: () => again(NEW_PORT) }],
+      });
     };
     return {
       previewMove: (moves) => (view?.sequence ? undefined : ws.previewMove(file, current.view, moves)),
@@ -477,19 +519,22 @@ export function App({ ws }: { ws: Workspace }) {
         const to = elementAt(target);
         if (!from || !to || from === to) return;
         const classy = (p: string) => CLASS_SHAPES.has(elementOf(p)?.shape ?? '');
-        const drawn = ws.edit(file, [{ op: 'connect', from: endpoint(from, ports?.source), to: endpoint(to, ports?.target) }], {
-          status: `connected ${endLabel(from, ports?.source)} → ${endLabel(to, ports?.target)}`,
-          // Where the line was drawn from and to, once the new connection is laid out.
-          place: (r) => {
-            const connection = r.created.connections[0];
-            if (!connection) return undefined;
-            const set = (['source', 'target'] as const).flatMap((end) => (anchors[end] ? [{ connection, end, anchor: anchors[end] }] : []));
-            return set.length ? { view: current.view, anchors: set } : undefined;
-          },
+        through(endpoint(from, ports?.source), endpoint(to, ports?.target), 'forward', (p) => {
+          const drawn = ws.edit(file, [{ op: 'connect', from: p.from, to: p.to }], {
+            status: `connected ${endLabel(from, ports?.source)} → ${endLabel(to, ports?.target)}${viaText(p)}`,
+            setup: p.setup,
+            // Where the line was drawn from and to, once the new connection is laid out.
+            place: (r) => {
+              const connection = r.created.connections[0];
+              if (!connection) return undefined;
+              const set = (['source', 'target'] as const).flatMap((end) => (anchors[end] && !p.via.some((v) => v.end === (end === 'source' ? 'from' : 'to')) ? [{ connection, end, anchor: anchors[end] }] : []));
+              return set.length ? { view: current.view, anchors: set } : undefined;
+            },
+          });
+          // Between two classes, ask what the line means (StarUML's relationship tools, in one step).
+          const made = drawn.ok ? drawn.created.connections[0] : undefined;
+          if (made && classy(from) && classy(to)) setRelPick({ connection: made, screen: lastUp.current });
         });
-        // Between two classes, ask what the line means (StarUML's relationship tools, in one step).
-        const made = drawn.ok ? drawn.created.connections[0] : undefined;
-        if (made && classy(from) && classy(to)) setRelPick({ connection: made, screen: lastUp.current });
       },
       addRow,
       requestRow,
@@ -548,16 +593,24 @@ export function App({ ws }: { ws: Workspace }) {
         // Another node: the connection itself changes (text), and its ends keep their points.
         const other: 'source' | 'target' = end === 'source' ? 'target' : 'source';
         const otherAnchor = end === 'source' ? edge.targetAnchor : edge.sourceAnchor;
-        ws.edit(file, [{ op: 'reconnect', id: edge.connection, [end === 'source' ? 'from' : 'to']: endpoint(to, port) }], {
-          status: `reconnected to ${endLabel(to, port)}`,
-          place: (r) => {
-            const connection = r.connectionDeltas[edge.connection] ?? edge.connection;
-            const set: AnchorSet[] = [
-              ...(anchor ? [{ connection, end, anchor }] : []),
-              ...(otherAnchor ? [{ connection, end: other, anchor: otherAnchor }] : []),
-            ];
-            return set.length ? { view: current.view, anchors: set } : undefined;
-          },
+        const side = end === 'source' ? 'from' : 'to';
+        const now = bundle.connections[key(file, edge.connection)];
+        if (!now) return;
+        const stays = side === 'from' ? endpoint(now.to, now.toPort) : endpoint(now.from, now.fromPort);
+        const moved = endpoint(to, port);
+        through(side === 'from' ? moved : stays, side === 'from' ? stays : moved, edge.direction, (p) => {
+          ws.edit(file, [{ op: 'reconnect', id: edge.connection, [side]: p[side] }], {
+            status: `reconnected to ${endLabel(to, port)}${viaText(p)}`,
+            setup: p.setup,
+            place: (r) => {
+              const connection = r.connectionDeltas[edge.connection] ?? edge.connection;
+              const set: AnchorSet[] = [
+                ...(anchor && !p.via.some((v) => v.end === side) ? [{ connection, end, anchor }] : []),
+                ...(otherAnchor ? [{ connection, end: other, anchor: otherAnchor }] : []),
+              ];
+              return set.length ? { view: current.view, anchors: set } : undefined;
+            },
+          });
         });
       },
       dropKind(kind, at, parent) {
@@ -583,22 +636,26 @@ export function App({ ws }: { ws: Workspace }) {
         const toEl = t.node !== undefined ? elementAt(t.node) : undefined;
         if (from && toEl && from !== toEl) {
           // Its label, arrowheads and line style go with it into the connection.
-          const connect: EditOp = { op: 'connect', from: endpoint(from, s.port), to: endpoint(toEl, t.port), ...(a.label ? { label: a.label } : {}), ...(a.direction ? { direction: a.direction } : {}) };
-          const look = Object.entries(a.style ?? {});
-          const at = (p: string, port: string | undefined) => (port ? `${p}.${port}` : p);
-          const id = `${at(from, s.port)}${a.direction === 'both' ? '<->' : a.direction === 'none' ? '--' : '->'}${at(toEl, t.port)}`;
-          const styled: EditOp[] = look.map(([k, v]) => ({ op: 'setConnectionAttribute', id, key: `style.${k}`, value: v }));
-          const tryEdit = (ops: EditOp[]) => ws.edit(file, ops, {
-            status: `the arrow is now a connection: ${endLabel(from, s.port)} → ${endLabel(toEl, t.port)}`,
-            place: (res) => {
-              const connection = res.created.connections[0];
-              const anchors: AnchorSet[] = connection ? [...(s.anchor ? [{ connection, end: 'source' as const, anchor: s.anchor }] : []), ...(t.anchor ? [{ connection, end: 'target' as const, anchor: t.anchor }] : [])] : [];
-              return { view: current.view, anchors, removeArrows: [a.id] };
-            },
+          return through(endpoint(from, s.port), endpoint(toEl, t.port), a.direction ?? 'forward', (p) => {
+            const connect: EditOp = { op: 'connect', from: p.from, to: p.to, ...(a.label ? { label: a.label } : {}), ...(a.direction ? { direction: a.direction } : {}) };
+            const look = Object.entries(a.style ?? {});
+            const at = (p: string, port: string | undefined) => (port ? `${p}.${port}` : p);
+            const id = `${at(p.from.path, p.from.port)}${a.direction === 'both' ? '<->' : a.direction === 'none' ? '--' : '->'}${at(p.to.path, p.to.port)}`;
+            const styled: EditOp[] = look.map(([k, v]) => ({ op: 'setConnectionAttribute', id, key: `style.${k}`, value: v }));
+            const tryEdit = (ops: EditOp[]) => ws.edit(file, ops, {
+              status: `the arrow is now a connection: ${endLabel(from, s.port)} → ${endLabel(toEl, t.port)}${viaText(p)}`,
+              setup: p.setup,
+              place: (res) => {
+                const connection = res.created.connections[0];
+                const anchors: AnchorSet[] = connection ? [...(s.anchor && !p.via.some((v) => v.end === 'from') ? [{ connection, end: 'source' as const, anchor: s.anchor }] : []), ...(t.anchor && !p.via.some((v) => v.end === 'to') ? [{ connection, end: 'target' as const, anchor: t.anchor }] : [])] : [];
+                return { view: current.view, anchors, removeArrows: [a.id] };
+              },
+            });
+            // The style needs the new connection's id: if it is not the expected one, the connection is made plain.
+            const r = (look.length && tryEdit([connect, ...styled]).ok ? { ok: true } : undefined) ?? tryEdit([connect]);
+            if (r.ok) return setSelectedArrow(undefined);
+            ws.arrows(file, current.view, { op: 'end', id: a.id, end, to: next });
           });
-          // The style needs the new connection's id: if it is not the expected one, the connection is made plain.
-          const r = (look.length && tryEdit([connect, ...styled]).ok ? { ok: true } : undefined) ?? tryEdit([connect]);
-          if (r.ok) return setSelectedArrow(undefined);
         }
         ws.arrows(file, current.view, { op: 'end', id, end, to: next });
       },
@@ -696,7 +753,7 @@ export function App({ ws }: { ws: Workspace }) {
         ws.edit(file, [{ op: 'setAttribute', path, key: 'collapsed', ...(value !== undefined ? { value } : {}) }], { status: `${collapse ? 'collapsed' : 'expanded'} ${info.label}` });
       },
     };
-  }, [editable, view, ws, file, current.view, current.selected, elementOf, follow, create, dropInSequence, renaming, renameText, selectedEdge, selectedArrow, select, diagramModel, selection, quickAdd, addRow, requestRow, seqLabel]);
+  }, [editable, view, ws, file, current.view, current.selected, elementOf, follow, create, dropInSequence, renaming, renameText, selectedEdge, selectedArrow, select, diagramModel, selection, quickAdd, addRow, requestRow, seqLabel, bundle, definitionOf, go]);
 
   /** Parts of the selection that can be ordered, nudged or renamed: not stubs, not the frame of the open level. */
   const editableSelection = useMemo(() => selection.filter((id) => {
@@ -1421,6 +1478,8 @@ export function App({ ws }: { ws: Workspace }) {
                 onClose={() => setFramePick(undefined)}
               />
             )}
+            <div className="canvas-notice" role="status">{notice && <span>{notice}</span>}</div>
+            {ask && <AskMenu ask={ask} onClose={() => setAsk(undefined)} />}
             {relPick && (
               <RelationPicker
                 screen={relPick.screen}
@@ -1806,6 +1865,50 @@ const QUICK_RELATIONS: { relation: string; reverse?: boolean; text: string; labe
   { relation: 'aggregation', text: 'Has', label: 'Item', title: 'A new class this one has (aggregation)' },
   { relation: 'association', text: 'Linked class', label: 'Class', title: 'A new class linked to this one (association)' },
 ];
+
+type ThroughLine = Pick<Extract<ThroughPorts, { ok: true }>, 'from' | 'to' | 'setup' | 'via'>;
+
+/** " through the new port Antenna of Radio link (all 3 copies have it now)". */
+function viaText(p: ThroughLine): string {
+  return p.via
+    .map((v) => (v.added ? ` through the new port ${v.port.label} of ${v.moduleLabel}${copiesText(v.copies)}` : ` through the port ${v.port.label} of ${v.moduleLabel}`))
+    .join(' and');
+}
+
+const copiesText = (n: number) => (n > 1 ? `, so ${n === 2 ? 'both' : `all ${n}`} copies have it` : '');
+
+interface Ask {
+  title: string;
+  options: { label: string; run: () => void }[];
+  screen: { x: number; y: number };
+}
+
+/** A short question where the line was dropped. Escape or a click elsewhere: nothing is drawn. */
+function AskMenu({ ask, onClose }: { ask: Ask; onClose: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    ref.current?.querySelector<HTMLButtonElement>('button')?.focus();
+    const away = (e: Event) => !ref.current?.contains(e.target as Node) && close.current();
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && (e.stopPropagation(), close.current());
+    addEventListener('pointerdown', away, true);
+    addEventListener('keydown', key, true);
+    return () => (removeEventListener('pointerdown', away, true), removeEventListener('keydown', key, true));
+  }, [ask]);
+  const w = 260;
+  const h = ask.options.length * 32 + 64;
+  return (
+    <div ref={ref} className="relation-picker" role="menu" aria-label={ask.title} style={{ left: Math.max(4, Math.min(ask.screen.x + 12, innerWidth - w - 4)), top: Math.max(4, Math.min(ask.screen.y + 12, innerHeight - h - 4)), width: w }}>
+      <div className="rp-title">{ask.title}</div>
+      {ask.options.map((o) => (
+        <button key={o.label} role="menuitem" onClick={() => (onClose(), o.run())}>
+          <span>{o.label}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
 
 /**
  * What a line means (UML), as pictures: opened after a line is drawn between

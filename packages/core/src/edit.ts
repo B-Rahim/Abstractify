@@ -35,6 +35,8 @@ export type EditOp =
    * through new ports of the module.
    */
   | { op: 'makeModule'; path: string; name: string }
+  /** A new port of a module, in the file that defines it (ADR-0033). */
+  | { op: 'addPort'; module: string; id: string; label?: string }
   /**
    * Adds DSL text (elements and the connections between them, as `copyElements`
    * gives it, or typed by hand) into `parent`. A top-level id that is taken
@@ -586,6 +588,23 @@ function planEdit(idx: Index, op: EditOp): Plan {
     }
     case 'makeModule':
       return makeModule(idx, op);
+    case 'addPort': {
+      checkId(op.id);
+      if (!idx.defs.has(op.module)) throw new EditError(`no module \`${op.module}\` in ${idx.file}`);
+      const items = idx.element(op.module).node.body?.items ?? [];
+      const ports = items.filter((it) => ast.isPort(it));
+      if (idx.elems.has(join(op.module, op.id)) || ports.some((p) => p.name === op.id)) throw new EditError(`\`${op.id}\` is already used in module \`${op.module}\``);
+      const stmt = `port ${op.id}${op.label !== undefined ? ' ' + quote(op.label) : ''}`;
+      // With the other ports; without any, above the parts.
+      const last = ports.at(-1);
+      const first = items.find((it) => ast.isElement(it) || ast.isConnection(it));
+      // Right under the last port's own line: a comment there stays its own, a blank line after it stays.
+      const under = last && lineEnd(idx.text, last.$cstNode!.end);
+      const at = first && idx.stmtRange(first).start;
+      const edits: Splice[] =
+        under !== undefined ? [{ start: under, end: under, text: `\n${stmt}` }] : at !== undefined ? [{ start: at, end: at, text: `${stmt}\n` }] : insertInto(idx, op.module, stmt, 'attribute');
+      return { text: splice(idx.text, edits), ...none, expect: { kind: 'none' } };
+    }
     case 'insertMessage': {
       const seq = sequenceOf(idx, op.at.owner);
       if (op.message !== undefined && !(MESSAGE_KINDS as readonly string[]).includes(op.message)) throw new EditError(`unknown message kind \`${op.message}\`; use one of ${MESSAGE_KINDS.join(', ')}`);
@@ -802,7 +821,7 @@ function setConnectionAttribute(idx: Index, id: string, key: string, value: Attr
 }
 
 /** Where a module is placed, project-wide: instances as written, not their copies inside other instances. */
-function placementsOf(project: Project, module: string): { label: string; file: string }[] {
+export function placementsOf(project: Project, module: string): { label: string; file: string }[] {
   return project.diagrams.flatMap((d) => {
     const whole = withDefinitions(d);
     const mirror = mirrored(whole);
