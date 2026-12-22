@@ -4,6 +4,7 @@ import { LAYOUT_FINGERPRINT, layoutGraph } from './elk.js';
 import type { View } from './types.js';
 import { measureView } from './measure-view.js';
 import { reconcile } from './reconcile.js';
+import { applyFolds, hiddenIds, pruneFolds, rememberFolds, type Fold, type KeptRoute } from './fold.js';
 import { fitArrows } from './arrows.js';
 import { keepOrder } from './order.js';
 import { buildViewGraph, viewIds, type ViewGraph } from './views.js';
@@ -31,6 +32,10 @@ export interface SidecarView {
   pinned?: string[];
   /** Nodes whose size a human set (resized): reconcile keeps it instead of measuring. */
   sized?: string[];
+  /** Containers that were opened or closed in place, and what that moved (ADR-0032). */
+  folds?: Record<string, Fold>;
+  /** Lines as they were before a container was opened or closed, to draw them so again. */
+  routes?: KeptRoute[];
 }
 
 /** What older versions stored; read, and upgraded on the next write. */
@@ -81,19 +86,29 @@ export async function layoutDiagram(written: Diagram, previous?: Sidecar | Sidec
     let view: View;
     let pinned = old?.pinned ?? [];
     let sized = old?.sized ?? [];
+    let folds = old?.folds;
+    let routes = old?.routes;
     if (old && old.hash === hash) {
       view = old.view;
     } else {
+      let elk: Promise<View> | undefined;
+      const arranged = () => (elk ??= layoutGraph(graph, diagram.file));
+      // Containers opened or closed in place: their neighbours make room, or go back, first (ADR-0032).
+      const folded = old && (await applyFolds(old, graph, arranged));
+      const from = folded?.entry ?? old;
       // Sizes without ELK when possible; ELK when something needs arranging.
-      const fresh = (old && measureView(graph, diagram.file, old.view)) || (await layoutGraph(graph, diagram.file));
-      if (old) {
-        const r = reconcile(old.view, new Set(pinned), graph, fresh, new Set(sized));
+      const fresh = (from && measureView(graph, diagram.file, from.view)) || (await arranged());
+      if (old && from) {
+        const r = reconcile(from.view, new Set(pinned), graph, fresh, new Set(sized), folded?.force);
         view = r.view;
+        if (folded) ({ folds, routes } = rememberFolds(old, folded, view, r.pushed));
         if (r.conflicts.length) conflicts[id] = r.conflicts;
       } else {
         view = fresh;
       }
-      const ids = new Set(view.nodes.map((n) => n.id));
+      folds = pruneFolds(folds, view);
+      // What a closed container hides keeps its pins for when it opens again.
+      const ids = new Set([...view.nodes.map((n) => n.id), ...hiddenIds(folds)]);
       pinned = pinned.filter((p) => ids.has(p));
       sized = sized.filter((p) => ids.has(p));
       relaidOut.push(id);
@@ -104,7 +119,7 @@ export async function layoutDiagram(written: Diagram, previous?: Sidecar | Sidec
     if (view !== old?.view) view = keepOrder(view, old?.view.order);
     view = fitArrows(view);
     views.push(view);
-    sidecar.views[id] = { hash, view, ...(pinned.length ? { pinned } : {}), ...(sized.length ? { sized } : {}) };
+    sidecar.views[id] = { hash, view, ...(pinned.length ? { pinned } : {}), ...(sized.length ? { sized } : {}), ...(folds ? { folds } : {}), ...(routes?.length ? { routes } : {}) };
   }
   return { views, sidecar, relaidOut, conflicts };
 }

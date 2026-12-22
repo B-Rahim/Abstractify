@@ -140,6 +140,11 @@
 .history-btns { display: inline-flex; gap: 2px; flex: none; }
 .icon-btn { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: var(--bar-ink); cursor: pointer; }
 .icon-btn:hover:not(:disabled) { background: rgb(255 255 255 / 0.12); }
+/* On the canvas the shapes are light: the bar's white would not show. */
+.react-flow__node .icon-btn { width: 24px; height: 24px; color: var(--ink); }
+.react-flow__node .block-actions .icon-btn { background: var(--panel); box-shadow: 0 0 0 1px var(--line); }
+.react-flow__node .icon-btn:hover:not(:disabled) { color: var(--accent); }
+.react-flow__node .frame-title .icon-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .icon-btn:disabled { color: var(--bar-dim); opacity: 0.45; cursor: default; }
 .dsl-btn { flex: none; background: transparent; border: 1px solid #3a4f86; color: var(--bar-dim); border-radius: 999px; padding: 5px 11px; font-size: 13px; cursor: pointer; font-family: var(--mono); }
 .dsl-btn.on, .dsl-btn:hover { color: var(--bar-ink); border-color: var(--bar-ink); }

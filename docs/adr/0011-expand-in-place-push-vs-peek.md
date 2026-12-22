@@ -7,4 +7,4 @@ An expanded container is bigger than its collapsed block, so expanding it in pla
 
 ## Consequences
 
-Stable neighbor pushing is hard, so it's deferred after the MVP. In the MVP editor, expanding just grows the container, and the author tidies up by hand or with Re-layout.
+The editor half is done in [ADR-0032](./0032-open-in-place.md). Before that: stable neighbor pushing is hard, so it's deferred after the MVP. In the MVP editor, expanding just grows the container, and the author tidies up by hand or with Re-layout.

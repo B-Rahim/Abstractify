@@ -633,7 +633,9 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
   /** Fit the view; one with no shapes yet (a sequence with only a frame) fits its own size. */
   const fitAll = (duration = 0) => {
     const v = latest.current;
-    if (v.nodes.length) void flow.fitView({ padding: 0.06, maxZoom: spotlight ? PRESENT_ZOOM : 1.1, duration });
+    // While editing, a container at the top or right has its open/close button outside its corner: room for that.
+    const padding = editing ? ({ top: '32px', right: '36px', bottom: 0.06, left: 0.06 } as const) : 0.06;
+    if (v.nodes.length) void flow.fitView({ padding, maxZoom: spotlight ? PRESENT_ZOOM : 1.1, duration });
     else void flow.fitBounds({ x: 0, y: 0, width: v.width, height: v.height }, { padding: 0.06 });
   };
   /** Presenting: centres what the step lights, with room around it, never smaller than the whole level fits. */
@@ -1090,9 +1092,7 @@ function NodeBody({ id, data, width: liveW, height: liveH }: NodeProps<Node<Node
   const label = (text: string, className: string, look?: React.CSSProperties) =>
     editing?.renaming === node.id ? <RenameBox initial={node.label} typed={editing.renameText} onDone={(v) => editing.rename(node.id, v)} /> : <span className={className} style={look}>{text}</span>;
   const collapse = editing && node.element && node.element !== viewId && (node.role === 'frame' || node.role === 'block') && (
-    <button className="icon-btn" title={node.role === 'frame' ? 'Collapse' : 'Expand here'} onClick={(e) => (e.stopPropagation(), editing.toggleCollapse(node.id))}>
-      {node.role === 'frame' ? '▾' : '▸'}
-    </button>
+    <FoldButton open={node.role === 'frame'} onToggle={() => editing.toggleCollapse(node.id)} />
   );
 
   if (node.role === 'stub') {
@@ -1109,8 +1109,8 @@ function NodeBody({ id, data, width: liveW, height: liveH }: NodeProps<Node<Node
     return (
       <div className={`${cls}${info?.shape === 'fragment' ? ' frame-fragment' : ''}`} style={frameStyle(style)}>
         {handles}
+        {collapse}
         <div className="frame-title">
-          {collapse}
           {label(node.label, 'frame-label', textLook(style))}
           {kindText(info) && <span className="frame-kind">{kindText(info)}</span>}
           {interactive && node.drillable && node.id !== viewId && (
@@ -1209,9 +1209,9 @@ function NodeBody({ id, data, width: liveW, height: liveH }: NodeProps<Node<Node
         {editing?.renaming === node.id ? <RenameBox initial={node.label} typed={editing.renameText} onDone={(v) => editing.rename(node.id, v)} /> : <div className="node-label" style={box?.stereotype === 'abstract' ? { fontStyle: 'italic', ...look } : look}>{node.label}</div>}
         {sub && <div className="node-sub">{sub}</div>}
       </div>
+      {interactive && node.role === 'block' && node.drillable && collapse}
       {interactive && node.role === 'block' && node.drillable && (
         <div className="block-actions">
-          {collapse}
           <button className="icon-btn" title="Peek inside" onClick={(e) => (e.stopPropagation(), actions?.peek(node.id))}>
             <PeekIcon />
           </button>
@@ -1388,6 +1388,32 @@ function QuickArrow({ side, nodeId, editing }: { side: Anchor['side']; nodeId: s
         </svg>
       </span>
     </Handle>
+  );
+}
+
+/**
+ * Opens a container in place, or closes it (ADR-0032): always there, outside
+ * the shape at its top right corner, and the same size on screen until the
+ * diagram is so small that it would cover the neighbours.
+ */
+function FoldButton({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+  const { zoom } = useViewport();
+  const title = open ? 'Collapse' : 'Expand here';
+  return (
+    <button
+      className="fold-btn nodrag"
+      style={{ '--u': Math.min(1 / zoom, 2.2) } as React.CSSProperties}
+      title={title}
+      aria-label={title}
+      aria-expanded={open}
+      onClick={(e) => (e.stopPropagation(), onToggle())}
+      onDoubleClick={(e) => e.stopPropagation()}
+    >
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        {/* Down into it; and back together. */}
+        <path d={open ? 'M13.5 2.5 9.5 6.5M9.5 3v3.5H13M2.5 13.5l4-4M6.5 13V9.5H3' : 'M3 4h4.5a3 3 0 0 1 3 3v5.5M7.2 9.4l3.3 3.3 3.3-3.3'} />
+      </svg>
+    </button>
   );
 }
 
@@ -2056,7 +2082,7 @@ export function PeekIcon() {
 }
 
 /** Marks of editing, not of the diagram: left out of a picture of it. */
-const NOT_IN_PICTURE = ['react-flow__handle', 'react-flow__resize-control', 'abs-selection', 'abs-line-selection', 'abs-handle', 'abs-point', 'abs-quick', 'quick-hit', 'edge-end', 'edge-seg', 'icon-btn', 'snap-guides', 'snap-gap', 'rewire-line', 'seq-tools', 'seq-preview', 'class-add', 'block-actions'];
+const NOT_IN_PICTURE = ['react-flow__handle', 'react-flow__resize-control', 'abs-selection', 'abs-line-selection', 'abs-handle', 'abs-point', 'abs-quick', 'quick-hit', 'edge-end', 'edge-seg', 'icon-btn', 'fold-btn', 'snap-guides', 'snap-gap', 'rewire-line', 'seq-tools', 'seq-preview', 'class-add', 'block-actions'];
 
 /**
  * The whole view as a picture (React Flow's "download image": the viewport

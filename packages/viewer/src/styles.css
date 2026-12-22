@@ -126,6 +126,16 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
 }
 .icon-btn:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
 
+/* Opens or closes a container in place: outside its top right corner, in the accent colour, always shown. --u: one screen pixel. */
+.fold-btn {
+  position: absolute; left: calc(100% + 5px * var(--u, 1)); bottom: calc(100% + 3px * var(--u, 1)); z-index: 7; display: grid; place-items: center;
+  width: calc(22px * var(--u, 1)); height: calc(22px * var(--u, 1)); padding: 0; border: 0; border-radius: calc(5px * var(--u, 1));
+  background: var(--accent); color: #fff; cursor: pointer; pointer-events: auto;
+}
+.fold-btn svg { width: 72%; height: 72%; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.fold-btn:hover { background: color-mix(in srgb, var(--accent) 82%, #000); }
+.fold-btn:focus-visible { outline: calc(2px * var(--u, 1)) solid var(--accent); outline-offset: calc(2px * var(--u, 1)); }
+
 .role-frame { border: 1.2px solid var(--frame-line); border-radius: 10px; background: var(--frame-bg); cursor: default; }
 .role-frame.state-focus { border-color: var(--accent); }
 .frame-title { position: absolute; left: 12px; right: 8px; top: 8px; display: flex; align-items: center; gap: 8px; }
