@@ -1,4 +1,4 @@
-# Builds the standalone executables and publishes them, for a version tag only:
+# Builds the standalone executables and the Windows installer and publishes them, for a version tag only:
 #   git tag v0.3.0 && git push origin v0.3.0
 name: Release
 
@@ -33,15 +33,27 @@ jobs:
       - run: pnpm executable "$GITHUB_REF_NAME"
       - run: pnpm test
       - run: pnpm --filter @abstractify/cli run executable:try "$GITHUB_REF_NAME"
+      # Inno Setup 6 is on GitHub's Windows machines.
+      - name: Installer
+        if: runner.os == 'Windows'
+        run: |
+          pnpm --filter @abstractify/cli run installer "$GITHUB_REF_NAME"
+          pnpm --filter @abstractify/cli run installer:try "$GITHUB_REF_NAME"
       - name: Pack
         working-directory: packages/cli/out
         run: |
           name="abstractify-$GITHUB_REF_NAME-${{ matrix.name }}"
-          if [ "$RUNNER_OS" = Windows ]; then 7z a "$name.zip" Abstractify.exe abstract.exe; else tar -czf "$name.tar.gz" abstract; fi
+          if [ "$RUNNER_OS" = Windows ]; then
+            7z a "$name.zip" Abstractify.exe abstract.exe
+            mv Abstractify-Setup.exe "$name-setup.exe"
+          else
+            tar -czf "$name.tar.gz" abstract
+          fi
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.name }}
           path: |
+            packages/cli/out/*-setup.exe
             packages/cli/out/*.zip
             packages/cli/out/*.tar.gz
           if-no-files-found: error
