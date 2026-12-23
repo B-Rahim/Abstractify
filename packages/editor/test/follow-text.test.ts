@@ -115,6 +115,12 @@ describe('mergeTexts', () => {
     expect(mergeTexts('x.abs', base, 'a = rectangle\na2 = circle\nbcd = rectangle\na -> bcd\n', 'a   = rectangle\nbcd = hexagon\na -> bcd\n')).toMatch(/^a +=.*\na2 +=.*\nbcd = hexagon\na -> bcd\n$/);
     expect(mergeTexts('x.abs', base, base.replace('bcd = rectangle', 'bcd = cloud'), base.replace('bcd = rectangle', 'bcd = hexagon'))).toBeUndefined();
   });
+  it('carries a text that was unfinished anyway, but never breaks one that was fine', () => {
+    const base = 'a = rectangle\nb = rectangle\nc = rectangle\n';
+    expect(mergeTexts('x.abs', base, base + 'zz = = \n', base.replace('a = rectangle', 'a = hexagon'))).toBe('a = hexagon\nb = rectangle\nc = rectangle\nzz = = \n');
+    const box = 'a = container {\n  b = rectangle\n}\n';
+    expect(mergeTexts('x.abs', box, box.replace('a = container {', 'a = container "A" {'), box.replace('}\n', ''))).toBeUndefined();
+  });
   it('random changes: never loses a line only one side changed', () => {
     let s = 5;
     const rnd = (n: number) => (s = (s * 1103515245 + 12345) % 2 ** 31) % n;

@@ -40,7 +40,8 @@ function hunks(base: string[], next: string[]): Hunk[] | undefined {
 
 /**
  * `mine` and `theirs`, two changes of `base`, as one text; undefined when they
- * touch the same lines, or when the result would not parse.
+ * touch the same lines, or when the result would not parse although `mine`
+ * does (a text left unfinished while typing stays as unfinished as it was).
  */
 export function mergeTexts(file: string, base: string, mine: string, theirs: string): string | undefined {
   if (plain(base) === plain(theirs)) return mine;
@@ -69,7 +70,7 @@ export function mergeTexts(file: string, base: string, mine: string, theirs: str
   }
   for (; i < lines.length; i++) out.push(shown.get(i) ?? lines[i]!);
   const text = out.join('\n');
-  if (parseFile(file, text).diagnostics.length) return undefined;
+  if (parseFile(file, text).diagnostics.length && !parseFile(file, mine).diagnostics.length) return undefined;
   // Written by the formatter before: written by it again.
   return formatText(file, theirs).text === theirs ? (formatText(file, text).text ?? text) : text;
 }

@@ -2161,6 +2161,13 @@ function TreeIcon({ el }: { el: Element }) {
 /** The element hierarchy (Vivado's hierarchy pane): click to show, double-click to open. */
 function Tree({ elements, view, selected, onPick, onOpen, hasView }: { elements: Element[]; view: string; selected?: string | undefined; onPick: (path: string) => void; onOpen: (path: string) => void; hasView: (path: string) => boolean }) {
   const [closed, setClosed] = useState<Set<string>>(() => new Set());
+  const calls = useRef({ onPick, onOpen, hasView });
+  calls.current = { onPick, onOpen, hasView };
+  // Every edit makes the elements anew; the list is only drawn again when it says something else.
+  const says = useMemo(() => {
+    const of = (e: Element): unknown => [e.path, e.label, e.tech, e.shape, e.icon, e.instanceOf, e.instanceOf ? 0 : e.children.map(of)];
+    return JSON.stringify(elements.map(of));
+  }, [elements]);
   const row = (el: Element, depth: number): React.ReactNode => {
     const kids = el.instanceOf ? [] : el.children;
     const isClosed = closed.has(el.path);
@@ -2186,7 +2193,7 @@ function Tree({ elements, view, selected, onPick, onOpen, hasView }: { elements:
           ) : (
             <span className="t-twist" />
           )}
-          <button className="t-label" onClick={() => onPick(el.path)} onDoubleClick={() => hasView(el.path) && onOpen(el.path)} title={el.path} aria-label={el.label}>
+          <button className="t-label" onClick={() => calls.current.onPick(el.path)} onDoubleClick={() => calls.current.hasView(el.path) && calls.current.onOpen(el.path)} title={el.path} aria-label={el.label}>
             <TreeIcon el={el} />
             <span className="t-name">{el.label}</span>
             <span className="t-kind">{el.tech}</span>
@@ -2196,7 +2203,8 @@ function Tree({ elements, view, selected, onPick, onOpen, hasView }: { elements:
       </li>
     );
   };
-  return <ul className="tree">{elements.map((e) => row(e, 0))}</ul>;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => <ul className="tree">{elements.map((e) => row(e, 0))}</ul>, [says, view, selected, closed]);
 }
 
 /** The view a page opens on: a sequence page opens on its sequence (ADR-0028). */

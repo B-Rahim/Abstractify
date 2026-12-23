@@ -4,7 +4,7 @@ Version tested: main at `cf2283a`. Nothing in the code was changed during the te
 
 **Result:** 33 problems: 6 serious, 14 medium, 13 small. No crash, and no diagram text was lost or damaged.
 
-**Since then:** the six serious problems (1 to 6) are fixed, each with tests, and were checked again in the editor. The medium and small ones are open.
+**Since then:** the serious problems (1 to 6) and the medium ones (7 to 20) are fixed and were checked again. Number 13 is better, not gone: see there. The small ones are open; 34 was added while checking.
 
 "Cause" is marked *confirmed* when it was read in the code and matches what was seen, otherwise *not checked*.
 
@@ -46,20 +46,22 @@ The box stops growing at 280 px wide; the text wraps but the box doesn't get tal
 
 ## Medium
 
-7. **Undo history disappears when the file changes elsewhere**, in another tab or another program: Ctrl+Z then says "nothing to undo" for that page. Cause confirmed and deliberate (`forget` in `packages/editor/src/model.ts`): undoing past the outside change would overwrite it. Whether to keep it is a choice.
-8. **Editing a part of a module loses hand-placed positions** where that module is used on other pages, and undo doesn't bring them back. Cause confirmed: undo restores only the edited file's layout.
-9. **Changing an id in the text loses that block's position** and the bends of its lines. Cutting a line and pasting it back after a pause does the same. Undo restores them.
-10. **In a window 900 px wide or less, Shapes and Properties vanish** with no way to show them. Cause confirmed: `editor.css:100-103`.
-11. **No label on a connection by double-click, F2 or typing.** It is only in Properties > Details, and not in the right-click menu. The same goes for an existing sequence message.
-12. **SVG export is made for browsers only.** The picture is a web page wrapped in an SVG (`foreignObject`), which Word, PowerPoint and Inkscape generally don't show. Not opened in those programs here. A small diagram is also 0.9 MB.
-13. **Large diagrams freeze on each edit.** At 500 blocks: label change 1.3 s, duplicate 1.5 s, nudge and undo 0.7 s. HTML export: 500 blocks 5 s, 1,000 blocks 15 s.
-14. **Fit doesn't show everything.** It leaves no margin at the bottom or left, so the diagram touches or is hidden by the edge. It also stops at 10 %, too close for 500 blocks. The 10 % limit is confirmed (`minZoom` in `Canvas.tsx`); the missing margin is not traced (the code asks for 6 %).
-15. **Collapse buttons look attached to the wrong frame.** They keep their size when zoomed out and float off the corner, so in nested containers one frame's button sits on its parent's corner ([picture](editor-test-images/collapse-buttons.jpg)).
-16. **Tidy up mixes unrelated blocks into the flow.** With everything selected, two loose blocks were moved between connected steps ([picture](editor-test-images/tidy-up.jpg)).
-17. **A line break in a label is shown as a space.** `"Line one\nLine two"` stays on one line; D2 and Mermaid break it.
-18. **New shapes don't line up.** A dropped shape grows to the right when you name it, so shapes dropped in a column have different centres and their connections get kinks. draw.io keeps the size.
-19. **Typing in an empty class goes to its name.** Double-clicking the empty fields area of a class edits the name, so typing a field renames the class.
-20. **The canvas flickers while you type in the text panel.** Each unfinished line dims it, moves it down for the yellow banner, and greys the side panels.
+7. **Undo history disappears when the file changes elsewhere** (fixed), in another tab or another program: Ctrl+Z then says "nothing to undo" for that page. Cause confirmed and deliberate (`forget` in `packages/editor/src/model.ts`): undoing past the outside change would overwrite it. Whether to keep it is a choice.
+8. **Editing a part of a module loses hand-placed positions** (fixed) where that module is used on other pages, and undo doesn't bring them back. Cause confirmed: undo restores only the edited file's layout.
+9. **Changing an id in the text loses that block's position** (fixed) and the bends of its lines. Cutting a line and pasting it back after a pause does the same. Undo restores them.
+10. **In a window 900 px wide or less, Shapes and Properties vanish** (fixed) with no way to show them. Cause confirmed: `editor.css:100-103`.
+11. **No label on a connection by double-click, F2 or typing.** (fixed) It is only in Properties > Details, and not in the right-click menu. The same goes for an existing sequence message.
+12. **SVG export is made for browsers only.** (fixed) The picture is a web page wrapped in an SVG (`foreignObject`), which Word, PowerPoint and Inkscape generally don't show. Not opened in those programs here. A small diagram is also 0.9 MB.
+13. **Large diagrams freeze on each edit.** (better) At 500 blocks: label change 1.3 s, duplicate 1.5 s, nudge and undo 0.7 s. HTML export: 500 blocks 5 s, 1,000 blocks 15 s.
+    - After the fixes, old and new version side by side on the same (then slower) computer, longest freeze at 500 blocks: duplicate 1.4-1.5 s before, 0.6-0.7 s now; undo 0.6-0.7 s before, 0.4-0.45 s now; nudge 0.36-0.4 s before, 0.3 s now. What is left is mostly the drawing library going over all shapes.
+    - HTML export with a saved layout: about 2 s for 500 or 1,000 blocks. The first layout of a new diagram that size is not faster (7 s and 20 s, both run at once): that is the layout engine. Asking it for less effort saved little at 500 blocks, so the setting stayed.
+14. **Fit doesn't show everything.** (fixed) It leaves no margin at the bottom or left, so the diagram touches or is hidden by the edge. It also stops at 10 %, too close for 500 blocks. The 10 % limit is confirmed (`minZoom` in `Canvas.tsx`); the missing margin is not traced (the code asks for 6 %).
+15. **Collapse buttons look attached to the wrong frame.** (fixed) They keep their size when zoomed out and float off the corner, so in nested containers one frame's button sits on its parent's corner ([picture](editor-test-images/collapse-buttons.jpg)).
+16. **Tidy up mixes unrelated blocks into the flow.** (fixed) With everything selected, two loose blocks were moved between connected steps ([picture](editor-test-images/tidy-up.jpg)).
+17. **A line break in a label is shown as a space.** (fixed) `"Line one\nLine two"` stays on one line; D2 and Mermaid break it.
+18. **New shapes don't line up.** (fixed) A dropped shape grows to the right when you name it, so shapes dropped in a column have different centres and their connections get kinks. draw.io keeps the size.
+19. **Typing in an empty class goes to its name.** (fixed) Double-clicking the empty fields area of a class edits the name, so typing a field renames the class.
+20. **The canvas flickers while you type in the text panel.** (fixed) Each unfinished line dims it, moves it down for the yellow banner, and greys the side panels.
 
 ## Small
 
@@ -76,6 +78,7 @@ The box stops growing at 280 px wide; the text wraps but the box doesn't get tal
 31. In a folder with diagrams but no `main.abs`, `abstract check` reports an error in an `abstractify.yml` that doesn't exist. Given a file instead of a folder, it prints a raw program error.
 32. A file with only modules shows each module twice in its top view (already known).
 33. **A closed container gets 16 px shorter at the first edit after its first layout** (70 to 54). Found while checking the fixes; nothing else moves. Cause not checked; the same before the fixes.
+34. The expand button on a closed sequence reports "expanded" but nothing opens: a sequence is always one block on its page (ADR-0027), so the button should not be there.
 
 ## What works well
 

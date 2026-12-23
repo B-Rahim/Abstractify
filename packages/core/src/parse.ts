@@ -63,6 +63,20 @@ export interface ParsedFile {
 
 /** Parses one `.abs` file. Syntax errors are reported, never thrown. */
 export function parseFile(file: string, text: string): ParsedFile {
+  // One edit parses the same text several times (format, build, find the place), and a build the files it didn't touch.
+  const key = `${file}\n${text}`;
+  const had = parsed.get(key);
+  if (had) return { ...had, diagnostics: [...had.diagnostics] };
+  const fresh = parseText(file, text);
+  if (parsed.size >= 24) parsed.delete(parsed.keys().next().value!);
+  parsed.set(key, fresh);
+  return { ...fresh, diagnostics: [...fresh.diagnostics] };
+}
+
+/** The files parsed last; a syntax tree is only read, never changed. */
+const parsed = new Map<string, ParsedFile>();
+
+function parseText(file: string, text: string): ParsedFile {
   const result = getServices().parser.LangiumParser.parse<Document>(text);
   const diagnostics: Diagnostic[] = [];
   for (const e of result.lexerErrors) {

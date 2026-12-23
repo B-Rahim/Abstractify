@@ -371,18 +371,24 @@ export function withRoutes(input: View, prev: View | undefined, force: ReadonlyS
     const b = prevNodes.get(id);
     return !!a && !!b && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
   };
+  const around = new Map<string, Set<string>>();
   const ancestors = (id: string): Set<string> => {
-    const out = new Set<string>();
+    let out = around.get(id);
+    if (out) return out;
+    out = new Set<string>();
     for (let p = byId.get(id)?.parent; p; p = byId.get(p)?.parent) out.add(p);
+    around.set(id, out);
     return out;
   };
-  const obstaclesFor = (e: ViewEdge): ViewNode[] => {
-    const skip = new Set([e.source, e.target, ...ancestors(e.source), ...ancestors(e.target)]);
-    // Nodes inside an end are behind that end's own box.
-    return view.nodes.filter((n) => !skip.has(n.id) && !(n.parent && (ancestors(n.id).has(e.source) || ancestors(n.id).has(e.target))));
+  // Its ends and the frames around them are not in its way; what is inside an end is behind that end's own box.
+  const inWay = (e: ViewEdge, n: ViewNode) =>
+    n.id !== e.source && n.id !== e.target && !ancestors(e.source).has(n.id) && !ancestors(e.target).has(n.id) && !(n.parent && (ancestors(n.id).has(e.source) || ancestors(n.id).has(e.target)));
+  const obstaclesFor = (e: ViewEdge): ViewNode[] => view.nodes.filter((n) => inWay(e, n));
+  // Every line against every node, on every edit: what it touches first, then whether that is in its way.
+  const crossed = (e: ViewEdge, pts: Point[]) => {
+    const { x, y, width, height } = boundsOf(pts);
+    return view.nodes.some((n) => n.x < x + width && n.x + n.width > x && n.y < y + height && n.y + n.height > y && pts.some((a, i) => i > 0 && segmentHits(pts[i - 1]!, a, n)) && inWay(e, n));
   };
-  const crossesAny = (pts: Point[], nodes: ViewNode[]) =>
-    pts.some((a, i) => i > 0 && nodes.some((n) => segmentHits(pts[i - 1]!, a, rectOf(n))));
 
   const kept = new Map<string, ViewEdge>();
   const todo: ViewEdge[] = [];
@@ -400,7 +406,7 @@ export function withRoutes(input: View, prev: View | undefined, force: ReadonlyS
     const loop = e.source === e.target;
     const sameAnchors = JSON.stringify([old?.sourceAnchor, old?.targetAnchor, old?.bends]) === JSON.stringify([e.sourceAnchor, e.targetAnchor, e.bends]);
     // A route shaped by hand stays even across a box: that is the human's choice (ADR-0024).
-    if (!force.has(e.id) && old && old.points.length > 1 && sameAnchors && old.source === e.source && old.target === e.target && old.sourcePort === e.sourcePort && old.targetPort === e.targetPort && same(e.source) && same(e.target) && (e.bends?.length || !crossesAny(old.points, obstaclesFor(e)))) {
+    if (!force.has(e.id) && old && old.points.length > 1 && sameAnchors && old.source === e.source && old.target === e.target && old.sourcePort === e.sourcePort && old.targetPort === e.targetPort && same(e.source) && same(e.target) && (e.bends?.length || !crossed(e, old.points))) {
       const k: ViewEdge = { ...e, points: old.points };
       delete k.labelBox;
       if (e.labelBox) {

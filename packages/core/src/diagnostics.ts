@@ -21,16 +21,28 @@ export interface Diagnostic {
 }
 
 export function offsetToPosition(text: string, offset: number): { line: number; column: number } {
-  let line = 1;
-  let lineStart = 0;
+  const starts = lineStarts(text);
   const end = Math.min(offset, text.length);
-  for (let i = 0; i < end; i++) {
-    if (text.charCodeAt(i) === 10) {
-      line++;
-      lineStart = i + 1;
-    }
+  // The last line that starts at or before it.
+  let [lo, hi] = [0, starts.length - 1];
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (starts[mid]! <= end) lo = mid;
+    else hi = mid - 1;
   }
-  return { line, column: end - lineStart + 1 };
+  return { line: lo + 1, column: end - starts[lo]! + 1 };
+}
+
+/** Where the lines of the texts asked about last start: a build asks for thousands of places in the same few texts. */
+const known = new Map<string, number[]>();
+function lineStarts(text: string): number[] {
+  let starts = known.get(text);
+  if (starts) return starts;
+  starts = [0];
+  for (let i = text.indexOf('\n'); i >= 0; i = text.indexOf('\n', i + 1)) starts.push(i + 1);
+  if (known.size >= 8) known.delete(known.keys().next().value!);
+  known.set(text, starts);
+  return starts;
 }
 
 /**

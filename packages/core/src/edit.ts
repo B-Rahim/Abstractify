@@ -1423,8 +1423,9 @@ function verify(idx: Index, plan: Plan, file: string, text: string, after: Proje
   // Connections inside a new or re-kinded module instance come from the module, not from this edit.
   const fresh = ex.kind === 'addElement' ? [ex.path] : ex.kind === 'paste' ? ex.roots : loose ? [loose] : [];
   const fromModule = (c: Connection) => c.span.file !== file && fresh.some((f) => [c.from.path, c.to.path].every((p) => p.startsWith(f + '.') || p === f));
+  const hadConns = new Map(idx.diagramConnections.map((c) => [c.id, c]));
   for (let i = wantConns.length - 1; i >= 0; i--) {
-    const c = idx.diagramConnections.find((x) => x.id === wantConns[i]!.id);
+    const c = hadConns.get(wantConns[i]!.id ?? '');
     if (c && fromModule(c)) wantConns.splice(i, 1);
   }
   const inNewModule = (c: Connection) => ex.kind === 'makeModule' && (c.owner === ex.name || c.owner.startsWith(ex.name + '.'));
@@ -1443,6 +1444,7 @@ function verify(idx: Index, plan: Plan, file: string, text: string, after: Proje
     if (pastedRoot(c.from.path) || pastedRoot(c.to.path) || pastedRoot(c.owner)) unmatched.splice(i, 1);
   }
   if (unmatched.length) refuse(`a connection would appear unexpectedly (${unmatched[0]!.id})`);
-  for (const c of idx.diagramConnections) if (!fromModule(c) && !wantConns.some((w) => w.id === c.id)) deltas[c.id] = ex.kind === 'makeModule' && ex.inner.has(c.id) ? c.id : null;
+  const wanted = new Set(wantConns.map((w) => w.id));
+  for (const c of idx.diagramConnections) if (!fromModule(c) && !wanted.has(c.id)) deltas[c.id] = ex.kind === 'makeModule' && ex.inner.has(c.id) ? c.id : null;
   return deltas;
 }

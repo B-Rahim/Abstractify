@@ -321,6 +321,41 @@ export function Canvas(props: CanvasProps) {
 const nodeTypes = { abs: memo(AbsNode) };
 const edgeTypes = { abs: memo(AbsEdge) };
 
+/**
+ * An edit makes every object of a view anew. Hands back the ones from before
+ * that say the same, so React Flow draws again only what changed.
+ */
+export function keepSame<T extends { id: string; data?: unknown }>(): (next: T[]) => T[] {
+  let before = new Map<string, { item: T; text: string; image: unknown }>();
+  return (next) => {
+    const now: typeof before = new Map();
+    const out = next.map((item) => {
+      // A picture's bytes are compared as they are, not written out.
+      const image = (item.data as { image?: unknown } | undefined)?.image;
+      const text = JSON.stringify(item, (k, v: unknown) => (k === 'image' ? undefined : v));
+      const old = before.get(item.id);
+      const kept = old && old.text === text && old.image === image ? old : { item, text, image };
+      now.set(item.id, kept);
+      return kept.item;
+    });
+    before = now;
+    return out;
+  };
+}
+
+/** The editor's commands as they are when used, in one object that stays. */
+function latestOf(ref: { current: CanvasEditing | undefined }): CanvasEditing {
+  const calls = new Map<PropertyKey, unknown>();
+  return new Proxy({} as CanvasEditing, {
+    get(_, k) {
+      const v = (ref.current as unknown as Record<PropertyKey, unknown> | undefined)?.[k];
+      if (typeof v !== 'function') return v;
+      if (!calls.has(k)) calls.set(k, (...args: unknown[]) => (ref.current as unknown as Record<PropertyKey, (...a: unknown[]) => unknown> | undefined)?.[k]?.(...args));
+      return calls.get(k);
+    },
+  });
+}
+
 function CanvasInner({ bundle, view, selected, hovered, interactive = true, actions, centerOn, spotlight, editing, handle, onStatus, tools }: CanvasProps) {
   const flow = useReactFlow();
   // Embedded in another page, the wheel scrolls that page until the reader
@@ -380,9 +415,11 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
 
   // Bumped after a head is dragged in a sequence: the nodes are rebuilt at their places from the view.
   const [epoch, setEpoch] = useState(0);
+  const sameNode = useRef(keepSame<Node<NodeData>>());
+  const sameEdge = useRef(keepSame<Edge<EdgeData>>());
   const nodes: Node<NodeData>[] = useMemo(
     () =>
-      view.nodes.map((n) => {
+      sameNode.current(view.nodes.map((n) => {
         // Sub-flows: a node inside a frame is positioned relative to it, so moving a frame moves its contents.
         const parent = n.parent ? byId.get(n.parent) : undefined;
         const picked = !!editing && chosen.has(n.id);
@@ -412,7 +449,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
           selectable: selecting && n.role !== 'stub' && n.element !== view.id,
           selected: picked,
         };
-      }),
+      })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [view, byId, bundle, focus, lit, interactive, editing, chosen, selecting, over, zOf, epoch],
   );
@@ -453,6 +490,8 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
       return nodes.map((n) => {
         const o = old.get(n.id);
         if (!o) return n;
+        // Nothing new about it, and not dragged from its place: the same object, which React Flow does not draw again.
+        if (o.measured && o.data === n.data && o.width === n.width && o.height === n.height && o.zIndex === n.zIndex && o.parentId === n.parentId && o.position.x === n.position.x && o.position.y === n.position.y && o.selected === n.selected && o.draggable === n.draggable && o.connectable === n.connectable && o.selectable === n.selectable) return o;
         const keep = o.measured && o.width === n.width && o.height === n.height ? { measured: o.measured } : {};
         return d?.ids.has(n.id) ? { ...n, ...keep, position: o.position } : { ...n, ...keep };
       });
@@ -614,11 +653,20 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
   }, []);
   // In a sequence, places come from time (ADR-0027): its shapes are renamed, but not dragged, resized or quick-added.
   const inSequence = !!view.sequence;
-  const editingCtx = useMemo(() => ({ editing, dropTarget, viewId: view.id, startRewire, resized, inSequence }), [editing, dropTarget, view.id, startRewire, resized, inSequence]);
+  // The nodes and lines get the same commands from one edit to the next: a new set would draw all of them again.
+  const latestEditing = useRef(editing);
+  latestEditing.current = editing;
+  const commands = useMemo(
+    () => (editing ? latestOf(latestEditing) : undefined),
+    // What they show of it, besides the commands.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [!!editing, editing?.renaming, editing?.renameText, editing?.addRow, editing?.labeling],
+  );
+  const editingCtx = useMemo(() => ({ editing: commands, dropTarget, viewId: view.id, startRewire, resized, inSequence }), [commands, dropTarget, view.id, startRewire, resized, inSequence]);
 
   const edges: Edge<EdgeData>[] = useMemo(
     () =>
-      shown.edges.map((e) => {
+      sameEdge.current(shown.edges.map((e) => {
         const info = bundle.connections[key(view.diagram, e.connection)];
         const state = !focus ? 'normal' : litEdges.has(e.id) ? 'lit' : 'dim';
         const color = state === 'lit' ? 'var(--accent)' : String(info?.style?.stroke ?? 'var(--edge)');
@@ -637,7 +685,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
         if (end) edge.markerEnd = end;
         if (start) edge.markerStart = start;
         return edge;
-      }),
+      })),
     [view, shown, bundle, focus, litEdges, editing?.selectedEdge],
   );
 
@@ -650,7 +698,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
   const latest = useRef(view);
   latest.current = view;
   // A picture shows all of a large drawing, however small; so does Fit.
-  const minZoom = interactive ? 0.02 : 0.01;
+  const minZoom = 0.004;
   /** Fit the view; one with no shapes yet (a sequence with only a frame) fits its own size. */
   const fitAll = (duration = 0) => {
     const v = latest.current;
@@ -947,7 +995,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
         onNodeMouseLeave={() => !editing && actions?.hover(undefined)}
       >
         {/* With the grid on, it is drawn as lines (draw.io): what is snapped to is what is seen. */}
-        {interactive && (editing && grid ? <Background variant={BackgroundVariant.Lines} gap={GRID} lineWidth={0.5} color="color-mix(in srgb, var(--grid) 60%, transparent)" bgColor="var(--bg)" /> : <Background variant={BackgroundVariant.Dots} gap={GRID} size={1.2} color="var(--grid)" bgColor="var(--bg)" />)}
+        {interactive && <Paper lines={!!editing && grid} />}
         {/* The editor zooms from its status bar. */}
         {interactive && !editing && !onStatus && <Controls showInteractive={false} position="bottom-left" onFitView={() => !latest.current.nodes.length && fitAll()} />}
         {editing && <ToolBar tool={tool} onTool={setTool} grid={grid} onGrid={toggleGrid} onFit={() => ((userMoved.current = false), fitAll())} extra={tools} />}
@@ -972,6 +1020,14 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
       </Editing.Provider>
     </Actions.Provider>
   );
+}
+
+/** The sheet: a grid of lines while things snap to it, else of dots. Zoomed far out it would be a grey haze that is slow to draw. */
+function Paper({ lines }: { lines: boolean }) {
+  const far = useViewport().zoom < 0.15;
+  if (far) return null;
+  if (lines) return <Background variant={BackgroundVariant.Lines} gap={GRID} lineWidth={0.5} color="color-mix(in srgb, var(--grid) 60%, transparent)" bgColor="var(--bg)" />;
+  return <Background variant={BackgroundVariant.Dots} gap={GRID} size={1.2} color="var(--grid)" bgColor="var(--bg)" />;
 }
 
 /** Everything a view draws: shapes, lines (some go around the outside) and their labels. */

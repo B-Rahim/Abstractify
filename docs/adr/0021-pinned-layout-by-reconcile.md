@@ -108,3 +108,10 @@ Pushing unpinned siblings apart on every rebuild made blocks jump on edits that 
 ## Connections from a node to itself (2026-12-23)
 
 They are drawn as a small loop over a corner of the node (`loop.ts`), as in Mermaid and D2, not by ELK or the router: the shortest way from a node to itself has no length. The loop takes the first corner clear of other nodes and other loops; ends fixed by the user stay where they are. On shapes that only touch their box mid-side (circle, diamond) it starts there. By mouse it is drawn from one connection point to another of the same node; letting go over the body draws nothing. A connection between two parts hidden in the same closed block is still left out.
+
+## Places follow ids changed outside the canvas (editor test, 2026-12-23)
+
+- An id changed in the text, or in a module used on other pages, keeps its place, size and bends (`follow.ts`): the old and new text are compared, and what is clearly the same part under a new id is treated as a rename.
+- What a text change removes is remembered while the editor is open, so a line cut and pasted back after a pause returns to its place.
+- A block whose text grows keeps its middle, not its left edge, so blocks in a column stay lined up. Blocks with ports and class boxes keep their top left.
+- Tidy up arranges the connected blocks and puts loose ones apart from them.
