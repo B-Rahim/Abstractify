@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { applyEdits, buildProject, type EditOp } from '../src/index.js';
+import { applyEdits, buildProject, copyElements, type EditOp } from '../src/index.js';
 
 // Drawing sequences by hand (ADR-0027): messages put, moved and wrapped at places in time.
 const TEXT = readFileSync(new URL('../../../corpus/uml-login/login.abs', import.meta.url), 'utf8');
@@ -75,5 +75,22 @@ describe('moving a participant', () => {
     const end = run({ op: 'moveParticipant', path: 'login.user' });
     expect(order(end.text)).toEqual(['browser', 'auth', 'db', 'user']);
     expect(labels(end.text)).toEqual(labels(TEXT));
+  });
+
+  it('deletes a frame with the messages in it, between participants outside it', () => {
+    const r = run({ op: 'deleteElement', path: 'login.widgets' });
+    expect(r.text).not.toContain('loadWidget()');
+    expect(labels(r.text)).toEqual(labels(TEXT));
+    const alt = run({ op: 'deleteElement', path: 'login.check' });
+    expect(alt.text).not.toContain('401 error');
+    expect(alt.text).toContain('loadWidget()');
+  });
+
+  it('copies a frame with its messages and pastes it in the same sequence', () => {
+    const c = copyElements(project, 'login.abs', ['login.widgets']);
+    if (!c.ok) throw new Error(c.error);
+    const r = run({ op: 'paste', parent: 'login', text: c.text });
+    expect(labels(r.text, 'login.widgets')).toEqual(['loadWidget()', 'widget']);
+    expect(labels(r.text, 'login.widgets_2')).toEqual(['loadWidget()', 'widget']);
   });
 });

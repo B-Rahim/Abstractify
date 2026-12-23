@@ -1408,7 +1408,8 @@ function verify(idx: Index, plan: Plan, file: string, text: string, after: Proje
   for (const c of idx.diagramConnections) {
     const moved = ex.kind === 'makeModule' ? ex.rewired.get(c.id) : undefined;
     if (ex.kind === 'makeModule' && ex.inner.has(c.id)) continue;
-    if (!moved && (gone(c.from.path) || gone(c.to.path))) continue;
+    // What is written inside a deleted element goes with it: a sequence's frame holds messages between participants outside it.
+    if (!moved && (gone(c.from.path) || gone(c.to.path) || (ex.kind === 'deleteElement' && gone(c.owner)))) continue;
     if (ex.kind === 'deleteConnection' && c.id === ex.id) continue;
     let sig = connectionSig(moved ? { ...c, from: moved[0], to: moved[1] } : { ...c, from: mapEnd(c.from), to: mapEnd(c.to) });
     if (ex.kind === 'connection' && c.id === ex.id) sig = withField(sig, ex.field, ex.value);
@@ -1439,7 +1440,7 @@ function verify(idx: Index, plan: Plan, file: string, text: string, after: Proje
   // A paste brings the connections of the pasted elements.
   if (ex.kind === 'paste') for (let i = unmatched.length - 1; i >= 0; i--) {
     const c = diagram.connections.find((x) => x.id === unmatched[i]!.id)!;
-    if (pastedRoot(c.from.path) || pastedRoot(c.to.path)) unmatched.splice(i, 1);
+    if (pastedRoot(c.from.path) || pastedRoot(c.to.path) || pastedRoot(c.owner)) unmatched.splice(i, 1);
   }
   if (unmatched.length) refuse(`a connection would appear unexpectedly (${unmatched[0]!.id})`);
   for (const c of idx.diagramConnections) if (!fromModule(c) && !wantConns.some((w) => w.id === c.id)) deltas[c.id] = ex.kind === 'makeModule' && ex.inner.has(c.id) ? c.id : null;

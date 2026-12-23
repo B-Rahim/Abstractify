@@ -2,8 +2,9 @@ import ElkModule from 'elkjs/lib/elk.bundled.js';
 import type { ElkExtendedEdge, ElkNode, ElkPort, LayoutOptions } from 'elkjs/lib/elk-api.js';
 import { pointsUp } from '@abstractify/core';
 import { elementSize, textWidth } from './measure.js';
+import { withRoutes } from './reconcile.js';
 import type { View, ViewEdge, ViewNode, ViewPort } from './types.js';
-import type { GraphNode, ViewGraph } from './views.js';
+import type { GraphEdge, GraphNode, ViewGraph } from './views.js';
 
 // Options borrowed from D2's and Mermaid's ELK adapters (docs/research/reference-tools.md).
 const ROOT_OPTIONS: LayoutOptions = {
@@ -49,7 +50,7 @@ const PORT = 10;
 const PANE = { width: 1200, height: 900 };
 
 /** Changes whenever layout settings change, so stored layouts are not reused across them. */
-export const LAYOUT_FINGERPRINT = JSON.stringify([ROOT_OPTIONS, FRAME_OPTIONS, BLOCK_OPTIONS, PORT, 'auto-direction', 4, PANE]);
+export const LAYOUT_FINGERPRINT = JSON.stringify([ROOT_OPTIONS, FRAME_OPTIONS, BLOCK_OPTIONS, PORT, 'auto-direction', 5, PANE]);
 // elkjs is CommonJS with ESM-style typings: unwrap the default export by hand.
 type ElkLayouter = { layout(graph: ElkNode): Promise<ElkNode> };
 const ElkCtor = ((ElkModule as unknown as { default?: unknown }).default ?? ElkModule) as new () => ElkLayouter;
@@ -112,7 +113,9 @@ async function layoutGraphIn(g: ViewGraph, diagram: string, direction: 'DOWN' | 
     n.children?.forEach(index);
   };
   index(root);
+  const loops = g.edges.filter((e) => e.source === e.target);
   for (const e of g.edges) {
+    if (e.source === e.target) continue; // drawn afterwards, over a corner (loop.ts)
     const owner = commonFrame(e.source, e.target);
     // A child points up to its parent: ELK lays the edge out reversed, so the parent comes first.
     const up = pointsUp(e.connection.relation);
@@ -182,9 +185,19 @@ async function layoutGraphIn(g: ViewGraph, diagram: string, direction: 'DOWN' | 
     en.children?.forEach(visitEdges);
   };
   visitEdges(out);
+  for (const e of loops) {
+    const ve: ViewEdge = { id: e.id, connection: e.connection.id, source: e.source.id, target: e.target.id, direction: e.connection.direction, points: [] };
+    if (roundLoop(e)) ve.round = true;
+    if (e.sourcePort) ve.sourcePort = e.sourcePort;
+    if (e.targetPort) ve.targetPort = e.targetPort;
+    if (e.connection.label) (ve.label = e.connection.label), (ve.labelBox = { x: 0, y: 0, ...edgeLabelSize(e.connection.label) });
+    edges.push(ve);
+  }
   edges.sort((a, b) => g.edges.findIndex((e) => e.id === a.id) - g.edges.findIndex((e) => e.id === b.id));
 
-  return { id: g.id, diagram, title: g.title, width: Math.ceil(out.width ?? 0), height: Math.ceil(out.height ?? 0), nodes: nodes.map(roundNode), edges };
+  const view: View = { id: g.id, diagram, title: g.title, width: Math.ceil(out.width ?? 0), height: Math.ceil(out.height ?? 0), nodes: nodes.map(roundNode), edges };
+  // ELK's own lines stay as they are; the loops are added to them.
+  return loops.length ? withRoutes(view, { ...view, edges: edges.filter((e) => e.source !== e.target) }) : view;
 }
 
 function toViewPort(p: ElkPort, gn: GraphNode, en: ElkNode): ViewPort {
@@ -218,6 +231,9 @@ function commonFrame(a: GraphNode, b: GraphNode): GraphNode | undefined {
 /** The least size of a module's frame in its own view. */
 export const MODULE_FRAME = { width: 360, height: 240 };
 
+/** The least size of a container with nothing in it. */
+export const CONTAINER_FRAME = { width: 200, height: 140 };
+
 /**
  * The size ELK is given for a node without ports, which ELK keeps as is.
  * Frames get their minimum; blocks their size before ports are added.
@@ -226,6 +242,8 @@ export function leafSize(n: GraphNode): { width: number; height: number } {
   if (n.role === 'frame') {
     // A module's own frame starts roomy: it is where its parts go, even before it has any.
     if (n.element?.definition) return { width: Math.max(textWidth(n.label) + 60, MODULE_FRAME.width), height: MODULE_FRAME.height };
+    // An empty container has room for a first part.
+    if (n.element && !n.element.children.length) return { width: Math.max(textWidth(n.label) + 60, CONTAINER_FRAME.width), height: CONTAINER_FRAME.height };
     return { width: textWidth(n.label) + 60, height: 60 };
   }
   if (n.role === 'stub') return { width: Math.round(Math.max(textWidth(n.label, true), n.context ? textWidth(n.context, true) * 0.9 : 0) + 28), height: n.context ? 40 : 28 };
@@ -235,6 +253,13 @@ export function leafSize(n: GraphNode): { width: number; height: number } {
     return { width: Math.round(Math.max(size.width, labelW)), height: Math.round(size.height) };
   }
   return { width: Math.round(size.width), height: Math.round(size.height) };
+}
+
+/** Shapes whose outline follows their box up to the corners, where a loop can start. */
+const SQUARE = new Set(['rectangle', 'rounded', 'class', 'interface', 'component', 'text']);
+/** Whether this is a connection from a node to itself whose outline only meets its box mid-side. */
+export function roundLoop(e: GraphEdge): boolean {
+  return e.source === e.target && e.source.role === 'element' && !SQUARE.has(e.source.element?.shape ?? 'rectangle');
 }
 
 /** The box ELK is given for an edge label. */

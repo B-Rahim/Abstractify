@@ -256,6 +256,8 @@ function keepEnds(before: View, nodes: Map<string, ViewNode>, edges: ViewEdge[])
   };
   return edges.map((e) => {
     if (!changed(e.source) && !changed(e.target)) return e;
+    // A loop keeps to its node's corner by itself (loop.ts).
+    if (e.source === e.target) return e;
     const out = { ...e };
     for (const end of ['source', 'target'] as const) {
       const key = end === 'source' ? 'sourceAnchor' : 'targetAnchor';

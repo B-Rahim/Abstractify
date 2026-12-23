@@ -278,11 +278,11 @@ export function App({ ws }: { ws: Workspace }) {
       const { id, path } = freshPath(parent, label);
       const r = ws.edit(file, [{ op: 'addElement', parent, id, kind, label }, ...(icon ? [{ op: 'setAttribute' as const, path, key: 'icon', value: icon }] : [])], {
         status: `added ${label}`,
-        // Centred on the drop point; the layout keeps it there (pinned). An icon is about 80 x 80, a picture 160 x 142.
+        // Centred on the drop point; the layout keeps it there (pinned). An icon is about 80 x 80, a picture 160 x 142, an empty container 200 x 140.
         // Without a point (a picture picked from a file), the layout finds it a place.
         place: () => {
           if (!at) return undefined;
-          const [hw, hh] = !icon ? [70, 25] : /\.(png|jpe?g|gif|webp|svg)$/i.test(icon) ? [80, 71] : [40, 40];
+          const [hw, hh] = kind === 'container' ? [100, 70] : !icon ? [70, 25] : /\.(png|jpe?g|gif|webp|svg)$/i.test(icon) ? [80, 71] : [40, 40];
           return { view: current.view, moves: [{ id: path, x: Math.round(at.x - hw), y: Math.round(at.y - hh) }] };
         },
       });
@@ -536,7 +536,8 @@ export function App({ ws }: { ws: Workspace }) {
       connect(source, target, anchors, ports) {
         const from = elementAt(source);
         const to = elementAt(target);
-        if (!from || !to || from === to) return;
+        // From a part to itself: a loop, between two of its points or ports.
+        if (!from || !to || (from === to && !anchors.target && !ports?.target)) return;
         const classy = (p: string) => CLASS_SHAPES.has(elementOf(p)?.shape ?? '');
         through(endpoint(from, ports?.source), endpoint(to, ports?.target), 'forward', (p) => {
           const drawn = ws.edit(file, [{ op: 'connect', from: p.from, to: p.to }], {
@@ -750,6 +751,10 @@ export function App({ ws }: { ws: Workspace }) {
           setSelectedEdge(undefined);
           setSelectedArrow(undefined);
           select(target.id);
+        } else if (target.kind === 'frame') {
+          setSelectedEdge(undefined);
+          setSelectedArrow(undefined);
+          select(target.element);
         } else if (target.kind === 'edge') {
           select(undefined);
           setSelectedArrow(undefined);
@@ -779,9 +784,17 @@ export function App({ ws }: { ws: Workspace }) {
     const n = nodeOf(id);
     return !!n?.element && n.role !== 'stub' && n.element !== current.view;
   }), [selection, nodeOf, current.view]);
+  /** The frame of a sequence (loop, alt…) with this id: drawn around messages, it is not a node (ADR-0027). */
+  const frameOf = useCallback((id: string) => view?.sequence?.fragments.find((f) => f.element === id)?.element, [view]);
   const arrange = useCallback((how: Arrange) => editing && editableSelection.length > 1 && ws.arrange(file, current.view, editableSelection, how), [editing, editableSelection, ws, file, current.view]);
   const reorder = useCallback((how: OrderChange) => editing && editableSelection.length > 0 && ws.reorder(file, current.view, editableSelection, how), [editing, editableSelection, ws, file, current.view]);
   const selectAll = useCallback(() => editing?.setSelection((view?.nodes ?? []).filter((n) => n.element && n.role !== 'stub' && n.element !== current.view).map((n) => n.id)), [editing, view, current.view]);
+
+  /** The selected elements' paths, a part inside another selected one left out (it goes with it). */
+  const selectedPaths = useCallback(() => {
+    const paths = selection.map((id) => (editableSelection.includes(id) ? nodeOf(id)?.element : frameOf(id))).filter((p): p is string => !!p);
+    return paths.filter((p, _, all) => !all.some((q) => q !== p && p.startsWith(`${q}.`)));
+  }, [selection, editableSelection, nodeOf, frameOf]);
 
   const remove = useCallback(() => {
     if (!editing) return;
@@ -797,26 +810,19 @@ export function App({ ws }: { ws: Workspace }) {
       return;
     }
     // Every selected part (one edit, so one undo later); a part inside another selected one goes with it.
-    const nodes = selection.map(nodeOf).filter((n): n is NonNullable<typeof n> => !!n?.element && n.role !== 'stub' && n.element !== current.view);
-    const paths = nodes.map((n) => n.element!).filter((p, _, all) => !all.some((q) => q !== p && p.startsWith(`${q}.`)));
+    const paths = selectedPaths();
     if (!paths.length) return;
     const inside = paths.reduce((sum, p) => {
       const el = diagramModel && findIn(diagramModel.elements, p);
       return sum + (el ? countInside(el) : 0);
     }, 0);
-    const what = paths.length === 1 ? (nodes.find((n) => n.element === paths[0])?.label ?? paths[0]) : `${paths.length} elements`;
+    const what = paths.length === 1 ? (frameOf(paths[0]!) ? `the ${elementOf(paths[0])?.kind ?? 'frame'}` : (elementOf(paths[0])?.label ?? paths[0])) : `${paths.length} elements`;
     // A module still placed somewhere is refused by the edit, which says where: no question first.
     const refused = paths.some((p) => elementOf(p)?.definition && Object.values(bundle.elements).some((e) => e.instanceOf === p));
     if (inside > 0 && !refused && !confirm(`Delete ${what} and the ${inside} element${inside > 1 ? 's' : ''} inside ${paths.length === 1 ? 'it' : 'them'}?`)) return;
     const r = ws.edit(file, paths.map((path) => ({ op: 'deleteElement' as const, path })), { status: `deleted ${what}` });
     if (r.ok) follow(undefined);
-  }, [editing, selectedEdge, selectedArrow, view, ws, file, nodeOf, elementOf, bundle, selection, current.view, diagramModel, follow]);
-
-  /** The selected elements' paths, a part inside another selected one left out (it goes with it). */
-  const selectedPaths = useCallback(() => {
-    const paths = editableSelection.map((id) => nodeOf(id)?.element).filter((p): p is string => !!p);
-    return paths.filter((p, _, all) => !all.some((q) => q !== p && p.startsWith(`${q}.`)));
-  }, [editableSelection, nodeOf]);
+  }, [editing, selectedEdge, selectedArrow, view, ws, file, selectedPaths, frameOf, elementOf, bundle, current.view, diagramModel, follow]);
 
   /** Copy: the selection as DSL text (for the clipboard); where its elements sit is kept here for Paste. */
   const copySelection = useCallback((): string | undefined => {
@@ -1081,6 +1087,8 @@ export function App({ ws }: { ws: Workspace }) {
     if (!menu) return [];
     const t = menu.target;
     const del: MenuItem = { label: 'Delete', shortcut: 'Del', run: remove };
+    // Also given to the system clipboard, for other windows.
+    const toClipboard = (text: string | undefined) => text !== undefined && navigator.clipboard?.writeText?.(text).catch(() => undefined);
     if (t.kind === 'edge' && view?.sequence) {
       // A message of a sequence (ADR-0027): what it is, its return, a frame around it, a note.
       const slots = view.sequence.slots;
@@ -1130,7 +1138,15 @@ export function App({ ws }: { ws: Workspace }) {
     if (t.kind === 'frame') {
       // A sequence's frame: switch it to another (loop, alt, opt…); what it holds stays.
       const info = elementOf(t.element);
-      return FRAMES.map((f) => ({ label: `Make it ${f.label}`, disabled: f.kind === info?.kind, run: () => ws.edit(file, [{ op: 'setKind', path: t.element, kind: f.kind }], { status: `made the frame ${f.kind}` }) }));
+      return [
+        ...FRAMES.map((f) => ({ label: `Make it ${f.label}`, disabled: f.kind === info?.kind, run: () => ws.edit(file, [{ op: 'setKind', path: t.element, kind: f.kind }], { status: `made the frame ${f.kind}` }) })),
+        'separator',
+        { label: 'Cut', shortcut: 'Ctrl+X', run: () => toClipboard(cutSelection()) },
+        { label: 'Copy', shortcut: 'Ctrl+C', run: () => toClipboard(copySelection()) },
+        { label: 'Duplicate', shortcut: 'Ctrl+D', run: duplicate },
+        'separator',
+        del,
+      ];
     }
     if (t.kind === 'arrow') return [del];
     if (t.kind === 'pane') {
@@ -1146,7 +1162,7 @@ export function App({ ws }: { ws: Workspace }) {
       ];
     }
     const one = editableSelection.length === 1 ? nodeOf(editableSelection[0]) : undefined;
-    const container = !!one && (one.role === 'frame' || one.role === 'block') && one.element !== current.view;
+    const container = !!one && (one.role === 'block' || (one.role === 'frame' && one.drillable)) && one.element !== current.view;
     const items: MenuItem[] = [];
     if (one) {
       items.push({ label: 'Edit label', shortcut: 'F2', run: () => editing?.startRename(one.id) });
@@ -1161,7 +1177,6 @@ export function App({ ws }: { ws: Workspace }) {
       if (container) items.push({ label: one.role === 'frame' ? 'Collapse' : 'Expand here', run: () => editing?.toggleCollapse(one.id) });
       items.push('separator');
     }
-    const toClipboard = (text: string | undefined) => text !== undefined && navigator.clipboard?.writeText?.(text).catch(() => undefined);
     items.push(
       { label: 'Cut', shortcut: 'Ctrl+X', run: () => toClipboard(cutSelection()) },
       { label: 'Copy', shortcut: 'Ctrl+C', run: () => toClipboard(copySelection()) },
@@ -1317,10 +1332,10 @@ export function App({ ws }: { ws: Workspace }) {
         { label: 'Undo', shortcut: 'Ctrl+Z', disabled: !ws.history.undo, run: () => travel(true) },
         { label: 'Redo', shortcut: 'Ctrl+Y', disabled: !ws.history.redo, run: () => travel(false) },
         'separator',
-        { label: 'Cut', shortcut: 'Ctrl+X', disabled: !editing || !editableSelection.length, run: () => toClipboard(cutSelection()) },
-        { label: 'Copy', shortcut: 'Ctrl+C', disabled: !editing || !editableSelection.length, run: () => toClipboard(copySelection()) },
+        { label: 'Cut', shortcut: 'Ctrl+X', disabled: !editing || !selectedPaths().length, run: () => toClipboard(cutSelection()) },
+        { label: 'Copy', shortcut: 'Ctrl+C', disabled: !editing || !selectedPaths().length, run: () => toClipboard(copySelection()) },
         { label: 'Paste', shortcut: 'Ctrl+V', disabled: !editing, run: () => { const c = canvas.current?.center(); if (c) pasteFromMenu(c.at); } },
-        { label: 'Duplicate', shortcut: 'Ctrl+D', disabled: !editing || !editableSelection.length, run: duplicate },
+        { label: 'Duplicate', shortcut: 'Ctrl+D', disabled: !editing || !selectedPaths().length, run: duplicate },
         { label: 'Delete', shortcut: 'Del', disabled: !editing || !somethingSelected, run: remove },
         'separator',
         { label: 'Select all', shortcut: 'Ctrl+A', disabled: !editing, run: selectAll },

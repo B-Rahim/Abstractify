@@ -8,7 +8,7 @@
  * with ports whose content changed (ELK sizes it around its ports), or a frame
  * none of whose children were there before (its inside needs an arrangement).
  */
-import { edgeLabelSize, leafSize } from './elk.js';
+import { edgeLabelSize, leafSize, roundLoop } from './elk.js';
 import type { View, ViewEdge, ViewNode } from './types.js';
 import type { GraphNode, ViewGraph } from './views.js';
 
@@ -50,6 +50,7 @@ export function measureView(g: ViewGraph, diagram: string, prev: View): View | u
 
   const edges: ViewEdge[] = g.edges.map((e) => {
     const ve: ViewEdge = { id: e.id, connection: e.connection.id, source: e.source.id, target: e.target.id, direction: e.connection.direction, points: [] };
+    if (roundLoop(e)) ve.round = true;
     if (e.sourcePort) ve.sourcePort = e.sourcePort;
     if (e.targetPort) ve.targetPort = e.targetPort;
     if (e.connection.label) {
