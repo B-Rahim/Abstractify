@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Sidecar } from '@abstractify/layout';
+import { moveNodes, type Sidecar } from '@abstractify/layout';
 import type { Snapshot, WriteResult } from '../src/api';
 import { EditorModel, TYPING_MERGE_MS, type ModelState } from '../src/model';
 
@@ -30,7 +30,8 @@ function setup(text = TEXT) {
     versions.set('main.abs', `x${++n}`);
     return versions.get('main.abs')!;
   };
-  return { m, disk, layout, node, external, last: () => states[states.length - 1]! };
+  const layoutVersion = (v: string) => (versions.set('main.layout.json', v), v);
+  return { m, disk, layout, node, external, layoutVersion, last: () => states[states.length - 1]! };
 }
 
 const settle = async (m: EditorModel) => {
@@ -181,7 +182,7 @@ describe('undo and redo', () => {
     expect(t.last().history).toEqual({ undo: 'b' });
   });
 
-  it('forgets the history of a file someone else changed: undo never overwrites their work', async () => {
+  it('undo after someone else changed the file takes back only our own change', async () => {
     const t = await ready();
     t.m.edit('main.abs', [{ op: 'setLabel', path: 'web', label: 'Mine' }], { status: 'mine' });
     await settle(t.m);
@@ -189,18 +190,44 @@ describe('undo and redo', () => {
     const v = t.external(theirs);
     t.m.external({ file: 'main.abs', text: theirs, version: v });
     await settle(t.m);
-    expect(t.m.undo()).toBeUndefined();
+    t.m.undo();
+    await settle(t.m);
+    expect(t.disk.get('main.abs')).toMatch(/^web = rectangle "Web"\napi = rectangle "Theirs"$/m);
+    t.m.redo();
+    await settle(t.m);
     expect(t.disk.get('main.abs')).toBe(theirs);
   });
 
-  it('a layout change from another tab also ends the file history', async () => {
+  it('a step on the lines someone else changed is dropped, and older ones with it', async () => {
     const t = await ready();
+    t.m.edit('main.abs', [{ op: 'setLabel', path: 'api', label: 'One' }], { status: 'one' });
+    t.m.edit('main.abs', [{ op: 'setLabel', path: 'web', label: 'Two' }], { status: 'two' });
+    t.m.edit('main.abs', [{ op: 'addElement', parent: '', id: 'x', kind: 'rectangle' }], { status: 'three' });
+    await settle(t.m);
+    const theirs = t.disk.get('main.abs')!.replace('"Two"', '"Theirs"');
+    t.m.external({ file: 'main.abs', text: theirs, version: t.external(theirs) });
+    await settle(t.m);
+    t.m.undo();
+    await settle(t.m);
+    expect(t.disk.get('main.abs')).not.toMatch(/^x /m);
+    expect(t.disk.get('main.abs')).toContain('"Theirs"');
+    expect(t.m.undo()).toBeUndefined();
+  });
+
+  it('undo after another tab moved something takes back our move and keeps theirs', async () => {
+    const t = await ready();
+    const web = t.node('web')!;
     t.m.move('main.abs', '', [{ id: 'web', x: 500, y: 500 }]);
     await settle(t.m);
-    const other = t.layout();
-    t.m.external({ file: 'main.layout.json', text: JSON.stringify(other), version: 'tab2' });
+    const other = moveNodes(t.layout(), '', [{ id: 'api', x: 900, y: 300 }]);
+    t.disk.set('main.layout.json', JSON.stringify(other));
+    t.m.external({ file: 'main.layout.json', text: JSON.stringify(other), version: t.layoutVersion('tab2') });
     await settle(t.m);
-    expect(t.last().history).toEqual({});
+    t.m.undo();
+    await settle(t.m);
+    expect(t.node('web')).toMatchObject({ x: web.x, y: web.y });
+    expect(t.node('api')).toMatchObject({ x: 900, y: 300 });
+    expect(t.layout().views['']!.view.edges.every((e) => e.points.length > 1)).toBe(true);
   });
 
   it('an arrow that became a connection comes back as the arrow in one step (text and layout together)', async () => {

@@ -388,7 +388,7 @@ export function withRoutes(input: View, prev: View | undefined, force: ReadonlyS
     const loop = e.source === e.target;
     const sameAnchors = JSON.stringify([old?.sourceAnchor, old?.targetAnchor, old?.bends]) === JSON.stringify([e.sourceAnchor, e.targetAnchor, e.bends]);
     // A route shaped by hand stays even across a box: that is the human's choice (ADR-0024).
-    if (!force.has(e.id) && old && sameAnchors && old.source === e.source && old.target === e.target && old.sourcePort === e.sourcePort && old.targetPort === e.targetPort && same(e.source) && same(e.target) && (e.bends?.length || !crossesAny(old.points, obstaclesFor(e)))) {
+    if (!force.has(e.id) && old && old.points.length > 1 && sameAnchors && old.source === e.source && old.target === e.target && old.sourcePort === e.sourcePort && old.targetPort === e.targetPort && same(e.source) && same(e.target) && (e.bends?.length || !crossesAny(old.points, obstaclesFor(e)))) {
       const k: ViewEdge = { ...e, points: old.points };
       delete k.labelBox;
       if (e.labelBox) {
@@ -469,7 +469,8 @@ export function withRoutes(input: View, prev: View | undefined, force: ReadonlyS
 
 /** A shaped route brought (nearly) in line loses its kinks; once straight, it is an ordinary line again. */
 export function withoutKinks(e: ViewEdge): ViewEdge {
-  if (!e.bends?.length) return e;
+  // Without points it still has to be drawn (follow.ts): its bends stay until then.
+  if (!e.bends?.length || e.points.length < 2) return e;
   const points = unkink(e.points);
   if (points.length === e.points.length && points.length > 2) return e;
   const { bends: _, ...rest } = e;

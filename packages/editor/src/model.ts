@@ -1,6 +1,7 @@
-import { applyEdits, buildProject, copyElements, throughPorts, type Connection, type CopyResult, type Diagnostic, type EditOp, type EditResult, type Endpoint, type Project, type SourceFile, type ThroughPorts } from '@abstractify/core';
-import { addArrow, applyIdDeltas, arrangeMoves, type Arrange, buildBundle, moveArrow, moveNodes, removeArrows, reorderNodes, resizeNode, setAnchor, setBends, type OrderChange, setArrowEnd, setArrowLook, upgradeSidecar, type Anchor, type ArrowEnd, type ArrowLook, type NodeMove, type Sidecar, type View, type ViewerBundle } from '@abstractify/layout';
+import { applyEdits, buildProject, copyElements, throughPorts, type Connection, type CopyResult, type Diagnostic, type Diagram, type EditOp, type EditResult, type Endpoint, type Project, type SourceFile, type ThroughPorts } from '@abstractify/core';
+import { addArrow, applyIdDeltas, arrangeMoves, type Arrange, buildBundle, followText, mergeLayouts, nothingLost, type Lost, moveArrow, moveNodes, removeArrows, reorderNodes, resizeNode, setAnchor, setBends, type OrderChange, setArrowEnd, setArrowLook, upgradeSidecar, type Anchor, type ArrowEnd, type ArrowLook, type NodeMove, type Sidecar, type View, type ViewerBundle } from '@abstractify/layout';
 import type { Change, LayoutFor, Snapshot, WriteResult } from './api';
+import { mergeTexts } from './merge';
 
 /** Layout sidecar of a diagram file: `system.abs` → `system.layout.json` (as the CLI names it). */
 export const sidecarFile = (file: string) => file.replace(/\.abs$/, '') + '.layout.json';
@@ -35,12 +36,18 @@ interface Step {
   layout: Sidecar | undefined;
   /** The other files the same change touched (a port added to a module elsewhere, ADR-0033). */
   also?: { file: string; text: string; layout: Sidecar | undefined }[];
+  /** The other files' layouts: a change to a module also changes them where it is used. */
+  around: Map<string, { layout: Sidecar | undefined; replaced: number }>;
+  /** Carried over someone else's change: the layout may miss what they added. */
+  carried?: boolean;
   /** What the change was, for the status line ("added Cache"). */
   label: string;
   /** Repeated changes of one kind (typing, arrow-key nudges): steps close together merge into one. */
   merge?: 'typing' | 'nudge';
   at: number;
 }
+
+type Part = NonNullable<Step['also']>[number];
 
 export interface EditOptions {
   /** What the change was, for the status line and Undo. */
@@ -172,6 +179,12 @@ export class EditorModel {
   /** One history for the whole project, canvas and text alike (newest last). */
   private undoSteps: Step[] = [];
   private redoSteps: Step[] = [];
+  /** Per diagram file: the diagram its working layout was last made for, to follow ids changed in the text. */
+  private shown = new Map<string, Diagram>();
+  /** Per diagram file: the places of what the text no longer has, until the next canvas edit. */
+  private lost = new Map<string, Lost>();
+  /** Per diagram file: the text the server last confirmed, while newer text is on its way. */
+  private confirmedText = new Map<string, string>();
   /** Files typed into since they were last built and saved. */
   private typed = new Set<string>();
   private typingTimer: ReturnType<typeof setTimeout> | undefined;
@@ -192,8 +205,9 @@ export class EditorModel {
     // Edits not yet confirmed stay: their saves are queued or on their way, and
     // will meet any newer text on the server as a conflict.
     const keep = new Map([...this.dirty].map((f) => [f, { text: this.files.get(f), version: this.versions[f], layout: this.sidecars[f] }]));
-    // Undo must not put back what someone else changed while we were away.
-    for (const f of snap.project.files) if (!this.dirty.has(f.file) && this.files.has(f.file) && this.files.get(f.file) !== f.text) this.forget(f.file);
+    // Undo takes back our own changes, not what someone else changed while we were away.
+    for (const f of snap.project.files) if (!this.dirty.has(f.file) && this.files.has(f.file) && this.files.get(f.file) !== f.text) this.carryText(f.file, this.files.get(f.file)!, f.text);
+    this.lost.clear();
     this.snap = snap;
     this.files = new Map(snap.project.files.map((f) => [f.file, f.text]));
     this.versions = { ...snap.versions };
@@ -243,6 +257,7 @@ export class EditorModel {
       return;
     }
     if (place) this.pending.push(place);
+    this.follow(project);
     let { bundle, sidecars } = await buildBundle(project, this.sidecars);
     if (gen !== this.gen) return; // a newer rebuild started: it places what was dropped
     const places = this.pending;
@@ -298,7 +313,16 @@ export class EditorModel {
     to.push(this.stepOf(step.file, step.label, undefined, also.map((a) => a.file)));
     // What the file uses from the others is there before it, and goes after it.
     const files = verb === 'undid' ? [step, ...also] : [...also, step];
-    for (const f of files) this.putText(f.file, f.text, f.layout);
+    for (const f of files) {
+      const now = this.sidecars[f.file];
+      this.putText(f.file, f.text, step.carried && now && f.layout ? mergeLayouts(f.layout, f.layout, now, true) : f.layout);
+      this.settled(f.file);
+    }
+    for (const [file, a] of step.around) {
+      if (a.replaced !== (this.replaced[file] ?? 0) || !this.files.has(file)) continue;
+      this.sidecars[file] = a.layout;
+      this.settled(file);
+    }
     // Drops still waiting to be placed belong to the change being taken back or redone.
     this.pending = this.pending.filter((p) => !files.some((f) => f.file === p.file));
     void this.rebuild(`${verb} ${step.label}`);
@@ -307,7 +331,7 @@ export class EditorModel {
 
   private stepOf(file: string, label: string, merge?: Step['merge'], also: string[] = []): Step {
     const was = (f: string) => ({ file: f, text: this.files.get(f) ?? '', layout: this.sidecars[f] });
-    return { ...was(file), ...(also.length ? { also: also.map(was) } : {}), label, ...(merge ? { merge } : {}), at: Date.now() };
+    return { ...was(file), ...(also.length ? { also: also.map(was) } : {}), label, ...(merge ? { merge } : {}), around: this.around([file, ...also]), at: Date.now() };
   }
 
   /** Remembers a file as it is now, before a change: Undo comes back here. A new change clears Redo. */
@@ -323,7 +347,79 @@ export class EditorModel {
     if (this.undoSteps.length > HISTORY_LIMIT) this.undoSteps.shift();
   }
 
-  /** Someone else changed this file (disk, another tab, a refused save): undoing past that would overwrite them. */
+  private around(but: string[]): Step['around'] {
+    return new Map(Object.keys(this.sidecars).filter((f) => !but.includes(f)).map((f) => [f, { layout: this.sidecars[f], replaced: this.replaced[f] ?? 0 }]));
+  }
+
+  /** The working layout of `file` is exact: nothing in it has to follow the text. */
+  private settled(file: string): void {
+    this.shown.delete(file);
+    this.lost.delete(file);
+  }
+
+  /**
+   * Layouts follow ids that changed otherwise than by a canvas edit of the
+   * file itself: typed, changed on disk, or in a module it uses.
+   */
+  private follow(project: Project): void {
+    for (const d of project.diagrams) {
+      const was = this.shown.get(d.file);
+      const sc = this.sidecars[d.file];
+      this.shown.set(d.file, d);
+      if (!was || !sc || was === d) continue;
+      const next = followText(sc, this.lost.get(d.file) ?? nothingLost(), was, d);
+      this.sidecars[d.file] = next.sidecar;
+      this.lost.set(d.file, next.lost);
+    }
+  }
+
+  /**
+   * Someone else changed this file's text from `was` to `now`: each step is
+   * carried over, so undoing it takes back that step and leaves theirs. Where
+   * both touch the same lines it can't be; that step and older ones go.
+   */
+  private carryText(file: string, was: string, now: string): void {
+    this.carry(file, (part, last) => {
+      const text = mergeTexts(file, last?.was.text ?? was, part.text, last?.now.text ?? now);
+      return text === undefined ? undefined : { ...part, text };
+    });
+  }
+
+  /** The same for its layout. */
+  private carryLayout(file: string, was: Sidecar | undefined, now: Sidecar): void {
+    this.carry(file, (part, last) => ({ ...part, layout: part.layout && mergeLayouts(last ? last.was.layout : was, part.layout, last?.now.layout ?? now) }));
+  }
+
+  private carry(file: string, over: (part: Part, last: { was: Part; now: Part } | undefined) => Part | undefined): void {
+    const through = (steps: Step[]): Step[] => {
+      const out: Step[] = [];
+      let last: { was: Part; now: Part } | undefined;
+      // Files whose older steps can't be taken back any more, those a dropped step touched too.
+      const ended = new Set<string>();
+      for (const s of [...steps].reverse()) {
+        const files = [s.file, ...(s.also ?? []).map((a) => a.file)];
+        const mine = s.file === file ? s : s.also?.find((a) => a.file === file);
+        const dropped = files.some((f) => ended.has(f));
+        if (!mine && !dropped) {
+          out.push(s);
+          continue;
+        }
+        const next = dropped || !mine ? undefined : over(mine, last);
+        if (!next || !mine) {
+          files.forEach((f) => ended.add(f));
+          continue;
+        }
+        last = { was: { file, text: mine.text, layout: mine.layout }, now: next };
+        const { text, layout } = next;
+        out.push({ ...s, ...(s.file === file ? { text, layout } : { also: s.also!.map((a) => (a.file === file ? { file, text, layout } : a)) }), carried: true });
+      }
+      return out.reverse();
+    };
+    this.undoSteps = through(this.undoSteps);
+    this.redoSteps = through(this.redoSteps);
+  }
+
+  /** The file is gone: there is nothing left to take back in it. */
   private forget(file: string): void {
     const other = (s: Step) => s.file !== file && !s.also?.some((a) => a.file === file);
     this.undoSteps = this.undoSteps.filter(other);
@@ -340,6 +436,7 @@ export class EditorModel {
       return;
     }
     if (!this.dirty.has(file)) {
+      this.confirmedText.set(file, this.files.get(file) ?? '');
       this.confirmed.set(file, this.sidecars[file]);
       this.layoutOf.set(file, new Map());
     }
@@ -373,6 +470,7 @@ export class EditorModel {
     this.record(file, `typing in ${file}`, 'typing');
     // Saved with the build below, not on every key.
     if (!this.dirty.has(file)) {
+      this.confirmedText.set(file, this.files.get(file) ?? '');
       this.confirmed.set(file, this.sidecars[file]);
       this.layoutOf.set(file, new Map());
     }
@@ -427,7 +525,10 @@ export class EditorModel {
     // The others first: this file may use what they gained.
     const others = [...layouts.keys()].filter((f) => f !== file);
     this.record(file, opts.status ?? 'an edit', undefined, others);
-    for (const f of [...others, file]) this.putText(f, files.get(f)!, layouts.get(f));
+    for (const f of [...others, file]) {
+      this.putText(f, files.get(f)!, layouts.get(f));
+      this.lost.delete(f);
+    }
     // Drops still waiting to be placed follow renames and moves.
     const follow = (id: string) => (id in r.idDeltas ? r.idDeltas[id] : id);
     const followConn = (id: string) => (id in r.connectionDeltas ? r.connectionDeltas[id] : id);
@@ -575,11 +676,13 @@ export class EditorModel {
       const file = diagramOf(c.file);
       try {
         const parsed = JSON.parse(c.text) as Sidecar;
-        this.sidecars[file] = upgradeSidecar(parsed);
+        const theirs = upgradeSidecar(parsed);
+        this.carryLayout(file, this.sidecars[file], theirs);
+        this.sidecars[file] = theirs;
+        this.settled(file);
         this.saved[file] = JSON.stringify(parsed);
         this.replaced[file] = (this.replaced[file] ?? 0) + 1;
         if (c.version) this.versions[c.file] = c.version;
-        this.forget(file);
       } catch {
         return;
       }
@@ -588,11 +691,13 @@ export class EditorModel {
     }
     // Our own unsaved edit of this file will meet the change as a conflict, and take it then.
     if (this.dirty.has(c.file)) return;
-    this.forget(c.file);
     if (c.text === null) {
+      this.forget(c.file);
       this.files.delete(c.file);
       delete this.versions[c.file];
     } else {
+      const was = this.files.get(c.file);
+      if (was !== undefined) this.carryText(c.file, was, c.text);
       this.files.set(c.file, c.text);
       if (c.version) this.versions[c.file] = c.version;
     }
@@ -709,6 +814,7 @@ export class EditorModel {
       if (r.ok) {
         this.versions[file] = r.version;
         const layouts = this.layoutOf.get(file);
+        this.confirmedText.set(file, text);
         if (layouts?.has(text)) this.confirmed.set(file, layouts.get(text));
         if (this.files.get(file) === text) this.settle(file);
         return;
@@ -716,12 +822,21 @@ export class EditorModel {
       // Not written (a full disk, no server): it stays to be saved.
       if (!('conflict' in r)) return this.fail(file, r.error);
       const before = this.confirmed.get(file);
+      const base = this.confirmedText.get(file);
       this.settle(file);
       // Someone else changed the file since: theirs wins, ours is dropped, and so is
       // what the layout learned from our edits (renamed ids, drops to place).
       this.sidecars[file] = before;
       this.pending = this.pending.filter((p) => p.file !== file);
-      this.forget(file);
+      this.settled(file);
+      // The steps of the dropped edits go with them; earlier ones carry over theirs.
+      const from = this.undoSteps.findLastIndex((s) => s.file === file && s.text === base);
+      if (r.text === null || base === undefined || from < 0) this.forget(file);
+      else {
+        this.undoSteps = this.undoSteps.filter((s, i) => i < from || !(s.file === file || s.also?.some((a) => a.file === file)));
+        this.redoSteps = [];
+        this.carryText(file, base, r.text);
+      }
       if (r.text === null) this.files.delete(file);
       else this.files.set(file, r.text);
       if (r.version) this.versions[file] = r.version;
@@ -733,6 +848,7 @@ export class EditorModel {
   private settle(file: string): void {
     this.dirty.delete(file);
     this.layoutOf.delete(file);
+    this.confirmedText.delete(file);
     this.confirmed.delete(file);
   }
 
@@ -761,12 +877,14 @@ export class EditorModel {
       if (!('conflict' in r)) return this.fail(path, `could not save the layout of ${file}: ${r.error}`);
       // Changed elsewhere: take their layout.
       this.replaced[file] = (this.replaced[file] ?? 0) + 1;
-      this.forget(file);
+      this.settled(file);
       if (r.version) this.versions[path] = r.version;
       else delete this.versions[path];
       try {
         const theirs = r.text === null ? undefined : (JSON.parse(r.text) as Sidecar);
+        const mine = this.sidecars[file];
         this.sidecars[file] = theirs && upgradeSidecar(theirs);
+        if (this.sidecars[file]) this.carryLayout(file, mine, this.sidecars[file]!);
         this.saved[file] = theirs && JSON.stringify(theirs);
       } catch {
         this.sidecars[file] = undefined; // unreadable: laid out again
