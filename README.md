@@ -6,15 +6,15 @@ Status: Milestone 1 in progress (DSL, CLI, layout, viewer). The editor comes in 
 
 ## Download
 
-Each [release](https://github.com/B-Rahim/Abstractify/releases) has the program for Windows and Linux (x64). It needs nothing else installed. Unpack it, and on Windows double-click `Abstractify.exe`: it opens in your browser, where you open or create a project. It stops by itself a few minutes after you close its last tab.
+Each [release](https://github.com/B-Rahim/Abstractify/releases) has the program for Windows and Linux (x64). It needs nothing else installed. On Windows, run the file ending in `-setup.exe` and start Abstractify from the Start menu: it opens in your browser, where you open or create a project. It stops by itself a few minutes after you close its last tab. The installer needs no administrator, and can add **Open with Abstractify** to the right-click menu of folders (on Windows 11 under **Show more options**).
 
-Or run it on a project from a terminal in that folder:
+It also adds the `abstract` command to new terminals:
 
 ```powershell
-.\abstract.exe edit path\to\project
+abstract edit path\to\project
 ```
 
-On Linux: `./abstract` for the window, `./abstract edit path/to/project` for a project. Put the folder on your `PATH` to call it `abstract` from anywhere. It is not signed, so Windows may warn about an unknown publisher.
+Without installing, unpack the `.zip` and double-click `Abstractify.exe`. On Linux, unpack the `.tar.gz`: `./abstract` for the window, `./abstract edit path/to/project` for a project; put the folder on your `PATH` to call it `abstract` from anywhere. The program is not signed, so Windows may warn about an unknown publisher.
 
 ## Saving and sharing
 
@@ -65,7 +65,7 @@ pnpm typecheck
 
 Tests run against the TypeScript sources (the `source` export condition), so no build is needed before testing, except for the one that exports a page, which uses the built viewer.
 
-`pnpm executable` builds the standalone program for the system you are on, in `packages/cli/out/`, and `pnpm --filter @abstractify/cli run executable:try` tries it. A version tag makes GitHub test, build and publish it for Windows and Linux ([ADR-0035](docs/adr/0035-standalone-executable.md)); pushes without a tag build nothing:
+`pnpm executable` builds the standalone program for the system you are on, in `packages/cli/out/`, and `pnpm --filter @abstractify/cli run executable:try` tries it. On Windows, `pnpm --filter @abstractify/cli run installer` then makes the installer ([ADR-0038](docs/adr/0038-windows-installer.md)); it needs [Inno Setup 6](https://jrsoftware.org/isinfo.php). `installer:try` installs and uninstalls it for real. A version tag makes GitHub test, build and publish it for Windows and Linux ([ADR-0035](docs/adr/0035-standalone-executable.md)); pushes without a tag build nothing:
 
 ```powershell
 git tag v0.3.0

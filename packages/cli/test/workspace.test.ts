@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { versionOf, Workspace, type Change } from '../src/workspace.js';
 
 let dirs: string[] = [];
@@ -97,7 +97,8 @@ describe('workspace', () => {
       await new Promise((r) => setTimeout(r, 300));
       expect(seen).toEqual([]);
       writeFileSync(join(dir, 'main.abs'), 'c = rectangle\n');
-      await new Promise((r) => setTimeout(r, 300));
+      // A busy computer reports it late.
+      await vi.waitFor(() => expect(seen).not.toEqual([]), { timeout: 5000 });
       expect(seen).toEqual([{ file: 'main.abs', text: 'c = rectangle\n', version: versionOf('c = rectangle\n') }]);
     } finally {
       ws.close();
