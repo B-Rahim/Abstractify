@@ -115,7 +115,7 @@ kbd { border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; }
   position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
   text-align: center; pointer-events: none; gap: 1px;
 }
-.node-label { font-weight: 600; font-size: 13px; line-height: 1.2; overflow-wrap: anywhere; }
+.node-label { white-space: pre-line; font-weight: 600; font-size: 13px; line-height: 1.2; overflow-wrap: anywhere; }
 .node-sub { font-size: 11px; color: var(--muted); line-height: 1.2; overflow-wrap: anywhere; }
 .block-text { justify-content: flex-start; padding-top: 12px !important; }
 /* A class box (ADR-0026): the name part on top, then rows of fields and methods. */
@@ -141,8 +141,8 @@ kbd { border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; }
 
 /* Opens or closes a container in place: outside its top right corner, clear of the selection's handle there, in the accent colour, always shown. --u: one screen pixel. */
 .fold-btn {
-  position: absolute; left: calc(100% + 9px * var(--u, 1)); bottom: calc(100% + 7px * var(--u, 1)); z-index: 7; display: grid; place-items: center;
-  width: calc(22px * var(--u, 1)); height: calc(22px * var(--u, 1)); padding: 0; border: 0; border-radius: calc(5px * var(--u, 1));
+  position: absolute; left: calc(100% + 5px * var(--u, 1)); bottom: calc(100% + 5px * var(--u, 1)); z-index: 7; display: grid; place-items: center;
+  width: calc(17px * var(--u, 1)); height: calc(17px * var(--u, 1)); padding: 0; border: 0; border-radius: calc(5px * var(--u, 1));
   background: var(--accent); color: var(--accent-ink); cursor: pointer; pointer-events: auto;
 }
 .fold-btn svg { width: 72%; height: 72%; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
@@ -154,7 +154,8 @@ kbd { border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; }
 .frame-title { position: absolute; left: 12px; right: 8px; top: 8px; display: flex; align-items: center; gap: 8px; }
 /* An empty module, in its own view: what to do next. */
 .frame-empty { position: absolute; inset: 40px 12px 12px; display: grid; place-items: center; border: 1.5px dashed var(--muted); border-radius: 8px; color: var(--muted); font-size: 13px; pointer-events: none; opacity: 0.8; }
-.frame-label { font: 600 13.5px/1.2 var(--display); }
+/* A frame has room for two lines above its parts. */
+.frame-label { font: 600 13.5px/1.2 var(--display); white-space: pre-line; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 
 .role-stub {
   display: flex; flex-direction: column; justify-content: center; padding: 0 12px;
@@ -177,8 +178,9 @@ kbd { border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; }
 .abs-edge { transition: opacity 0.15s; }
 .react-flow__edge:has(.abs-edge.state-dim) { opacity: 0.12; }
 .edge-label {
-  position: absolute; pointer-events: all; font-size: 11px; line-height: 1.25; padding: 1px 5px; border-radius: 4px;
-  background: var(--bg); color: var(--muted); white-space: nowrap; transition: opacity 0.15s;
+  /* Above the lines (z 50, 60): a line does not run through its label. */
+  position: absolute; z-index: 61; pointer-events: all; font-size: 11px; line-height: 1.25; padding: 1px 5px; border-radius: 4px;
+  background: var(--bg); color: var(--muted); white-space: pre; text-align: center; transition: opacity 0.15s;
 }
 .edge-label.state-dim { opacity: 0.15; }
 /* Text by a line's end: a multiplicity such as 0..* (ADR-0026). */
@@ -284,7 +286,7 @@ kbd { border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; }
 .seq-msg { fill: transparent; pointer-events: all; cursor: ns-resize; }
 .seq-msg:hover { fill: color-mix(in srgb, var(--mark) 8%, transparent); }
 .seq-preview { stroke: var(--mark); stroke-width: 1.6; stroke-dasharray: 5 4; }
-.seq-label-input { height: 20px; padding: 0 5px; border: 1px solid var(--accent); border-radius: 4px; background: var(--node-bg); color: inherit; font: 12px system-ui, sans-serif; z-index: 10; pointer-events: auto; }
+.line-label { position: absolute; left: 0; top: 0; z-index: 1003; pointer-events: auto; }
 
 /* ---------------------------------------------------------------- presentation (ADR-0031) */
 .present-btn { flex: none; height: 26px; background: var(--field); border: 1px solid var(--line); color: var(--bar-ink); border-radius: 3px; padding: 0 10px; font-size: inherit; cursor: pointer; }

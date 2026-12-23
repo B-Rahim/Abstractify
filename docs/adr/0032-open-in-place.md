@@ -18,3 +18,7 @@ Until now an opened container was laid out like any box that grew (ADR-0021): re
 - Moving or resizing a container drops what it remembered about its neighbours; Re-layout drops everything for that view.
 - Loose arrows that are attached follow their shapes; free ends stay where they are.
 - Readers of the exported viewer still peek (ADR-0011).
+
+## The button's size (editor test, 2026-12-23)
+
+The button gets smaller with the shapes when zoomed out, so it stays on its own corner. Below 30 % it is hidden; the right-click menu still has the command.

@@ -54,3 +54,7 @@ The line is always written from the child, part or user to the parent, whole or 
 - **Quick add from a class** (Visual Paradigm's Resource Catalog): resting on a class's quick-add arrow offers Subclass, Part, Has and Linked class above the shapes. Each adds a new class, already connected with that relation, in one undo step. A subclass's line runs from the new class to this one.
 - The `connect` edit takes an optional `relation`, so a new related class is one edit. The layout's cache key covers class rows and relations, so a box is re-measured when its rows change.
 - Not done: a menu for multiplicities right at the line's end (they are set in the side panel), and connecting two selected classes by picking a relation (draw.io).
+
+## Double-click in an empty part (editor test, 2026-12-23)
+
+A double-click in the fields or methods area of a class opens a row there, not its name.

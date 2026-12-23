@@ -8,7 +8,9 @@ import { classBox, CLASS_SHAPES, isImagePath, parseMember, type ClassBox, type E
 const CHAR = 7.1;
 const SMALL_CHAR = 6.1;
 
+/** Of a text of more lines: its widest. */
 export function textWidth(text: string, small = false): number {
+  if (text.includes('\n')) return Math.max(...text.split('\n').map((l) => textWidth(l, small)));
   let w = 0;
   for (const ch of text) w += /[A-Z0-9MW@#%&]/.test(ch) ? (small ? 6.8 : 8.2) : ch === ' ' || /[il.,:;'|!]/.test(ch) ? (small ? 3.4 : 3.8) : small ? SMALL_CHAR : CHAR;
   return Math.ceil(w);
@@ -16,9 +18,12 @@ export function textWidth(text: string, small = false): number {
 
 /** Height of a label line as drawn: 13px at 1.2. */
 const LINE = 16;
+/** The lines written in a label (`\n`), before any wrapping. */
+export const lineCount = (text: string): number => text.split('\n').length;
 
-/** How many lines a label takes in this width: broken between words, and inside a word too long for a line. */
+/** How many lines a label takes in this width: broken between words, inside a word too long for a line, and where the text itself does. */
 export function wrappedLines(text: string, width: number): number {
+  if (text.includes('\n')) return text.split('\n').reduce((n, l) => n + wrappedLines(l, width), 0);
   let lines = 1;
   let used = 0;
   for (const word of text.split(/\s+/).filter(Boolean)) {
@@ -39,7 +44,11 @@ export function wrappedLines(text: string, width: number): number {
 export function elementSize(el: Element): { width: number; height: number } {
   const size = shapeSize(el);
   const pad = WRAPS[el.shape];
-  if (pad === undefined) return size;
+  if (pad === undefined) {
+    // A class box measures its own head; a rhombus has only its middle for text.
+    const more = (lineCount(el.label) - 1) * LINE;
+    return !more || CLASS_SHAPES.has(el.shape) ? size : { width: size.width, height: size.height + (el.shape === 'diamond' ? more * 2 : more) };
+  }
   // Every shape has room for two label lines already.
   const extra = Math.max(0, wrappedLines(el.label, size.width - pad) - 2) * LINE;
   if (!extra) return size;

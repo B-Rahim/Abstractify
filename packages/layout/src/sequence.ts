@@ -6,7 +6,7 @@
  */
 import { FRAGMENT_KINDS, findElement, parentPath, walkElements, type Connection, type Diagram, type Element } from '@abstractify/core';
 import { edgeLabelSize } from './elk.js';
-import { textWidth } from './measure.js';
+import { lineCount, textWidth } from './measure.js';
 import type { SequenceDecor, View, ViewEdge, ViewNode } from './types.js';
 
 const PAD = 24;
@@ -70,7 +70,7 @@ export function layoutSequence(diagram: Diagram, seqPath: string): View {
       if (el) (parts.push(el), known.add(p));
     }
   const col = new Map(parts.map((p, i) => [p.path, i]));
-  const headH = parts.some((p) => p.shape === 'actor' || p.shape === 'actor-lifeline') ? ACTOR_HEAD : HEAD;
+  const headH = (parts.some((p) => p.shape === 'actor' || p.shape === 'actor-lifeline') ? ACTOR_HEAD : HEAD) + (Math.max(1, ...parts.map((p) => lineCount(p.label))) - 1) * 16;
   const widthOf = (p: Element) => Math.max(textWidth(p.label) + 28, p.shape === 'actor' || p.shape === 'actor-lifeline' ? 70 : 96);
 
   // Columns: far enough apart for the heads and for the labels of the messages between them.
@@ -131,7 +131,9 @@ export function layoutSequence(diagram: Diagram, seqPath: string): View {
         const a = c.from.path;
         const b = c.to.path;
         track.add(a), track.add(b), used.add(c.id);
-        y += ROW;
+        // A label of more lines stands higher over its line.
+        const more = ((c.label ? lineCount(c.label) : 1) - 1) * 14;
+        y += ROW + more;
         const kind = c.message ?? 'call';
         lastSent.set(a, y + (a === b ? SELF_H : 0));
         let points: { x: number; y: number }[];
@@ -153,13 +155,13 @@ export function layoutSequence(diagram: Diagram, seqPath: string): View {
         if (c.label) {
           e.label = c.label;
           const s = edgeLabelSize(c.label);
-          const mid = a === b ? { x: points[1]!.x + 6 + s.width / 2, y: y - SELF_H / 2 } : { x: (points[0]!.x + points[1]!.x) / 2, y: y - 10 };
+          const mid = a === b ? { x: points[1]!.x + 6 + s.width / 2, y: y - SELF_H / 2 } : { x: (points[0]!.x + points[1]!.x) / 2, y: y - 10 - more / 2 };
           e.labelBox = { x: Math.round(mid.x - s.width / 2), y: Math.round(mid.y - s.height / 2), width: s.width, height: s.height };
         }
         edges.push(e);
       } else if (st.kind === 'note') {
         const w = Math.min(240, textWidth(st.el.label) + 28);
-        const h = 34;
+        const h = 34 + (lineCount(st.el.label) - 1) * 16;
         y += 14;
         const at = st.on !== undefined && col.has(st.on) ? xs[col.get(st.on)!]! : xs[0] ?? PAD;
         if (st.on) track.add(st.on);
@@ -181,7 +183,7 @@ export function layoutSequence(diagram: Diagram, seqPath: string): View {
         const cols = [...mine].map((m) => col.get(m)!).filter((n) => n !== undefined);
         const lo = cols.length ? Math.min(...cols) : 0;
         const hi = cols.length ? Math.max(...cols) : 0;
-        const guards = Math.max(0, ...frame.parts.map((p) => (p.guard ? textWidth(`[${p.guard}]`, true) : 0)));
+        const guards = Math.max(0, ...frame.parts.map((p) => (p.guard ? textWidth(`[${p.guard.replace(/\n/g, ' ')}]`, true) : 0)));
         if (parts.length) {
           frame.x = xs[lo]! - Math.max(36, widthOf(parts[lo]!) / 2 - 10);
           const right = xs[hi]! + Math.max(36, widthOf(parts[hi]!) / 2 - 10) + (rightRoom[hi] && hi === parts.length - 1 ? rightRoom[hi]! : 0);

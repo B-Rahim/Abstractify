@@ -34,7 +34,7 @@ function setup() {
     if (!p.ok) throw new Error(JSON.stringify(p));
     return m.edit('main.abs', [{ op: 'connect', from: p.from, to: p.to }], { setup: p.setup, status: 'connected' });
   };
-  return { m, disk, writes, settle, draw, state: () => state! };
+  return { m, disk, versions, writes, settle, draw, state: () => state! };
 }
 
 describe('a change across two files', () => {
@@ -72,14 +72,18 @@ describe('a change across two files', () => {
     expect(t.state().history.undo).toBeUndefined();
   });
 
-  it('is not undone past someone else’s change to either file', async () => {
+  it('is undone without someone else’s change to either file', async () => {
     const t = setup();
     await t.m.rebuild('loaded');
     t.draw();
     await t.settle();
     t.disk.set('modules.abs', t.disk.get('modules.abs') + '# theirs\n');
+    t.versions.set('modules.abs', 'theirs');
     t.m.external({ file: 'modules.abs', text: t.disk.get('modules.abs')!, version: 'theirs' } as never);
     await t.settle();
-    expect(t.state().history.undo).toBeUndefined();
+    t.m.undo();
+    await t.settle();
+    expect(t.disk.get('main.abs')).toBe(MAIN);
+    expect(t.disk.get('modules.abs')).toMatch(/^module Radio(?![\s\S]*ant_in)[\s\S]*# theirs\n$/);
   });
 });

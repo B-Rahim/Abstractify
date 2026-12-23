@@ -95,7 +95,7 @@ export function classBox(
   methods: readonly Member[],
   measure: (text: string, small: boolean) => number,
 ): ClassBox {
-  const head = NAME_H + (stereotype ? STEREO_H : 0);
+  const head = NAME_H + (stereotype ? STEREO_H : 0) + (label.split('\n').length - 1) * 16;
   const part = (rows: readonly Member[]) => (rows.length ? rows.length * CLASS_ROW + PAD * 2 : EMPTY_H);
   const fieldsTop = head + PAD;
   const divider = head + part(fields);

@@ -47,4 +47,17 @@ describe('arrangeMoves', () => {
     const n = [node('p', 0, 0), node('q', 50, 10)];
     expect(at(arrangeMoves(n, ['p', 'q'], 'tidy'))).toEqual({ q: [100 + TIDY_GAP, 0] });
   });
+
+  it('Tidy up puts blocks without a connection under the connected ones, not between them', () => {
+    const n = [node('a', 0, 0), node('loose', 10, 100), node('b', 0, 200), node('c', 5, 300), node('note', 150, 5)];
+    const edges = [{ source: 'a', target: 'b' }, { source: 'b', target: 'c' }];
+    const p = Object.fromEntries(n.map((x) => [x.id, [x.x, x.y]]));
+    Object.assign(p, at(arrangeMoves(n, n.map((x) => x.id), 'tidy', edges)));
+    expect([p.a![0], p.b![0], p.c![0]]).toEqual([0, 0, 0]);
+    const under = p.c![1]! + 50 + TIDY_GAP;
+    expect(p.loose![1]).toBeGreaterThanOrEqual(under);
+    expect(p.note![1]).toBeGreaterThanOrEqual(under);
+    // Nothing connected, or everything: as before.
+    expect(arrangeMoves(n, n.map((x) => x.id), 'tidy')).toEqual(arrangeMoves(n, n.map((x) => x.id), 'tidy', [{ source: 'a', target: 'elsewhere' }]));
+  });
 });

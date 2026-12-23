@@ -98,8 +98,13 @@
 /* Narrow windows: the side panels make way for the canvas. */
 @media (max-width: 1100px) { .workbench { grid-template-columns: 212px minmax(0, 1fr) 248px; } }
 @media (max-width: 900px) {
-  .workbench { grid-template-columns: minmax(0, 1fr); }
+  .workbench { position: relative; grid-template-columns: minmax(0, 1fr); }
   .explorer, .properties { display: none; }
+  /* Opened over the canvas with their buttons in the row above it, which stays in reach. */
+  .workbench.with-shapes > .explorer, .workbench.with-properties > .properties { display: flex; position: absolute; top: 28px; bottom: 0; z-index: 40; width: min(276px, 85%); box-shadow: 0 6px 24px rgb(0 0 0 / 0.3); }
+  .workbench.with-shapes > .explorer { left: 0; }
+  .workbench.with-properties > .properties { right: 0; }
+  .level-row .side-toggle { display: block; }
 }
 @media (max-width: 700px) {
   .editor .search > kbd, .statusbar .s-at, .statusbar .s-grid, .statusbar .s-last { display: none; }
@@ -113,8 +118,10 @@
 .editing.tool-select .abs-arrows .arrow-hit, .editing.tool-select .edge-end { cursor: default; }
 .react-flow__connectionline path { stroke: var(--mark); stroke-width: 1.8; stroke-dasharray: 5 4; }
 .abs-node.drop-target { outline: 2px dashed var(--mark); outline-offset: 3px; }
-.rename-box { font: inherit; font-weight: 600; font-size: 13px; width: 100%; min-width: 60px; box-sizing: border-box; padding: 2px 4px; border: 1px solid var(--accent); border-radius: 3px; background: var(--bg); color: inherit; pointer-events: all; }
-.frame-title .rename-box { width: auto; flex: 0 1 220px; }
+.rename-box { font: inherit; font-weight: 600; font-size: 13px; width: 100%; min-width: 60px; box-sizing: border-box; padding: 2px 4px; border: 1px solid var(--accent); border-radius: 3px; background: var(--bg); color: inherit; pointer-events: all; resize: none; overflow: hidden; line-height: 1.2; text-align: center; }
+.rename-box:focus { outline: none; }
+.line-label .rename-box { font-size: 11px; font-weight: 400; }
+.frame-title .rename-box { width: auto; flex: 0 1 220px; text-align: start; }
 
 /* Connection points (draw.io's crosses): shown on the hovered shape; drag one to connect. */
 .editing .abs-point { width: 9px !important; height: 9px !important; min-width: 0; border: 0 !important; border-radius: 0; background: transparent; opacity: 0; cursor: crosshair; z-index: 5; }
@@ -303,6 +310,10 @@ select.p-input { padding: 0 3px; }
 .center > .stage { flex: 1 1 auto; min-height: 120px; }
 /* Where you are, right above the drawing: the page tabs' look, at the other edge of the canvas. */
 .level-row { flex: none; display: flex; align-items: stretch; height: 28px; border-bottom: 1px solid var(--line); background: var(--bar); color: var(--muted); white-space: nowrap; overflow: hidden; }
+.side-toggle { display: none; flex: none; padding: 0 12px; border: 0; border-right: 1px solid var(--line); background: none; color: var(--bar-ink); font-size: 12px; cursor: pointer; }
+.side-toggle.end { margin-left: auto; border-right: 0; border-left: 1px solid var(--line); }
+.side-toggle:hover { background: var(--hover); }
+.side-toggle.on { background: var(--panel); color: var(--accent); }
 .level-up { flex: none; width: 28px; display: grid; place-items: center; padding: 0; border: 0; border-right: 1px solid var(--line); background: none; color: var(--bar-ink); cursor: pointer; }
 .level-up:disabled { color: var(--bar-dim); cursor: default; }
 .level-up:disabled svg { opacity: 0.45; }

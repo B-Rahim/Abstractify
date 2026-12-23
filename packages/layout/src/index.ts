@@ -11,6 +11,7 @@ import { buildViewGraph, viewIds, type ViewGraph } from './views.js';
 
 export * from './types.js';
 export { buildViewGraph, viewIds } from './views.js';
+export { followText, mergeLayouts, nothingLost, type Lost } from './follow.js';
 export { routeEdges, type Point, type Rect, type RouteRequest } from './route.js';
 
 /**

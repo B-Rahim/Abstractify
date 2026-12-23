@@ -14,6 +14,7 @@
  * Routes whose ends did not move, and that no node now covers, are kept; the
  * others are routed again around the nodes (route.ts).
  */
+import { CLASS_SHAPES } from '@abstractify/core';
 import { boundsOf, loopLabel, selfLoop } from './loop.js';
 import { routeEdges, labelAnchor, simplify, unkink, type Point, type Rect, type RouteEnd, type RouteRequest, type Side } from './route.js';
 import type { Anchor, View, ViewEdge, ViewNode, ViewPort } from './types.js';
@@ -40,6 +41,8 @@ interface Box {
   frame: boolean;
   /** Previous rectangle (parent-relative), for kept nodes. */
   orig?: { x: number; y: number; w: number; h: number };
+  /** Where it starts from: its previous place, or around its previous middle if its text made it another size. */
+  start?: Point;
 }
 
 export interface ReconcileResult {
@@ -66,6 +69,9 @@ export function reconcile(prev: View, pinned: ReadonlySet<string>, g: ViewGraph,
     return { x: n.x - (p?.x ?? 0), y: n.y - (p?.y ?? 0) };
   };
 
+  const shapes = new Map<string, string>();
+  const shapeOf = (n: ViewGraph['roots'][number]) => (n.element && shapes.set(n.id, n.element.shape), n.children.forEach(shapeOf));
+  g.roots.forEach(shapeOf);
   const boxes = new Map<string, Box>();
   for (const n of fresh.nodes) {
     const old = prevById.get(n.id);
@@ -80,6 +86,12 @@ export function reconcile(prev: View, pinned: ReadonlySet<string>, g: ViewGraph,
     const h = own ? old!.height : kept && n.role === 'frame' ? Math.max(old!.height, n.height) : n.height;
     const box: Box = { id: n.id, parent: n.parent, x: Math.round(at.x), y: Math.round(at.y), w: Math.round(w), h: Math.round(h), kept, pinned: kept && pinned.has(n.id), frame: n.role === 'frame' };
     if (kept) box.orig = { x: box.x, y: box.y, w: Math.round(old!.width), h: Math.round(old!.height) };
+    // A shape its text made wider or narrower grows to both sides, as its text does (a class box downwards).
+    if (box.orig && !own && n.role === 'element' && !n.ports.length) {
+      box.x += Math.trunc((box.orig.w - box.w) / 2);
+      if (!CLASS_SHAPES.has(shapes.get(n.id) ?? '')) box.y += Math.trunc((box.orig.h - box.h) / 2);
+    }
+    if (box.orig) box.start = { x: box.x, y: box.y };
     boxes.set(n.id, box);
   }
 
@@ -112,7 +124,7 @@ export function reconcile(prev: View, pinned: ReadonlySet<string>, g: ViewGraph,
     if (!frame) {
       // A frame that grew up or left may have crossed the view's margin: move it back in.
       for (const k of isSet) {
-        if (k.pinned || (k.x >= MARGIN && k.y >= MARGIN) || (k.orig && k.x >= k.orig.x && k.y >= k.orig.y)) continue;
+        if (k.pinned || (k.x >= MARGIN && k.y >= MARGIN) || (k.start && k.x >= k.start.x && k.y >= k.start.y)) continue;
         k.x = Math.max(k.x, Math.min(MARGIN, k.orig?.x ?? MARGIN));
         k.y = Math.max(k.y, Math.min(MARGIN, k.orig?.y ?? MARGIN));
         if (!pushed.includes(k.id)) pushed.push(k.id);
@@ -236,7 +248,7 @@ function nearestFree(b: Box, ideal: Point, others: Box[], lines: Box[], minX: nu
  * only while neither was placed by hand.
  */
 function separate(kids: Box[], pushed: string[], conflicts: [string, string][]): void {
-  const moved = (b: Box) => !!b.orig && (b.x !== b.orig.x || b.y !== b.orig.y);
+  const moved = (b: Box) => !!b.start && (b.x !== b.start.x || b.y !== b.start.y);
   const grew = (b: Box) => !!b.orig && (b.w > b.orig.w || b.h > b.orig.h);
   for (let round = 0; round < 50; round++) {
     let again = false;
@@ -359,18 +371,24 @@ export function withRoutes(input: View, prev: View | undefined, force: ReadonlyS
     const b = prevNodes.get(id);
     return !!a && !!b && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
   };
+  const around = new Map<string, Set<string>>();
   const ancestors = (id: string): Set<string> => {
-    const out = new Set<string>();
+    let out = around.get(id);
+    if (out) return out;
+    out = new Set<string>();
     for (let p = byId.get(id)?.parent; p; p = byId.get(p)?.parent) out.add(p);
+    around.set(id, out);
     return out;
   };
-  const obstaclesFor = (e: ViewEdge): ViewNode[] => {
-    const skip = new Set([e.source, e.target, ...ancestors(e.source), ...ancestors(e.target)]);
-    // Nodes inside an end are behind that end's own box.
-    return view.nodes.filter((n) => !skip.has(n.id) && !(n.parent && (ancestors(n.id).has(e.source) || ancestors(n.id).has(e.target))));
+  // Its ends and the frames around them are not in its way; what is inside an end is behind that end's own box.
+  const inWay = (e: ViewEdge, n: ViewNode) =>
+    n.id !== e.source && n.id !== e.target && !ancestors(e.source).has(n.id) && !ancestors(e.target).has(n.id) && !(n.parent && (ancestors(n.id).has(e.source) || ancestors(n.id).has(e.target)));
+  const obstaclesFor = (e: ViewEdge): ViewNode[] => view.nodes.filter((n) => inWay(e, n));
+  // Every line against every node, on every edit: what it touches first, then whether that is in its way.
+  const crossed = (e: ViewEdge, pts: Point[]) => {
+    const { x, y, width, height } = boundsOf(pts);
+    return view.nodes.some((n) => n.x < x + width && n.x + n.width > x && n.y < y + height && n.y + n.height > y && pts.some((a, i) => i > 0 && segmentHits(pts[i - 1]!, a, n)) && inWay(e, n));
   };
-  const crossesAny = (pts: Point[], nodes: ViewNode[]) =>
-    pts.some((a, i) => i > 0 && nodes.some((n) => segmentHits(pts[i - 1]!, a, rectOf(n))));
 
   const kept = new Map<string, ViewEdge>();
   const todo: ViewEdge[] = [];
@@ -388,7 +406,7 @@ export function withRoutes(input: View, prev: View | undefined, force: ReadonlyS
     const loop = e.source === e.target;
     const sameAnchors = JSON.stringify([old?.sourceAnchor, old?.targetAnchor, old?.bends]) === JSON.stringify([e.sourceAnchor, e.targetAnchor, e.bends]);
     // A route shaped by hand stays even across a box: that is the human's choice (ADR-0024).
-    if (!force.has(e.id) && old && sameAnchors && old.source === e.source && old.target === e.target && old.sourcePort === e.sourcePort && old.targetPort === e.targetPort && same(e.source) && same(e.target) && (e.bends?.length || !crossesAny(old.points, obstaclesFor(e)))) {
+    if (!force.has(e.id) && old && old.points.length > 1 && sameAnchors && old.source === e.source && old.target === e.target && old.sourcePort === e.sourcePort && old.targetPort === e.targetPort && same(e.source) && same(e.target) && (e.bends?.length || !crossed(e, old.points))) {
       const k: ViewEdge = { ...e, points: old.points };
       delete k.labelBox;
       if (e.labelBox) {
@@ -469,7 +487,8 @@ export function withRoutes(input: View, prev: View | undefined, force: ReadonlyS
 
 /** A shaped route brought (nearly) in line loses its kinks; once straight, it is an ordinary line again. */
 export function withoutKinks(e: ViewEdge): ViewEdge {
-  if (!e.bends?.length) return e;
+  // Without points it still has to be drawn (follow.ts): its bends stay until then.
+  if (!e.bends?.length || e.points.length < 2) return e;
   const points = unkink(e.points);
   if (points.length === e.points.length && points.length > 2) return e;
   const { bends: _, ...rest } = e;

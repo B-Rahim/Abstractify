@@ -1,7 +1,7 @@
 import ElkModule from 'elkjs/lib/elk.bundled.js';
 import type { ElkExtendedEdge, ElkNode, ElkPort, LayoutOptions } from 'elkjs/lib/elk-api.js';
 import { pointsUp } from '@abstractify/core';
-import { elementSize, textWidth } from './measure.js';
+import { elementSize, lineCount, textWidth } from './measure.js';
 import { withRoutes } from './reconcile.js';
 import type { View, ViewEdge, ViewNode, ViewPort } from './types.js';
 import type { GraphEdge, GraphNode, ViewGraph } from './views.js';
@@ -97,7 +97,7 @@ async function layoutGraphIn(g: ViewGraph, diagram: string, direction: 'DOWN' | 
         width: Math.max(size.width, labelW),
         height: size.height,
         ports,
-        labels: [{ text: n.label, width: labelW, height: 30 }],
+        labels: [{ text: n.label, width: labelW, height: 30 + (lineCount(n.label) - 1) * 16 }],
         layoutOptions: { ...BLOCK_OPTIONS, 'elk.nodeSize.minimum': `(${Math.max(size.width, labelW)}, ${size.height})` },
       };
     }
@@ -246,7 +246,7 @@ export function leafSize(n: GraphNode): { width: number; height: number } {
     if (n.element && !n.element.children.length) return { width: Math.max(textWidth(n.label) + 60, CONTAINER_FRAME.width), height: CONTAINER_FRAME.height };
     return { width: textWidth(n.label) + 60, height: 60 };
   }
-  if (n.role === 'stub') return { width: Math.round(Math.max(textWidth(n.label, true), n.context ? textWidth(n.context, true) * 0.9 : 0) + 28), height: n.context ? 40 : 28 };
+  if (n.role === 'stub') return { width: Math.round(Math.max(textWidth(n.label.replace(/\n/g, ' '), true), n.context ? textWidth(n.context, true) * 0.9 : 0) + 28), height: n.context ? 40 : 28 };
   const size = n.element ? elementSize(n.element) : { width: 120, height: 54 };
   if (n.role === 'block') {
     const labelW = Math.max(textWidth(n.label), n.element ? textWidth(n.element.kindLabel, true) : 0) + 32;
@@ -264,7 +264,7 @@ export function roundLoop(e: GraphEdge): boolean {
 
 /** The box ELK is given for an edge label. */
 export function edgeLabelSize(label: string): { width: number; height: number } {
-  return { width: textWidth(label, true) + 10, height: 16 };
+  return { width: textWidth(label, true) + 10, height: 16 + (lineCount(label) - 1) * 14 };
 }
 
 /** Whole pixels: positions relative to a frame then add up exactly (reconcile.ts). */

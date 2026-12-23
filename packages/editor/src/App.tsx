@@ -80,8 +80,10 @@ export function App({ ws }: { ws: Workspace }) {
   /** What was typed on a selected shape to start renaming it (draw.io), if it started that way. */
   const [renameText, setRenameText] = useState<string>();
   const [menu, setMenu] = useState<{ target: ContextTarget; screen: { x: number; y: number } }>();
-  /** The message whose label is being typed, right after it was drawn in a sequence (ADR-0027). */
-  const [seqLabel, setSeqLabel] = useState<string>();
+  /** The line whose label is being typed (a new message at once, ADR-0027), and the text that started with. */
+  const [labeling, setLabeling] = useState<{ id: string; text?: string }>();
+  /** In a narrow window: the side panel shown over the canvas. */
+  const [side, setSide] = useState<'shapes' | 'properties'>();
   /** A request to open a new row in a class box (menu, Ctrl+Enter, the bar under a selected class). */
   const [addRow, setAddRow] = useState<{ node: string; part: 'fields' | 'methods'; seq: number }>();
   const requestRow = useCallback((node: string, part: 'fields' | 'methods') => setAddRow((r) => ({ node, part, seq: (r?.seq ?? 0) + 1 })), []);
@@ -243,7 +245,9 @@ export function App({ ws }: { ws: Workspace }) {
     return d && withDefinitions(d);
   }, [project, file]);
   const choices = useMemo(() => kindChoices(project), [project]);
-  const editable = ws.stale.length === 0 && !!diagramModel;
+  // Half-typed text is broken most of the time: said, and the canvas closed to edits, once typing has paused.
+  const stale = useSettled(ws.stale, ws.text(ws.stale[0] ?? ''), 1500);
+  const editable = stale.length === 0 && !!diagramModel;
   /** Selects an element after an edit, under its new path. */
   const follow = useCallback(
     (path: string | undefined) => {
@@ -360,7 +364,7 @@ export function App({ ws }: { ws: Workspace }) {
         if (!from) return;
         const to = lanes[lanes.indexOf(from) + 1] ?? lanes[lanes.indexOf(from) - 1] ?? from;
         const r = ws.edit(file, [{ op: 'insertMessage', from: { path: from.id }, to: { path: to.id }, at: spot }], { status: `added a message from ${from.label}` });
-        if (r.ok && r.created.connections[0]) setSeqLabel(r.created.connections[0]);
+        if (r.ok && r.created.connections[0]) setLabeling({ id: r.created.connections[0] });
         return;
       }
       // A participant: in the column where it was dropped, written among the other participants.
@@ -560,7 +564,6 @@ export function App({ ws }: { ws: Workspace }) {
       requestRow,
       sequence: view?.sequence
         ? {
-            labeling: seqLabel,
             addMessage(from, to, at) {
               const seqPath = current.view;
               const spot = { owner: at.owner, ...(at.before ? { before: at.before } : {}) };
@@ -575,17 +578,28 @@ export function App({ ws }: { ws: Workspace }) {
               }
               ops.push({ op: 'insertMessage', from: { path: from }, to: { path: target }, at: spot });
               const r = ws.edit(file, ops, { status: `added a message from ${elementOf(from)?.label ?? from}` });
-              if (r.ok && r.created.connections[0]) setSeqLabel(r.created.connections[0]);
+              if (r.ok && r.created.connections[0]) setLabeling({ id: r.created.connections[0] });
             },
             moveMessage(id, at) {
               ws.edit(file, [{ op: 'moveMessage', id, at: { owner: at.owner, ...(at.before ? { before: at.before } : {}) } }], { status: 'moved the message' });
             },
-            setLabel(id, label) {
-              setSeqLabel(undefined);
-              if (label) ws.edit(file, [{ op: 'setConnectionLabel', id, label }], { status: `labelled the message ${label}` });
-            },
           }
         : undefined,
+      labeling: labeling?.id,
+      labelText: labeling?.text,
+      startLabel(id) {
+        setLabeling({ id });
+      },
+      setLineLabel(id, label) {
+        setLabeling(undefined);
+        if (label === undefined) return;
+        const arrow = view?.arrows?.find((a) => a.id === id);
+        const conn = view?.edges.find((e) => e.id === id)?.connection;
+        if (label === ((arrow ?? view?.edges.find((e) => e.id === id))?.label ?? '')) return;
+        const status = label ? `labelled the ${arrow ? 'arrow' : view?.sequence ? 'message' : 'connection'} ${label}` : 'removed the label';
+        if (arrow) ws.arrows(file, current.view, { op: 'look', id, look: { label: label || undefined }, label: status });
+        else if (conn) ws.edit(file, [{ op: 'setConnectionLabel', id: conn, ...(label ? { label } : {}) }], { status });
+      },
       editRows(nodeId, part, rows) {
         const path = elementAt(nodeId);
         if (!path) return;
@@ -777,7 +791,7 @@ export function App({ ws }: { ws: Workspace }) {
         ws.edit(file, [{ op: 'setAttribute', path, key: 'collapsed', ...(value !== undefined ? { value } : {}) }], { status: `${collapse ? 'collapsed' : 'expanded'} ${info.label}` });
       },
     };
-  }, [editable, view, ws, file, current.view, current.selected, elementOf, follow, create, dropInSequence, renaming, renameText, selectedEdge, selectedArrow, select, diagramModel, selection, quickAdd, addRow, requestRow, seqLabel, bundle, definitionOf, go]);
+  }, [editable, view, ws, file, current.view, current.selected, elementOf, follow, create, dropInSequence, renaming, renameText, selectedEdge, selectedArrow, select, diagramModel, selection, quickAdd, addRow, requestRow, labeling, bundle, definitionOf, go]);
 
   /** Parts of the selection that can be ordered, nudged or renamed: not stubs, not the frame of the open level. */
   const editableSelection = useMemo(() => selection.filter((id) => {
@@ -1043,6 +1057,13 @@ export function App({ ws }: { ws: Workspace }) {
           setRenaming(editableSelection[0]);
           return;
         }
+        // On a selected line: its label.
+        const line = selectedEdge ?? selectedArrow;
+        if (!mod && !e.altKey && e.key.length === 1 && e.key !== ' ' && line && !editableSelection.length && !labeling) {
+          e.preventDefault();
+          setLabeling({ id: line, text: e.key });
+          return;
+        }
       }
       if ((e.key === 'k' && (e.ctrlKey || e.metaKey)) || (e.key === '/' && !typing)) {
         e.preventDefault();
@@ -1069,7 +1090,10 @@ export function App({ ws }: { ws: Workspace }) {
         e.preventDefault();
         requestRow(current.selected, e.shiftKey ? 'methods' : 'fields');
       } else if (e.key === 'Enter' && current.selected && nodeOf(current.selected)?.drillable) open(current.selected);
-      else if (e.key === 'F2' && current.selected && editing) {
+      else if (e.key === 'F2' && editing && (selectedEdge || selectedArrow)) {
+        e.preventDefault();
+        editing.startLabel?.((selectedEdge ?? selectedArrow)!);
+      } else if (e.key === 'F2' && current.selected && editing) {
         e.preventDefault();
         editing.startRename(current.selected);
       } else if (e.key === 'Delete' && editing && (selectedArrow || selectedEdge || current.selected)) {
@@ -1105,6 +1129,8 @@ export function App({ ws }: { ws: Workspace }) {
         ws.edit(file, [{ op: 'wrapMessages', ids: [t.id], kind: k, name: id, label }], { status: `put the message in a ${k}` });
       };
       return [
+        { label: 'Edit label', shortcut: 'F2', run: () => editing?.startLabel?.(t.id) },
+        'separator',
         ...(info && next && info.from !== info.to
           ? [{ label: 'Add the return', run: () => ws.edit(file, [{ op: 'insertMessage', from: { path: info.to }, to: { path: info.from }, message: 'return', at: spot(next) }], { status: 'added the return' }) }]
           : []),
@@ -1129,6 +1155,7 @@ export function App({ ws }: { ws: Workspace }) {
       const shaped = !!view?.edges.find((e) => e.id === t.id)?.bends?.length;
       const conn = view?.edges.find((e) => e.id === t.id)?.connection;
       return [
+        { label: 'Edit label', shortcut: 'F2', run: () => editing?.startLabel?.(t.id) },
         ...(conn ? [{ label: 'What it means (UML)…', run: () => setRelPick({ connection: conn, screen: menu.screen }) }] : []),
         { label: 'Reset route', disabled: !shaped, run: () => ws.bend(file, current.view, t.id, undefined) },
         'separator',
@@ -1148,7 +1175,7 @@ export function App({ ws }: { ws: Workspace }) {
         del,
       ];
     }
-    if (t.kind === 'arrow') return [del];
+    if (t.kind === 'arrow') return [{ label: 'Edit label', shortcut: 'F2', run: () => editing?.startLabel?.(t.id) }, 'separator', del];
     if (t.kind === 'pane') {
       return [
         { label: 'Add a shape here…', shortcut: 'Double-click', run: () => setPicker({ at: t.at, parent: t.parent, screen: menu.screen }) },
@@ -1427,7 +1454,7 @@ export function App({ ws }: { ws: Workspace }) {
         </div>
       </header>
 
-      <div className="workbench">
+      <div className={`workbench${side ? ` with-${side}` : ''}`}>
         <aside className="explorer" aria-label="Explorer">
           <Library disabled={!editable} choices={choices} page={bundle.diagrams.find((d) => d.file === current.file)?.page ?? 'general'} />
           {/* Docked under the shapes, with its own scrolling: they stay in view as the diagram grows. */}
@@ -1451,6 +1478,8 @@ export function App({ ws }: { ws: Workspace }) {
             names={levels.map((l, i) => (l.from ? bundle.elements[key(levels[i - 1]!.file, l.from)]?.label : bundle.diagrams.find((d) => d.file === l.file)?.title) || l.file)}
             onOpen={(i) => go({ file: levels[i]!.file, view: levels[i]!.view }, undefined, levels)}
             onUp={up}
+            side={side}
+            onSide={(s) => setSide((x) => (x === s ? undefined : s))}
           />
           <main className="stage">
             {ws.configError && (
@@ -1458,12 +1487,12 @@ export function App({ ws }: { ws: Workspace }) {
                 {ws.configError}. Using the last good project settings.
               </div>
             )}
-            {ws.stale.length > 0 && (
+            {stale.length > 0 && (
               <div className="banner" role="status">
-                {ws.stale.join(', ')} has a syntax error: the canvas may be out of date until it is fixed.
+                {stale.join(', ')} has a syntax error: the canvas may be out of date until it is fixed.
               </div>
             )}
-            {shownModule && ws.stale.length === 0 && (
+            {shownModule && stale.length === 0 && (
               <div className="banner module-banner" role="status">
                 Module <b>{shownModule.label}</b> ({shownModule.name}): {shownModule.uses === 0 ? 'not placed anywhere yet.' : `changes here apply to ${shownModule.uses === 1 ? 'its instance' : `all ${shownModule.uses} instances`}.`}
               </div>
@@ -1572,13 +1601,13 @@ export function App({ ws }: { ws: Workspace }) {
               onUndo={() => travel(true)}
               onRedo={() => travel(false)}
               onPick={pickProblem}
-              stale={ws.stale}
+              stale={stale}
             />
           )}
           <PagesBar
             pages={pages}
             current={current.file}
-            editable={ws.stale.length === 0}
+            editable={stale.length === 0}
             onOpen={openPage}
             onNew={() => setNewPage(true)}
             onRename={(f, title) => ws.edit(f, [{ op: 'setAttribute', path: '', key: 'title', value: title }], { status: `renamed the page to ${title}` })}
@@ -1683,6 +1712,18 @@ export function App({ ws }: { ws: Workspace }) {
     )}
     </>
   );
+}
+
+/** `value`, but what appears in it only once `key` has not changed for `ms`; what is gone goes at once. */
+function useSettled(value: string[], key: string | undefined, ms: number): string[] {
+  const [settled, setSettled] = useState(value);
+  const names = value.join('\n');
+  useEffect(() => {
+    if (!names) return setSettled([]);
+    const t = setTimeout(() => setSettled(names.split('\n')), ms);
+    return () => clearTimeout(t);
+  }, [names, key, ms]);
+  return names ? settled : value;
 }
 
 function findIn(elements: Element[], path: string): Element | undefined {
@@ -1984,10 +2025,12 @@ const ARRANGE_TOOLS: { how: Arrange; title: string; d: string; needs?: number }[
 ];
 
 /** Where you are: one level up, then the levels down to the open one, marked as the page tabs mark theirs. */
-function LevelRow({ names, onOpen, onUp }: { names: string[]; onOpen: (level: number) => void; onUp: () => void }) {
+function LevelRow({ names, onOpen, onUp, side, onSide }: { names: string[]; onOpen: (level: number) => void; onUp: () => void; side: 'shapes' | 'properties' | undefined; onSide: (side: 'shapes' | 'properties') => void }) {
   const last = names.length - 1;
   return (
     <nav className="level-row" aria-label="Levels">
+      {/* Shown only where the window is too narrow for the side panels. */}
+      <button type="button" className={`side-toggle${side === 'shapes' ? ' on' : ''}`} aria-pressed={side === 'shapes'} onClick={() => onSide('shapes')}>Shapes</button>
       <button type="button" className="level-up" title={last > 0 ? 'Up one level (Backspace)' : 'You are at the top level'} aria-label="Up one level" disabled={last < 1} onClick={onUp}>
         <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
           <path d="M8 13V3.5M4 7.5l4-4 4 4" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
@@ -2007,6 +2050,7 @@ function LevelRow({ names, onOpen, onUp }: { names: string[]; onOpen: (level: nu
           )}
         </Fragment>
       ))}
+      <button type="button" className={`side-toggle end${side === 'properties' ? ' on' : ''}`} aria-pressed={side === 'properties'} onClick={() => onSide('properties')}>Properties</button>
     </nav>
   );
 }
@@ -2117,6 +2161,13 @@ function TreeIcon({ el }: { el: Element }) {
 /** The element hierarchy (Vivado's hierarchy pane): click to show, double-click to open. */
 function Tree({ elements, view, selected, onPick, onOpen, hasView }: { elements: Element[]; view: string; selected?: string | undefined; onPick: (path: string) => void; onOpen: (path: string) => void; hasView: (path: string) => boolean }) {
   const [closed, setClosed] = useState<Set<string>>(() => new Set());
+  const calls = useRef({ onPick, onOpen, hasView });
+  calls.current = { onPick, onOpen, hasView };
+  // Every edit makes the elements anew; the list is only drawn again when it says something else.
+  const says = useMemo(() => {
+    const of = (e: Element): unknown => [e.path, e.label, e.tech, e.shape, e.icon, e.instanceOf, e.instanceOf ? 0 : e.children.map(of)];
+    return JSON.stringify(elements.map(of));
+  }, [elements]);
   const row = (el: Element, depth: number): React.ReactNode => {
     const kids = el.instanceOf ? [] : el.children;
     const isClosed = closed.has(el.path);
@@ -2142,7 +2193,7 @@ function Tree({ elements, view, selected, onPick, onOpen, hasView }: { elements:
           ) : (
             <span className="t-twist" />
           )}
-          <button className="t-label" onClick={() => onPick(el.path)} onDoubleClick={() => hasView(el.path) && onOpen(el.path)} title={el.path} aria-label={el.label}>
+          <button className="t-label" onClick={() => calls.current.onPick(el.path)} onDoubleClick={() => calls.current.hasView(el.path) && calls.current.onOpen(el.path)} title={el.path} aria-label={el.label}>
             <TreeIcon el={el} />
             <span className="t-name">{el.label}</span>
             <span className="t-kind">{el.tech}</span>
@@ -2152,7 +2203,8 @@ function Tree({ elements, view, selected, onPick, onOpen, hasView }: { elements:
       </li>
     );
   };
-  return <ul className="tree">{elements.map((e) => row(e, 0))}</ul>;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => <ul className="tree">{elements.map((e) => row(e, 0))}</ul>, [says, view, selected, closed]);
 }
 
 /** The view a page opens on: a sequence page opens on its sequence (ADR-0028). */
