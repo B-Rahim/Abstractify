@@ -14,7 +14,55 @@ export function textWidth(text: string, small = false): number {
   return Math.ceil(w);
 }
 
+/** Height of a label line as drawn: 13px at 1.2. */
+const LINE = 16;
+
+/** How many lines a label takes in this width: broken between words, and inside a word too long for a line. */
+export function wrappedLines(text: string, width: number): number {
+  let lines = 1;
+  let used = 0;
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    const w = textWidth(word);
+    if (used && used + 4 + w <= width) {
+      used += 4 + w;
+      continue;
+    }
+    if (used) lines++;
+    const over = Math.max(0, Math.ceil(w / width) - 1);
+    lines += over;
+    used = w - over * width;
+  }
+  return lines;
+}
+
+/** An element's box. One too wide for its shape grows down instead, so its label stays inside. */
 export function elementSize(el: Element): { width: number; height: number } {
+  const size = shapeSize(el);
+  const pad = WRAPS[el.shape];
+  if (pad === undefined) return size;
+  // Every shape has room for two label lines already.
+  const extra = Math.max(0, wrappedLines(el.label, size.width - pad) - 2) * LINE;
+  if (!extra) return size;
+  // These keep their proportions: the label has only the middle of them.
+  if (SYMBOLS.has(el.shape)) {
+    let d = size.width;
+    while (d < 600 && wrappedLines(el.label, d * 0.7) * LINE > d * 0.7) d += 10;
+    return { width: d, height: d };
+  }
+  // A block arrow's shaft is half its height, and a cloud's label keeps clear of its bumps.
+  return { width: size.width, height: size.height + (HALF.has(el.shape) ? extra * 2 : extra) };
+}
+
+const SYMBOLS = new Set(['or', 'sum', 'tape', 'cross', 'collate', 'switch', 'sort']);
+const HALF = new Set(['cloud', 'arrow-left', 'arrow-right', 'double-arrow']);
+/** Shapes of limited width, and how much of it their label can't use. The others widen with their label, or show it outside. */
+const WRAPS: Record<string, number | undefined> = {
+  rectangle: 22, rounded: 22, text: 22, package: 22, document: 22, cylinder: 22, note: 26, callout: 26, queue: 38, hexagon: 46, parallelogram: 46, step: 46, 'stored-data': 46, cloud: 70, component: 62, box3d: 40,
+  'manual-input': 22, 'off-page': 22, display: 42, delay: 42, corner: 30, tee: 30, 'loop-limit': 30, 'arrow-left': 50, 'arrow-right': 50, 'double-arrow': 50, 'arrow-up': 40, 'arrow-down': 40, 'double-arrow-v': 40,
+  or: 42, sum: 42, tape: 42, cross: 42, collate: 42, switch: 42, sort: 42,
+};
+
+function shapeSize(el: Element): { width: number; height: number } {
   const label = textWidth(el.label);
   const sub = Math.max(el.tech ? textWidth(el.tech, true) : 0, textWidth(el.kindLabel, true) * 0.9);
   const content = Math.max(label, sub);
@@ -59,15 +107,16 @@ export function elementSize(el: Element): { width: number; height: number } {
       return { width: clamp(Math.max(label + 48, box.contentWidth), 140, 560), height: box.height };
     }
     case 'actor':
-      return { width: clamp(label + 8, 60, 200), height: 92 };
+      // The name is under the figure, on one line.
+      return { width: Math.max(label + 8, 60), height: 92 };
     case 'actor-lifeline':
       return { width: clamp(label + 8, 70, 200), height: 280 };
     case 'lifeline':
       return { width: clamp(label + 24, 110, 240), height: 280 };
     case 'icon':
       // A picture of the project is shown larger than a built-in icon (56); either has its name under it.
-      if (isImagePath(el.icon)) return { width: clamp(label + 8, 160, 240), height: 142 };
-      return { width: clamp(label + 8, 72, 200), height: 80 };
+      if (isImagePath(el.icon)) return { width: Math.max(label + 8, 160), height: 142 };
+      return { width: Math.max(label + 8, 72), height: 80 };
     case 'initial':
       return { width: 30, height: 30 };
     case 'final':

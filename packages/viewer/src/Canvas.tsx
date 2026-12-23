@@ -169,6 +169,8 @@ const portOf = (id: string | null | undefined): string | undefined => (id?.start
 /** A quick-add arrow beside a shape (draw.io's blue arrows): a connection from it starts at that side's middle. */
 const quickHandleId = (side: Anchor['side']) => `quick:${side}`;
 const quickSideOf = (id: string | null | undefined): Anchor['side'] | undefined => (id?.startsWith('quick:') ? (id.slice(6) as Anchor['side']) : undefined);
+/** Whether a drop is on the handle the drag began at. */
+const sameHandle = (id: string | null | undefined, anchor: Anchor | undefined, port: string | undefined): boolean => id === (port ? portHandleId(port) : anchor ? handleId(anchor) : undefined);
 const anchorOf = (id: string | null | undefined): Anchor | undefined => {
   const quick = quickSideOf(id);
   if (quick) return { side: quick, at: 0.5 };
@@ -594,9 +596,9 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
         const p = rewireCtx.current.pointer(u);
         return ed2?.moveArrowEnd(edgeId, end, t ?? { x: Math.round(p.x), y: Math.round(p.y) });
       }
-      // Not onto the edge's other end: a connection from a part to itself is never drawn (as with connect).
+      // Onto the edge's other end only at one of its points: that makes a loop (as with connect).
       const other = end === 'source' ? ve!.target : ve!.source;
-      if (t && t.node !== other) ed2?.rewire(edgeId, end, t.node, t.anchor, t.port);
+      if (t && (t.node !== other || t.anchor || t.port)) ed2?.rewire(edgeId, end, t.node, t.anchor, t.port);
     };
     const key = (k: KeyboardEvent) => k.key === 'Escape' && (k.stopPropagation(), stop());
     dot.addEventListener('pointermove', move);
@@ -875,7 +877,10 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
           const quick = quickSideOf(state.fromHandle?.id);
           // From a quick-add arrow onto empty canvas: a new part there, connected (draw.io).
           if (!to && quick) return editing.quickAdd(state.fromNode.id, quick, { at: pointer(clientOf(e)) });
-          if (to && to !== state.fromNode.id) editing.connect(state.fromNode.id, to, { source: anchorOf(state.fromHandle?.id), target: toAnchor }, { source: portOf(state.fromHandle?.id), target: toPort });
+          // Back onto the same node only from one of its points to another: a loop. Let go over its body, nothing was meant.
+          const self = to === state.fromNode.id;
+          if (self && (quick || (!toAnchor && !toPort) || state.toHandle?.id === state.fromHandle?.id || sameHandle(state.fromHandle?.id, toAnchor, toPort))) return;
+          if (to) editing.connect(state.fromNode.id, to, { source: anchorOf(state.fromHandle?.id), target: toAnchor }, { source: portOf(state.fromHandle?.id), target: toPort });
         }}
         connectOnClick={false}
         onEdgeClick={(_, edge) => (editing?.selectArrow(undefined), editing?.selectEdge(edge.id))}
@@ -935,7 +940,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
         {view.sequence && editing?.sequence && <SequenceTools view={view} tools={editing.sequence} pointer={pointer} selectEdge={editing.selectEdge} menu={editing.contextMenu} />}
         {selecting && !view.sequence && editing?.selectedEdge && !rewire && <SegmentHandles edge={shown.edges.find((e) => e.id === editing.selectedEdge)} pointer={pointer} grid={grid} onPreview={(id, pts) => setPreview(pts ? { ...view, edges: view.edges.map((e) => (e.id === id ? { ...e, points: pts } : e)) } : undefined)} onDone={(id, pts) => editing.bend(id, pts)} />}
         {!view.sequence && editing?.selectedEdge && <EdgeEnds edge={shown.edges.find((e) => e.id === editing.selectedEdge)} start={startRewire} dragging={rewire?.edge === editing.selectedEdge ? rewire.end : undefined} />}
-        {view.sequence && <SequenceFrames frames={view.sequence.fragments} onMenu={editing ? (element, screen) => editing.contextMenu({ kind: 'frame', element }, screen) : undefined} />}
+        {view.sequence && <SequenceFrames frames={view.sequence.fragments} selected={selected} onSelect={editing ? (element) => editing.setSelection([element]) : undefined} onMenu={editing ? (element, screen) => editing.contextMenu({ kind: 'frame', element }, screen) : undefined} />}
         {shown.arrows?.length ? <Arrows arrows={shown.arrows} editing={selecting ? editing : undefined} rewire={rewire?.kind === 'arrow' ? rewire : undefined} start={startRewire} pointer={pointer} /> : null}
         {rewire?.kind === 'edge' && (
           <ViewportPortal>
@@ -1110,7 +1115,7 @@ function NodeBody({ id, data, width: liveW, height: liveH }: NodeProps<Node<Node
   );
   const label = (text: string, className: string, look?: React.CSSProperties) =>
     editing?.renaming === node.id ? <RenameBox initial={node.label} typed={editing.renameText} onDone={(v) => editing.rename(node.id, v)} /> : <span className={className} style={look}>{text}</span>;
-  const collapse = editing && node.element && node.element !== viewId && (node.role === 'frame' || node.role === 'block') && (
+  const collapse = editing && node.element && node.element !== viewId && (node.role === 'block' || (node.role === 'frame' && node.drillable)) && (
     <FoldButton open={node.role === 'frame'} onToggle={() => editing.toggleCollapse(node.id)} />
   );
 
@@ -2026,21 +2031,22 @@ function SequenceTools({ view, tools, pointer, selectEdge, menu }: {
  * A sequence's fragments (ADR-0027): a frame with its kind in a tab at the top
  * left, the guard of each part in brackets, parts split by a dashed line.
  */
-function SequenceFrames({ frames, onMenu }: { frames: NonNullable<View['sequence']>['fragments']; onMenu?: ((element: string, screen: { x: number; y: number }) => void) | undefined }) {
+function SequenceFrames({ frames, selected, onSelect, onMenu }: { frames: NonNullable<View['sequence']>['fragments']; selected?: string | undefined; onSelect?: ((element: string) => void) | undefined; onMenu?: ((element: string, screen: { x: number; y: number }) => void) | undefined }) {
   return (
     <ViewportPortal>
       <svg className="seq-frames" style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible', pointerEvents: 'none' }}>
         {frames.map((f) => (
-          <g key={f.element}>
+          <g key={f.element} className={f.element === selected ? 'seq-selected' : undefined}>
             <rect x={f.x} y={f.y} width={f.width} height={f.height} className="seq-frame" />
-            {/* The tab is what a right-click on a frame takes: its menu switches the frame (loop, alt, opt…). */}
+            {/* The tab is what a click on a frame takes: it selects the frame; its menu switches it (loop, alt, opt…), copies or deletes it. */}
             <path
               d={`M${f.x},${f.y + f.tab.height} H${f.x + f.tab.width - 7} L${f.x + f.tab.width},${f.y + f.tab.height - 7} V${f.y} H${f.x} Z`}
               className="seq-tab"
-              style={onMenu ? { pointerEvents: 'all', cursor: 'context-menu' } : undefined}
+              style={onMenu ? { pointerEvents: 'all', cursor: 'pointer' } : undefined}
+              onClick={onSelect ? (e) => (e.stopPropagation(), onSelect(f.element)) : undefined}
               onContextMenu={onMenu ? (e) => (e.preventDefault(), e.stopPropagation(), onMenu(f.element, { x: e.clientX, y: e.clientY })) : undefined}
             >
-              {onMenu && <title>Right-click to change this frame</title>}
+              {onMenu && <title>Click to select this frame, right-click to change it</title>}
             </path>
             <text x={f.x + 7} y={f.y + 15} className="seq-kind">
               {f.kind}

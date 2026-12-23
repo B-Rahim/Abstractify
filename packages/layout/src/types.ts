@@ -123,6 +123,8 @@ export interface ViewEdge {
    */
   bends?: { x: number; y: number }[];
   labelBox?: { x: number; y: number; width: number; height: number };
+  /** From a node to itself, on a shape whose outline only meets its box mid-side (loop.ts). */
+  round?: boolean;
 }
 
 /**

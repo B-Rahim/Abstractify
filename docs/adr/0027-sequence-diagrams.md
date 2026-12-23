@@ -65,3 +65,7 @@ As in sequencediagram.org and Visual Paradigm:
 - A call that is never answered ends its bar at the participant's last message after it, or right after the call.
 - **Drag a participant's head sideways** to move its column (`moveParticipant`): it goes where the pointer lets go, and a drop that changes nothing puts it back.
 - Not done: wrapping several selected messages at once (a frame takes one message, and more can be dragged into it).
+
+## Selecting a frame (2026-12-23)
+
+A click on a frame's tab selects the frame. It can then be cut, copied, duplicated and deleted like any part, by key or from its menu; the messages in it go with it. A copy goes at the end of the sequence.

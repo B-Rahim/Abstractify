@@ -297,7 +297,9 @@ describe('moveNodes', () => {
         const out = await layoutDiagram(L.diagram(text), sc);
         sc = out.sidecar;
         const v2 = sc.views['']!.view;
-        for (const s of violations(v2, out.conflicts[''] ?? [])) if (!s.includes('negative') && !crossesEndOverlap(v2, s)) problems.push(`edit ${step}: ${s}`);
+        // Shapes the drag left on each other stay so (as in draw.io); an edit adds no overlap of its own.
+        const left = new Set(violations(dragged).filter((s) => s.includes('overlaps')));
+        for (const s of violations(v2, out.conflicts[''] ?? [])) if (!left.has(s) && !s.includes('negative') && !crossesEndOverlap(v2, s)) problems.push(`edit ${step}: ${s}`);
         for (const n of v2.nodes) if (n.x < (v2.x ?? 0) || n.y < (v2.y ?? 0)) problems.push(`edit ${step}: ${n.id} outside the view`);
         for (const [id, before] of pinnedBefore) {
           const after = node(v2, id);
@@ -335,6 +337,8 @@ describe('applyIdDeltas', () => {
       { op: 'rename', path: 'backend.api', id: 'gateway2' },
     ];
     const problems: string[] = [];
+    // The drag put it 6 px over its neighbour: it stays there, under its later names too.
+    const left = ['node.power overlaps node.rain', 'field.power overlaps field.rain'];
     for (const op of ops) {
       const r = L.edit(text, op);
       text = r.text;
@@ -343,7 +347,7 @@ describe('applyIdDeltas', () => {
       expect(Object.keys(sc.views).sort(), JSON.stringify(op)).toEqual(viewIds(d).sort());
       const out = await layoutDiagram(d, sc);
       sc = out.sidecar;
-      for (const v of out.views) for (const s of violations(v, out.conflicts[v.id] ?? [])) problems.push(`${op.op} ${'path' in op ? op.path : ''} view ${v.id}: ${s}`);
+      for (const v of out.views) for (const s of violations(v, out.conflicts[v.id] ?? [])) if (!left.includes(s)) problems.push(`${op.op} ${'path' in op ? op.path : ''} view ${v.id}: ${s}`);
     }
     // The pinned, renamed block kept its place.
     expect(sc.views['']!.pinned).toContain('field.power');

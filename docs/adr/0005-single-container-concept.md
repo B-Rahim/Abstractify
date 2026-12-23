@@ -7,3 +7,7 @@ The collapsed state is a DSL attribute rather than a layout setting, so authors,
 ## Consequences
 
 Expanding a container in place needs space. See ADR-0011.
+
+## An empty container is a frame (2026-12-23)
+
+An open `container` is drawn as a frame even with nothing in it, at least 200 x 140, so shapes can be dropped into it (draw.io). It has no level of its own to open until it has a part, and keeps its size when its last part leaves. Other kinds become a frame with their first part, as before.

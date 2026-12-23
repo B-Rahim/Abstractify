@@ -14,6 +14,7 @@
  * Routes whose ends did not move, and that no node now covers, are kept; the
  * others are routed again around the nodes (route.ts).
  */
+import { boundsOf, loopLabel, selfLoop } from './loop.js';
 import { routeEdges, labelAnchor, simplify, unkink, type Point, type Rect, type RouteEnd, type RouteRequest, type Side } from './route.js';
 import type { Anchor, View, ViewEdge, ViewNode, ViewPort } from './types.js';
 import type { ViewGraph } from './views.js';
@@ -35,6 +36,8 @@ interface Box {
   h: number;
   kept: boolean;
   pinned: boolean;
+  /** Shown open, around its children. */
+  frame: boolean;
   /** Previous rectangle (parent-relative), for kept nodes. */
   orig?: { x: number; y: number; w: number; h: number };
 }
@@ -75,7 +78,7 @@ export function reconcile(prev: View, pinned: ReadonlySet<string>, g: ViewGraph,
     const own = !!old && sized.has(n.id) && n.role === old.role;
     const w = own ? old!.width : kept && n.role === 'frame' ? Math.max(old!.width, n.width) : n.width;
     const h = own ? old!.height : kept && n.role === 'frame' ? Math.max(old!.height, n.height) : n.height;
-    const box: Box = { id: n.id, parent: n.parent, x: Math.round(at.x), y: Math.round(at.y), w: Math.round(w), h: Math.round(h), kept, pinned: kept && pinned.has(n.id) };
+    const box: Box = { id: n.id, parent: n.parent, x: Math.round(at.x), y: Math.round(at.y), w: Math.round(w), h: Math.round(h), kept, pinned: kept && pinned.has(n.id), frame: n.role === 'frame' };
     if (kept) box.orig = { x: box.x, y: box.y, w: Math.round(old!.width), h: Math.round(old!.height) };
     boxes.set(n.id, box);
   }
@@ -196,7 +199,7 @@ function edgeObstacles(prev: View, boxes: Map<string, Box>, frame: string | unde
       const a = e.points[i - 1]!;
       const b = e.points[i]!;
       if (!inside(a) || !inside(b)) continue;
-      out.push({ id: e.id, parent: frame, x: Math.min(a.x, b.x) - 6 - ox, y: Math.min(a.y, b.y) - 6 - oy, w: Math.abs(a.x - b.x) + 12, h: Math.abs(a.y - b.y) + 12, kept: true, pinned: true });
+      out.push({ id: e.id, parent: frame, x: Math.min(a.x, b.x) - 6 - ox, y: Math.min(a.y, b.y) - 6 - oy, w: Math.abs(a.x - b.x) + 12, h: Math.abs(a.y - b.y) + 12, kept: true, pinned: true, frame: false });
     }
   }
   return out;
@@ -224,30 +227,48 @@ function nearestFree(b: Box, ideal: Point, others: Box[], lines: Box[], minX: nu
   return { x: Math.max(minX, bb?.x ?? 0), y: (bb ? bb.y + bb.h : 0) + GAP };
 }
 
-/** Pushes unpinned siblings apart, in the direction that moves them least. */
+/**
+ * Makes room for what this change made larger: unpinned siblings are pushed
+ * apart, in the direction that moves them least. Nothing else moves: boxes that
+ * overlapped before stay as the user left them (as in draw.io), and so do those
+ * that only came close. A grown frame, and whatever it pushed, clears the usual
+ * gap; an element that grew with its text only moves what it now covers, and
+ * only while neither was placed by hand.
+ */
 function separate(kids: Box[], pushed: string[], conflicts: [string, string][]): void {
+  const moved = (b: Box) => !!b.orig && (b.x !== b.orig.x || b.y !== b.orig.y);
+  const grew = (b: Box) => !!b.orig && (b.w > b.orig.w || b.h > b.orig.h);
   for (let round = 0; round < 50; round++) {
-    let moved = false;
+    let again = false;
     for (const a of kids) {
       for (const b of kids) {
         // Only what got closer than before counts: ELK may have put them nearer than GAP.
         if (a === b || !overlaps(a, b, Math.min(GAP - 1, clearance(a, b)))) continue;
-        // Move the unpinned one; if both are free, the one further down/right.
-        const [stay, go] = a.pinned && b.pinned ? [a, undefined] : a.pinned ? [a, b] : b.pinned ? [b, a] : a.y + a.x <= b.y + b.x ? [a, b] : [b, a];
-        if (!go) {
+        if (a.pinned && b.pinned) {
           if (a.id < b.id && !conflicts.some(([x, y]) => x === a.id && y === b.id)) conflicts.push([a.id, b.id]);
           continue;
         }
+        if (overlappedBefore(a, b)) continue;
+        const strong = [a, b].some((k) => moved(k) || (k.frame && grew(k)));
+        if (!strong && (a.pinned || b.pinned || !(grew(a) || grew(b)) || !overlaps(a, b, 0))) continue;
+        // Move the unpinned one; if both are free, the one that didn't grow, else the one further down/right.
+        const aStays = a.pinned !== b.pinned ? a.pinned : !strong && grew(a) !== grew(b) ? grew(a) : a.y + a.x <= b.y + b.x;
+        const [stay, go] = aStays ? [a, b] : [b, a];
         const down = stay.y + stay.h + GAP - go.y;
         const right = stay.x + stay.w + GAP - go.x;
         if (down <= right) go.y += down;
         else go.x += right;
         if (!pushed.includes(go.id)) pushed.push(go.id);
-        moved = true;
+        again = true;
       }
     }
-    if (!moved) return;
+    if (!again) return;
   }
+}
+
+function overlappedBefore(a: Box, b: Box): boolean {
+  if (!a.orig || !b.orig) return false;
+  return overlaps(a.orig, { ...b, ...b.orig }, 0);
 }
 
 /** How far apart two kept boxes were before. */
@@ -364,6 +385,7 @@ export function withRoutes(input: View, prev: View | undefined, force: ReadonlyS
   view = { ...view, edges: cleaned };
   for (const e of view.edges) {
     const old = prevEdges.get(e.id);
+    const loop = e.source === e.target;
     const sameAnchors = JSON.stringify([old?.sourceAnchor, old?.targetAnchor, old?.bends]) === JSON.stringify([e.sourceAnchor, e.targetAnchor, e.bends]);
     // A route shaped by hand stays even across a box: that is the human's choice (ADR-0024).
     if (!force.has(e.id) && old && sameAnchors && old.source === e.source && old.target === e.target && old.sourcePort === e.sourcePort && old.targetPort === e.targetPort && same(e.source) && same(e.target) && (e.bends?.length || !crossesAny(old.points, obstaclesFor(e)))) {
@@ -374,7 +396,7 @@ export function withRoutes(input: View, prev: View | undefined, force: ReadonlyS
         if (old.labelBox && old.label === e.label) k.labelBox = old.labelBox;
         else {
           const m = labelAnchor(old.points);
-          k.labelBox = { ...e.labelBox, x: Math.round(m.x - e.labelBox.width / 2), y: Math.round(m.y - e.labelBox.height / 2) };
+          k.labelBox = loop ? loopLabel(rectOf(byId.get(e.source)!), old.points, e.labelBox) : { ...e.labelBox, x: Math.round(m.x - e.labelBox.width / 2), y: Math.round(m.y - e.labelBox.height / 2) };
         }
       }
       kept.set(e.id, k);
@@ -396,7 +418,17 @@ export function withRoutes(input: View, prev: View | undefined, force: ReadonlyS
   }
   const trimmed = new Map(todo.map((e) => [e.id, e]));
   const at = (p: Point): RouteEnd => ({ rect: { x: p.x, y: p.y, width: 0, height: 0 }, point: true });
-  const reqs: RouteRequest[] = todo.flatMap((e): RouteRequest[] => {
+  // Connections from a node to itself have their own shape, each over a corner with room.
+  const isLoop = (e: ViewEdge) => e.source === e.target && !e.bends?.length;
+  const loops = new Map<string, Point[]>();
+  for (const e of todo.filter(isLoop)) {
+    const n = byId.get(e.source)!;
+    const inside = (id: string) => ancestors(id).has(n.id);
+    const others = view.nodes.filter((o) => o.id !== n.id && !inside(o.id) && !ancestors(n.id).has(o.id)).map(rectOf);
+    const own = view.edges.filter((o) => o !== e && o.source === n.id && o.target === n.id).map((o) => loops.get(o.id) ?? kept.get(o.id)?.points).filter((p): p is Point[] => !!p).map(boundsOf);
+    loops.set(e.id, selfLoop({ node: rectOf(n), source: endOf(n, e.sourcePort, false, e.sourceAnchor).port, target: endOf(n, e.targetPort, false, e.targetAnchor).port, round: !!e.round, taken: [...others, ...own] }));
+  }
+  const reqs: RouteRequest[] = todo.filter((e) => !isLoop(e)).flatMap((e): RouteRequest[] => {
     const source = endOf(byId.get(e.source)!, e.sourcePort, ancestors(e.target).has(e.source), e.sourceAnchor);
     const target = endOf(byId.get(e.target)!, e.targetPort, ancestors(e.source).has(e.target), e.targetAnchor);
     const obstacles = obstaclesFor(e).map(rectOf);
@@ -412,12 +444,12 @@ export function withRoutes(input: View, prev: View | undefined, force: ReadonlyS
     const k = kept.get(original.id);
     if (k) return k;
     const e = trimmed.get(original.id)!;
-    const routed = e.bends?.length ? simplify([...routes.get(`${e.id}\0head`)!, ...e.bends.slice(1, -1), ...routes.get(`${e.id}\0tail`)!]) : routes.get(e.id)!;
+    const routed = loops.get(e.id) ?? (e.bends?.length ? simplify([...routes.get(`${e.id}\0head`)!, ...e.bends.slice(1, -1), ...routes.get(`${e.id}\0tail`)!]) : routes.get(e.id)!);
     const out = withoutKinks({ ...e, points: routed });
     const points = out.points;
     if (e.labelBox) {
       const m = labelAnchor(points);
-      out.labelBox = { ...e.labelBox, x: Math.round(m.x - e.labelBox.width / 2), y: Math.round(m.y - e.labelBox.height / 2) };
+      out.labelBox = e.source === e.target ? loopLabel(rectOf(byId.get(e.source)!), points, e.labelBox) : { ...e.labelBox, x: Math.round(m.x - e.labelBox.width / 2), y: Math.round(m.y - e.labelBox.height / 2) };
     }
     return out;
   });

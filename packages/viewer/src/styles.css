@@ -270,6 +270,7 @@ kbd { border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; }
 /* A sequence diagram (ADR-0027): frames of fragments, with a tab and guards. */
 .seq-frame { fill: none; stroke: var(--node-stroke); stroke-width: 1.2; }
 .seq-tab { fill: var(--node-bg); stroke: var(--node-stroke); stroke-width: 1.2; }
+.seq-selected > .seq-frame, .seq-selected > .seq-tab { stroke: var(--accent); stroke-width: 2; }
 .seq-kind { font: 700 11.5px system-ui, sans-serif; fill: var(--ink, currentColor); }
 .seq-guard { font: 600 11px system-ui, sans-serif; fill: var(--muted); paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
 .seq-kind { paint-order: stroke; }

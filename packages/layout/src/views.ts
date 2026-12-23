@@ -60,7 +60,8 @@ export function buildViewGraph(diagram: Diagram, viewId: string): ViewGraph {
   const toNode = (el: Element, parent: GraphNode | undefined, forceOpen: boolean): GraphNode => {
     // A module's own view shows it as a frame even while it is empty, to put parts in.
     // A sequence is always one block here: its inside is laid out by time, in its own view (ADR-0027).
-    const open = (el.children.length > 0 || (forceOpen && !!el.definition)) && (forceOpen || !el.collapsed) && el.kind !== 'sequence';
+    // A container is a frame from the start, empty too: shapes are dropped into it (draw.io).
+    const open = (el.children.length > 0 || el.kind === 'container' || (forceOpen && !!el.definition)) && (forceOpen || !el.collapsed) && el.kind !== 'sequence';
     const node: GraphNode = {
       id: el.path,
       role: open ? 'frame' : el.children.length || el.instanceOf ? 'block' : 'element',
@@ -126,7 +127,8 @@ export function buildViewGraph(diagram: Diagram, viewId: string): ViewGraph {
       if (!a) a = { node: stubFor(c.from, true) };
       if (!b) b = { node: stubFor(c.to, false) };
     }
-    if (a.node === b.node && (a.node.role === 'block' || a.port === b.port)) continue;
+    // Between two parts hidden in one block: nothing to see here. From a node to itself: a loop (loop.ts).
+    if (a.node === b.node && (a.node.role === 'block' || a.port === b.port) && !(c.from.path === a.node.id && c.to.path === a.node.id)) continue;
     addInferred(a);
     addInferred(b);
     const e: GraphEdge = { id: c.id, connection: c, source: a.node, target: b.node };

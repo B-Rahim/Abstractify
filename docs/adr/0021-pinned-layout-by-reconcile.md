@@ -96,3 +96,15 @@ When shapes overlap, the user chooses which one is on top: To Front, To Back, Br
 ## Quick add placement (#19, 2026-12-20)
 
 A part added from a quick-add arrow is pinned like any created part: the edit carries its position and the new connection's two anchors, so the layout neither moves it nor reroutes around a guess. The spot is `quickSpot` in the editor: the source's size, a 60 px gap on that side, centred on the source's other axis, and stepped along that side past overlapping siblings. Dropped on empty canvas, it is centred on the drop point and only its source anchor is set.
+
+## Only what an edit made larger pushes (editor test, 2026-12-23)
+
+Pushing unpinned siblings apart on every rebuild made blocks jump on edits that had nothing to do with them. Now an edit makes room only for what it made larger:
+
+- Shapes that overlapped before the edit stay as they are, as in draw.io.
+- A grown frame, and whatever it pushes, still clears its unpinned siblings with the usual gap.
+- An element that grew with its text moves a neighbour only when it now covers it, and only while neither was placed by hand.
+
+## Connections from a node to itself (2026-12-23)
+
+They are drawn as a small loop over a corner of the node (`loop.ts`), as in Mermaid and D2, not by ELK or the router: the shortest way from a node to itself has no length. The loop takes the first corner clear of other nodes and other loops; ends fixed by the user stay where they are. On shapes that only touch their box mid-side (circle, diamond) it starts there. By mouse it is drawn from one connection point to another of the same node; letting go over the body draws nothing. A connection between two parts hidden in the same closed block is still left out.
