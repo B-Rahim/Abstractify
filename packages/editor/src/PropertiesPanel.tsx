@@ -20,7 +20,7 @@ type Edit = (ops: EditOp[], status: string) => EditResult;
 // ---------------------------------------------------------------- fields
 
 /** A text field that commits when left or on Enter; Escape puts the value back. */
-function Field({ value, onCommit, multiline, placeholder, mono, label, title, valid, list }: { value: string; onCommit: (text: string) => void; multiline?: boolean; placeholder?: string; mono?: boolean; label: string; title?: string; valid?: (text: string) => boolean; list?: string }) {
+function Field({ value, onCommit, multiline, lines, placeholder, mono, label, title, valid, list }: { value: string; onCommit: (text: string) => void; multiline?: boolean; /** Of more lines too: Shift+Enter starts one, Enter saves, as on the canvas. */ lines?: boolean; placeholder?: string; mono?: boolean; label: string; title?: string; valid?: (text: string) => boolean; list?: string }) {
   const [draft, setDraft] = useState(value);
   const focused = useRef(false);
   const cancel = useRef(false);
@@ -52,13 +52,13 @@ function Field({ value, onCommit, multiline, placeholder, mono, label, title, va
         cancel.current = true;
         e.currentTarget.blur();
         e.stopPropagation();
-      } else if (e.key === 'Enter' && (!multiline || e.ctrlKey || e.metaKey)) {
+      } else if (e.key === 'Enter' && (lines ? !e.shiftKey : !multiline || e.ctrlKey || e.metaKey)) {
         e.preventDefault();
         e.currentTarget.blur();
       }
     },
   };
-  return multiline ? <textarea rows={3} {...common} /> : <input {...common} {...(list ? { list } : {})} />;
+  return multiline || lines ? <textarea rows={lines ? draft.split('\n').length : 3} {...common} /> : <input {...common} {...(list ? { list } : {})} />;
 }
 
 function Row({ label, children, source, onReset }: { label: string; children: ReactNode; source?: StyleSource | undefined; onReset?: () => void }) {
@@ -381,7 +381,7 @@ export function ElementProperties({
     <>
       <section aria-label="Properties">
         <Row label="Label">
-          <Field label="Label" value={info.label} placeholder={id} onCommit={(t) => edit([{ op: 'setLabel', path, label: t.trim() }], t.trim() ? `renamed to ${t.trim()}` : 'cleared the text')} />
+          <Field label="Label" lines value={info.label} placeholder={id} onCommit={(t) => edit([{ op: 'setLabel', path, label: t.trim() }], t.trim() ? `renamed to ${t.trim()}` : 'cleared the text')} />
         </Row>
         {CLASS_SHAPES.has(el.shape) && (
           <>
@@ -455,7 +455,7 @@ export function ConnectionProperties({ conn, style, tagStyles, fromLabel, toLabe
   const connDetails = (
         <section aria-label="Properties">
           <Row label="Label">
-            <Field label="Label" value={conn.label ?? ''} placeholder="none" onCommit={(t) => edit([{ op: 'setConnectionLabel', id, ...(t.trim() ? { label: t.trim() } : {}) }], t.trim() ? `labelled the connection ${t.trim()}` : 'cleared the label of the connection')} />
+            <Field label="Label" lines value={conn.label ?? ''} placeholder="none" onCommit={(t) => edit([{ op: 'setConnectionLabel', id, ...(t.trim() ? { label: t.trim() } : {}) }], t.trim() ? `labelled the connection ${t.trim()}` : 'cleared the label of the connection')} />
           </Row>
           {inSequence ? (
             <>
@@ -635,7 +635,7 @@ export function ArrowProperties({ arrow, onLook, onDelete, onClose }: { arrow: {
               content: (
         <section aria-label="Properties">
           <Row label="Label">
-            <Field label="Label" value={arrow.label ?? ''} placeholder="none" onCommit={(t) => (t.trim() || '') !== (arrow.label ?? '') && onLook({ label: t.trim() || undefined }, t.trim() ? `labelled the arrow ${t.trim()}` : 'cleared the label of the arrow')} />
+            <Field label="Label" lines value={arrow.label ?? ''} placeholder="none" onCommit={(t) => (t.trim() || '') !== (arrow.label ?? '') && onLook({ label: t.trim() || undefined }, t.trim() ? `labelled the arrow ${t.trim()}` : 'cleared the label of the arrow')} />
           </Row>
         </section>
               ),

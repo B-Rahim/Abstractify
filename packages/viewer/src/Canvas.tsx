@@ -24,7 +24,7 @@ import {
   type NodeProps,
 } from '@xyflow/react';
 import { toPng, toSvg } from 'html-to-image';
-import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { segmentHandles, slideSegment, snapSegment, type Pt } from './bends';
 import { cramped, GAP, handlesOf } from './selection';
 import { GRID, linksOf, snapBox, snapResize, type Box, type Gap, type Guide, type Link } from './snap';
@@ -49,15 +49,19 @@ export interface CanvasEditing {
   /**
    * Drawing a sequence by hand (ADR-0027): a message drawn from one lifeline to
    * another (or the same, or to empty space for a new participant) at a place in
-   * time; a message dragged to another place; the label being typed for a new one.
+   * time; a message dragged to another place.
    */
   sequence?: {
     addMessage(from: string, to: string | { x: number }, at: SequenceSlot): void;
     moveMessage(id: string, at: SequenceSlot): void;
-    /** The message whose label is being typed, just after it was drawn. */
-    labeling?: string | undefined;
-    setLabel(id: string, label: string | undefined): void;
   };
+  /** The line (a connection, a message or a loose arrow) whose label is being typed. */
+  labeling?: string | undefined;
+  /** The text that started with, when it started by typing. */
+  labelText?: string | undefined;
+  /** The line's new label ('' removes it), or undefined when typing was cancelled. */
+  setLineLabel?(id: string, label: string | undefined): void;
+  startLabel?(id: string): void;
   /** A class box's rows were edited in place (ADR-0026): the whole new list of that part. */
   editRows?(nodeId: string, part: 'fields' | 'methods', rows: string[]): void;
   /** Asks a class box to open a new row at the end of a part (the menu, Ctrl+Enter); `seq` tells requests apart. */
@@ -645,12 +649,19 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
   const userMoved = useRef(false);
   const latest = useRef(view);
   latest.current = view;
+  // A picture shows all of a large drawing, however small; so does Fit.
+  const minZoom = interactive ? 0.02 : 0.01;
   /** Fit the view; one with no shapes yet (a sequence with only a frame) fits its own size. */
   const fitAll = (duration = 0) => {
     const v = latest.current;
     // In the editor: room for the tools (or a message) at the top, and for the open/close button outside a container's top right corner.
-    const padding = editing || onStatus ? ({ top: '72px', right: '40px', bottom: 0.06, left: 0.06 } as const) : 0.06;
-    if (v.nodes.length) void flow.fitView({ padding, maxZoom: spotlight ? PRESENT_ZOOM : 1.1, duration });
+    const r = wrap.current?.getBoundingClientRect();
+    // Measured here, not by React Flow: it hears of a new size of the canvas later than this does.
+    if (v.nodes.length && r?.width && r.height) {
+      const side = { x: Math.max(24, r.width * 0.03), y: Math.max(24, r.height * 0.03) };
+      const pad = editing || onStatus ? { top: 72, right: 40, bottom: side.y, left: side.x } : { top: side.y, right: side.x, bottom: side.y, left: side.x };
+      void flow.setViewport(fitTo(contentBox(v), r, pad, minZoom, spotlight ? PRESENT_ZOOM : 1.1), { duration });
+    }
     else if (v.width && v.height) void flow.fitBounds({ x: 0, y: 0, width: v.width, height: v.height }, { padding: 0.06 });
     // Nothing to fit: at its actual size, so the first shape is as large as any other.
     else void flow.setViewport({ x: 0, y: 0, zoom: 1 });
@@ -884,6 +895,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
         }}
         connectOnClick={false}
         onEdgeClick={(_, edge) => (editing?.selectArrow(undefined), editing?.selectEdge(edge.id))}
+        onEdgeDoubleClick={(_, edge) => editing?.startLabel?.(edge.id)}
         onNodeContextMenu={(e, n) => {
           if (!editing) return;
           e.preventDefault();
@@ -910,8 +922,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
         zoomOnPinch={interactive}
         zoomOnDoubleClick={false}
         preventScrolling={interactive && wheelZoom}
-        // A picture shows all of a large drawing, however small.
-        minZoom={interactive ? 0.1 : 0.01}
+        minZoom={minZoom}
         maxZoom={3}
         proOptions={{ hideAttribution: true }}
         onPaneClick={() => (actions?.select(undefined), editing?.selectEdge(undefined), editing?.selectArrow(undefined))}
@@ -924,7 +935,13 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
           // Inside the frame this view shows (a module's, a container's): add a shape there, as on the canvas.
           if (editing && n.id === view.id) return editing.paneDoubleClick(pointer(e), view.id, { x: e.clientX, y: e.clientY });
           if ((n.data as NodeData).node.drillable) actions?.open(n.id);
-          else if ((n.data as NodeData).node.role !== 'stub') editing?.startRename(n.id);
+          else if ((n.data as NodeData).node.role !== 'stub') {
+            // In a class box, below its name: a new field or method in the part under the pointer.
+            const { node, info } = n.data as NodeData;
+            const y = pointer(e).y - node.y;
+            if (editing?.requestRow && info?.classBox && y > info.classBox.head) return editing.requestRow(n.id, y < info.classBox.divider ? 'fields' : 'methods');
+            editing?.startRename(n.id);
+          }
         }}
         onNodeMouseEnter={(_, n) => !editing && (n.data as NodeData).node.role !== 'frame' && actions?.hover(n.id)}
         onNodeMouseLeave={() => !editing && actions?.hover(undefined)}
@@ -937,8 +954,9 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
         {onStatus && <StatusReport onStatus={onStatus} grid={grid} wrap={wrap} />}
         {(hints.guides.length > 0 || hints.gaps.length > 0) && <Guides guides={hints.guides} gaps={hints.gaps} />}
         {/* Stays mounted while an end is dragged: the handle holds the pointer capture. */}
-        {view.sequence && editing?.sequence && <SequenceTools view={view} tools={editing.sequence} pointer={pointer} selectEdge={editing.selectEdge} menu={editing.contextMenu} />}
-        {selecting && !view.sequence && editing?.selectedEdge && !rewire && <SegmentHandles edge={shown.edges.find((e) => e.id === editing.selectedEdge)} pointer={pointer} grid={grid} onPreview={(id, pts) => setPreview(pts ? { ...view, edges: view.edges.map((e) => (e.id === id ? { ...e, points: pts } : e)) } : undefined)} onDone={(id, pts) => editing.bend(id, pts)} />}
+        {view.sequence && editing?.sequence && <SequenceTools view={view} tools={editing.sequence} pointer={pointer} selectEdge={editing.selectEdge} menu={editing.contextMenu} startLabel={editing.startLabel} />}
+        {editing?.labeling && <LineLabel key={editing.labeling} view={shown} editing={editing} />}
+        {selecting && !view.sequence && editing?.selectedEdge && !editing.labeling && !rewire && <SegmentHandles edge={shown.edges.find((e) => e.id === editing.selectedEdge)} pointer={pointer} grid={grid} onPreview={(id, pts) => setPreview(pts ? { ...view, edges: view.edges.map((e) => (e.id === id ? { ...e, points: pts } : e)) } : undefined)} onDone={(id, pts) => editing.bend(id, pts)} onLabel={editing.startLabel} />}
         {!view.sequence && editing?.selectedEdge && <EdgeEnds edge={shown.edges.find((e) => e.id === editing.selectedEdge)} start={startRewire} dragging={rewire?.edge === editing.selectedEdge ? rewire.end : undefined} />}
         {view.sequence && <SequenceFrames frames={view.sequence.fragments} selected={selected} onSelect={editing ? (element) => editing.setSelection([element]) : undefined} onMenu={editing ? (element, screen) => editing.contextMenu({ kind: 'frame', element }, screen) : undefined} />}
         {shown.arrows?.length ? <Arrows arrows={shown.arrows} editing={selecting ? editing : undefined} rewire={rewire?.kind === 'arrow' ? rewire : undefined} start={startRewire} pointer={pointer} /> : null}
@@ -954,6 +972,26 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
       </Editing.Provider>
     </Actions.Provider>
   );
+}
+
+/** Everything a view draws: shapes, lines (some go around the outside) and their labels. */
+function contentBox(v: View): Box {
+  const boxes = [
+    ...v.nodes,
+    ...v.edges.flatMap((e) => [...e.points.map((p) => ({ ...p, width: 0, height: 0 })), ...(e.labelBox ? [e.labelBox] : [])]),
+    ...(v.arrows ?? []).flatMap((a) => [a.source, a.target].map((p) => ({ x: p.x, y: p.y, width: 0, height: 0 }))),
+    ...(v.sequence?.fragments ?? []),
+  ];
+  const x = Math.min(...boxes.map((b) => b.x));
+  const y = Math.min(...boxes.map((b) => b.y));
+  return { x, y, width: Math.max(...boxes.map((b) => b.x + b.width)) - x, height: Math.max(...boxes.map((b) => b.y + b.height)) - y };
+}
+
+/** The viewport that shows all of `b`, centred in the room the paddings leave. */
+export function fitTo(b: Box, size: { width: number; height: number }, pad: Record<'top' | 'right' | 'bottom' | 'left', number>, minZoom: number, maxZoom: number): { x: number; y: number; zoom: number } {
+  const [w, h] = [Math.max(1, size.width - pad.left - pad.right), Math.max(1, size.height - pad.top - pad.bottom)];
+  const zoom = Math.min(maxZoom, Math.max(minZoom, Math.min(w / Math.max(b.width, 1), h / Math.max(b.height, 1))));
+  return { x: pad.left + w / 2 - (b.x + b.width / 2) * zoom, y: pad.top + h / 2 - (b.y + b.height / 2) * zoom, zoom };
 }
 
 /** Which nodes and edges stay lit around the focused node (ADR in design: focus highlight). */
@@ -1156,7 +1194,10 @@ function NodeBody({ id, data, width: liveW, height: liveH }: NodeProps<Node<Node
   const strokeWidth = Number(style['stroke-width'] ?? (node.role === 'block' ? 1.6 : 1.3));
   const dash = style['stroke-dash'] !== undefined ? String(style['stroke-dash']) : undefined;
   const radius = style['border-radius'] !== undefined ? Number(style['border-radius']) : undefined;
-  const ins = labelInsets(shape, node.height);
+  // The name under a figure: its further lines go below, and the figure keeps its size.
+  const lines = node.label.split('\n').length - 1;
+  const under = shape === 'actor' || shape === 'icon' ? Math.min(lines * 16, Math.max(0, node.height - 40)) : 0;
+  const ins = labelInsets(shape, node.height - under);
   // A class box with rows: its parts come from the layout (ADR-0026). Without rows it stays the classic empty box.
   const box = node.role === 'element' ? info?.classBox : undefined;
   const silent = SILENT_SHAPES.has(shape) && editing?.renaming !== node.id;
@@ -1178,17 +1219,18 @@ function NodeBody({ id, data, width: liveW, height: liveH }: NodeProps<Node<Node
     const headShape = shape === 'lifeline' ? 'rectangle' : shape === 'actor-lifeline' ? 'actor' : shape;
     const hi = labelInsets(headShape, head);
     const actorish = headShape === 'actor';
+    const lines = node.label.split('\n').length - 1;
     return (
       <div className={`${cls} shape-${headShape} lifeline`} style={{ ['--tint' as string]: fill }} title={info?.tooltip}>
         {handles}
         <svg className="shape" width={node.width} height={node.height} overflow="visible">
           <g transform={actorish ? `translate(${(node.width - 44) / 2},0)` : undefined}>
-            <ShapeOutline shape={headShape} w={actorish ? 44 : node.width} h={head} fill="var(--tint)" stroke={stroke} strokeWidth={strokeWidth} dash={dash} radius={radius} />
+            <ShapeOutline shape={headShape} w={actorish ? 44 : node.width} h={actorish ? head - lines * 16 : head} fill="var(--tint)" stroke={stroke} strokeWidth={strokeWidth} dash={dash} radius={radius} />
           </g>
           <path className="lifeline-line" d={`M${node.width / 2},${head} V${node.height}`} stroke={stroke} strokeWidth={1.2} strokeDasharray="6 4" fill="none" />
           {data.bars?.map((b, i) => <rect key={i} className="activation" x={b.x} y={b.y} width={b.width} height={b.height} fill="var(--node-bg)" stroke={stroke} strokeWidth={1.2} />)}
         </svg>
-        <div className="node-text" style={{ height: head, bottom: 'auto', paddingTop: actorish ? head - 16 : hi.top, paddingLeft: 4, paddingRight: 4, justifyContent: actorish ? 'flex-start' : 'center' }}>
+        <div className="node-text" style={{ height: head, bottom: 'auto', paddingTop: actorish ? head - 16 * (lines + 1) : hi.top, paddingLeft: 4, paddingRight: 4, justifyContent: actorish ? 'flex-start' : 'center' }}>
           {editing?.renaming === node.id ? <RenameBox initial={node.label} typed={editing.renameText} onDone={(v) => editing.rename(node.id, v)} /> : <div className="node-label" style={look}>{node.label}</div>}
         </div>
       </div>
@@ -1205,13 +1247,13 @@ function NodeBody({ id, data, width: liveW, height: liveH }: NodeProps<Node<Node
             <ShapeOutline shape="rectangle" w={node.width} h={node.height} fill="var(--tint)" stroke={stroke} strokeWidth={1} dash={dash} radius={radius} />
           </g>
         )}
-        <ShapeOutline shape={shape} w={node.width} h={node.height} fill="var(--tint)" stroke={stroke} strokeWidth={strokeWidth} dash={dash} radius={radius} parts={box} />
+        <ShapeOutline shape={shape} w={node.width} h={node.height - under} fill="var(--tint)" stroke={stroke} strokeWidth={strokeWidth} dash={dash} radius={radius} parts={box} />
         {/* An icon (D2's `icon`): the whole picture of an Icon, else a small one in the top-left corner. */}
         {shape === 'icon' ? (
           isImagePath(info?.icon) ? (
-            <ImageGlyph src={data.image} y={2} w={node.width} h={Math.max(10, node.height - 24)} color={stroke} />
+            <ImageGlyph src={data.image} y={2} w={node.width} h={Math.max(10, node.height - under - 24)} color={stroke} />
           ) : (
-            <IconGlyph name={info?.icon ?? ''} x={(node.width - Math.min(56, node.height - 22)) / 2} y={2} size={Math.min(56, node.height - 22)} color={String(style.stroke ?? 'var(--ink)')} />
+            <IconGlyph name={info?.icon ?? ''} x={(node.width - Math.min(56, node.height - under - 22)) / 2} y={2} size={Math.min(56, node.height - under - 22)} color={String(style.stroke ?? 'var(--ink)')} />
           )
         ) : isImagePath(info?.icon) ? (
           <ImageGlyph src={data.image} x={6} y={6} w={18} h={18} color={stroke} />
@@ -1417,16 +1459,18 @@ function QuickArrow({ side, nodeId, editing }: { side: Anchor['side']; nodeId: s
 
 /**
  * Opens a container in place, or closes it (ADR-0032): always there, outside
- * the shape at its top right corner, and the same size on screen until the
- * diagram is so small that it would cover the neighbours.
+ * the shape at its top right corner. Zoomed out it shrinks with the diagram, so
+ * it stays at its own corner, within the padding of the frame around it.
  */
 function FoldButton({ open, onToggle }: { open: boolean; onToggle: () => void }) {
   const { zoom } = useViewport();
+  // Too small to hit or to tell whose it is: the right-click menu still has it.
+  if (zoom < 0.3) return null;
   const title = open ? 'Collapse' : 'Expand here';
   return (
     <button
       className="fold-btn nodrag"
-      style={{ '--u': Math.min(1 / zoom, 2.2) } as React.CSSProperties}
+      style={{ '--u': Math.min(1 / zoom, 1) } as React.CSSProperties}
       title={title}
       aria-label={title}
       aria-expanded={open}
@@ -1442,30 +1486,72 @@ function FoldButton({ open, onToggle }: { open: boolean; onToggle: () => void })
 }
 
 /** Edits a label in place. Started by typing, it holds what was typed, caret at the end; otherwise the label, all selected. */
-function RenameBox({ initial, typed, onDone }: { initial: string; typed?: string | undefined; onDone: (label: string | undefined) => void }) {
+function RenameBox({ initial, typed, placeholder, onDone }: { initial: string; typed?: string | undefined; placeholder?: string | undefined; onDone: (label: string | undefined) => void }) {
   const done = useRef(false);
   const finish = (v: string | undefined) => {
     if (done.current) return;
     done.current = true;
     onDone(v);
   };
+  // As high as its text.
+  const grow = (el: HTMLTextAreaElement | null) => {
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight + 2}px`;
+  };
+  const box = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => grow(box.current), []);
   return (
-    <input
-      className="rename-box nodrag"
+    <textarea
+      ref={box}
+      rows={1}
+      className="rename-box nodrag nopan nowheel"
       defaultValue={typed ?? initial}
+      placeholder={placeholder}
       aria-label="Label"
+      title="Enter saves, Shift+Enter starts a new line, Escape cancels"
       autoFocus
+      onInput={(e) => grow(e.currentTarget)}
       onFocus={(e) => (typed === undefined ? e.currentTarget.select() : e.currentTarget.setSelectionRange(typed.length, typed.length))}
       onPointerDown={(e) => e.stopPropagation()}
       onDoubleClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
         e.stopPropagation();
-        if (e.key === 'Enter') finish(e.currentTarget.value);
+        if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) (e.preventDefault(), finish(e.currentTarget.value));
         else if (e.key === 'Escape') finish(undefined);
       }}
       onBlur={(e) => finish(e.currentTarget.value)}
     />
   );
+}
+
+/** Edits the label of a line where it shows: at its label, or the middle of a line without one. */
+function LineLabel({ view, editing }: { view: View; editing: CanvasEditing }) {
+  const id = editing.labeling!;
+  const e = view.edges.find((x) => x.id === id);
+  const a = e ? undefined : view.arrows?.find((x) => x.id === id);
+  if (!e && !a) return null;
+  const pts = e ? e.points : [a!.source, a!.target];
+  const mid = middleOf(pts);
+  const at = e?.labelBox ? { x: e.labelBox.x + e.labelBox.width / 2, y: e.labelBox.y + e.labelBox.height / 2 } : view.sequence ? { x: mid.x, y: mid.y - 12 } : mid;
+  return (
+    <ViewportPortal>
+      <div className="line-label" style={{ transform: `translate(${at.x}px, ${at.y}px) translate(-50%, -50%)`, width: Math.max(140, (e?.labelBox?.width ?? 0) + 30) }}>
+        <RenameBox initial={(e ?? a)!.label ?? ''} typed={editing.labelText} placeholder={view.sequence ? 'message' : 'label'} onDone={(v) => editing.setLineLabel?.(id, v?.trim())} />
+      </div>
+    </ViewportPortal>
+  );
+}
+
+/** The point halfway along a line. */
+function middleOf(pts: { x: number; y: number }[]): { x: number; y: number } {
+  let left = pts.slice(1).reduce((s, p, i) => s + dist(p, pts[i]!), 0) / 2;
+  for (let i = 1; i < pts.length; i++) {
+    const d = dist(pts[i - 1]!, pts[i]!);
+    if (left <= d) return towards(pts[i - 1]!, pts[i]!, left);
+    left -= d;
+  }
+  return pts[0] ?? { x: 0, y: 0 };
 }
 
 /** D2's `font` names, as the canvas draws them; any other value is used as a CSS font family. */
@@ -1660,7 +1746,7 @@ function EdgeEnds({ edge, start, dragging }: { edge: View['edges'][number] | und
  * dragging, and stored on release (ADR-0024). The segment goes in line with the
  * rest of the route when near; otherwise, with the grid on, to a grid line.
  */
-function SegmentHandles({ edge, pointer, grid, onPreview, onDone }: { edge: View['edges'][number] | undefined; pointer: (e: { clientX: number; clientY: number }) => Pt; grid: boolean; onPreview: (id: string, pts: Pt[] | undefined) => void; onDone: (id: string, pts: Pt[]) => void }) {
+function SegmentHandles({ edge, pointer, grid, onPreview, onDone, onLabel }: { onLabel?: ((id: string) => void) | undefined; edge: View['edges'][number] | undefined; pointer: (e: { clientX: number; clientY: number }) => Pt; grid: boolean; onPreview: (id: string, pts: Pt[] | undefined) => void; onDone: (id: string, pts: Pt[]) => void }) {
   const { zoom } = useViewport();
   const [dragging, setDragging] = useState<number>();
   if (!edge || edge.points.length < 2) return null;
@@ -1708,6 +1794,7 @@ function SegmentHandles({ edge, pointer, grid, onPreview, onDone }: { edge: View
           title="Drag to move this part of the line (Reset route in the right-click menu puts it back)"
           style={{ transform: `translate(${h.at.x}px, ${h.at.y}px) scale(${1 / zoom}) translate(-50%, -50%)` }}
           onPointerDown={(e) => grab(h.k, h.vertical, e)}
+          onDoubleClick={() => onLabel?.(edge.id)}
         />
       ))}
     </ViewportPortal>
@@ -1799,9 +1886,13 @@ function Arrows({ arrows, editing, rewire, start, pointer }: { arrows: Arrow[]; 
             <g key={a.id} className={`abs-arrow${on ? ' selected' : ''}`} data-arrow={a.id}>
               <line className="arrow-line" x1={p.x} y1={p.y} x2={q.x} y2={q.y} style={line} {...(dir !== 'none' ? { markerEnd: 'url(#abs-arrowhead)' } : {})} {...(dir === 'both' ? { markerStart: 'url(#abs-arrowhead)' } : {})} />
               {on && <SelectedLine path={`M${p.x},${p.y} L${q.x},${q.y}`} />}
-              {a.label && (
+              {a.label && editing?.labeling !== a.id && (
                 <text className="arrow-label" x={(p.x + q.x) / 2} y={(p.y + q.y) / 2 - 6} textAnchor="middle">
-                  {a.label}
+                  {a.label.split('\n').map((l, i, all) => (
+                    <tspan key={i} x={(p.x + q.x) / 2} dy={i ? '1.2em' : `${-1.2 * (all.length - 1)}em`}>
+                      {l || ' '}
+                    </tspan>
+                  ))}
                 </text>
               )}
               {editing && (
@@ -1812,6 +1903,7 @@ function Arrows({ arrows, editing, rewire, start, pointer }: { arrows: Arrow[]; 
                   x2={q.x}
                   y2={q.y}
                   onPointerDown={(e) => grab(a, e)}
+                  onDoubleClick={() => editing.startLabel?.(a.id)}
                   onContextMenu={(e) => (e.preventDefault(), e.stopPropagation(), editing.contextMenu({ kind: 'arrow', id: a.id }, { x: e.clientX, y: e.clientY }))}
                 />
               )}
@@ -1839,6 +1931,7 @@ function SelectedLine({ path }: { path: string }) {
 }
 
 function AbsEdge({ id, data, markerEnd, markerStart }: EdgeProps<Edge<EdgeData>>) {
+  const editing = useContext(Editing)?.editing;
   if (!data) return null;
   const { points, info, state, label, labelBox } = data;
   const path = roundedPath(points, 7);
@@ -1867,12 +1960,19 @@ function AbsEdge({ id, data, markerEnd, markerStart }: EdgeProps<Edge<EdgeData>>
           ))}
         </EdgeLabelRenderer>
       )}
-      {label && labelBox && (
+      {label && labelBox && editing?.labeling !== id && (
         <EdgeLabelRenderer>
           <div
             className={`edge-label state-${state}`}
             style={{ transform: `translate(-50%, -50%) translate(${labelBox.x + labelBox.width / 2}px, ${labelBox.y + labelBox.height / 2}px)` }}
             title={info?.type ? `${label} (${info.type})` : label}
+            {...(editing
+              ? {
+                  onClick: () => (editing.selectArrow(undefined), editing.selectEdge(id)),
+                  onDoubleClick: () => editing.startLabel?.(id),
+                  onContextMenu: (e: React.MouseEvent) => (e.preventDefault(), e.stopPropagation(), editing.contextMenu({ kind: 'edge', id }, { x: e.clientX, y: e.clientY })),
+                }
+              : {})}
           >
             {label}
           </div>
@@ -1912,9 +2012,10 @@ function endLabels(pts: { x: number; y: number }[], from: string | undefined, to
  * Drawing a sequence by hand (ADR-0027), as sequencediagram.org does: drag from
  * a lifeline to another to add a message at that height, down the same one for
  * a self-message, or to empty space for a new participant; drag a message up or
- * down to move it in time. A new message's label is typed where it shows.
+ * down to move it in time.
  */
-function SequenceTools({ view, tools, pointer, selectEdge, menu }: {
+function SequenceTools({ view, tools, pointer, selectEdge, menu, startLabel }: {
+  startLabel: CanvasEditing['startLabel'];
   view: View;
   tools: NonNullable<CanvasEditing['sequence']>;
   pointer: (e: { clientX: number; clientY: number }) => { x: number; y: number };
@@ -1956,7 +2057,6 @@ function SequenceTools({ view, tools, pointer, selectEdge, menu }: {
     el.addEventListener('pointermove', move as EventListener);
     el.addEventListener('pointerup', up as EventListener);
   };
-  const labeling = tools.labeling ? view.edges.find((e) => e.id === tools.labeling) : undefined;
   return (
     <ViewportPortal>
       <svg className="seq-tools" style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible', pointerEvents: 'none' }}>
@@ -1999,30 +2099,16 @@ function SequenceTools({ view, tools, pointer, selectEdge, menu }: {
                 const p = pointer(ev);
                 follow(ev, { kind: 'move', id: e.id, y0: p.y, y: p.y });
               }}
+              onDoubleClick={() => startLabel?.(e.id)}
               onContextMenu={(ev) => (ev.preventDefault(), ev.stopPropagation(), selectEdge(e.id), menu({ kind: 'edge', id: e.id }, { x: ev.clientX, y: ev.clientY }))}
             >
-              <title>Drag up or down to move it in time; right-click for more</title>
+              <title>Drag up or down to move it in time; double-click to write on it; right-click for more</title>
             </rect>
           );
         })}
         {drag?.kind === 'draw' && <line className="seq-preview" x1={drag.x} y1={drag.y} x2={drag.at.x} y2={drag.at.y} />}
         {drag?.kind === 'move' && Math.abs(drag.y - drag.y0) >= 8 && <line className="seq-preview" x1={0} y1={slotAt(drag.y).y} x2={view.width} y2={slotAt(drag.y).y} />}
       </svg>
-      {labeling && (
-        <input
-          key={labeling.id}
-          className="seq-label-input nodrag nopan"
-          autoFocus
-          placeholder="message"
-          style={{ position: 'absolute', left: Math.min(...labeling.points.map((p) => p.x)), top: labeling.points[0]!.y - 22, width: Math.max(120, Math.abs(labeling.points[labeling.points.length - 1]!.x - labeling.points[0]!.x)) }}
-          onKeyDown={(e) => {
-            e.stopPropagation();
-            if (e.key === 'Enter') tools.setLabel(labeling.id, e.currentTarget.value.trim() || undefined);
-            else if (e.key === 'Escape') tools.setLabel(labeling.id, undefined);
-          }}
-          onBlur={(e) => tools.setLabel(labeling.id, e.currentTarget.value.trim() || undefined)}
-        />
-      )}
     </ViewportPortal>
   );
 }
