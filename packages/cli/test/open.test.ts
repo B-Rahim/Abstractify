@@ -8,8 +8,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { browserCommand, edit, view } from '../src/open.js';
 
 // The viewer page is a build product; tests run without building.
-vi.mock('../src/commands.js', async (original) => ({
-  ...(await original<typeof import('../src/commands.js')>()),
+vi.mock('../src/assets.js', async (original) => ({
+  ...(await original<typeof import('../src/assets.js')>()),
   viewerTemplate: () => '<title>x</title><script>__ABSTRACTIFY_DATA__</script></body>',
 }));
 

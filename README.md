@@ -4,7 +4,17 @@ Diagrams as code with drill-down, for engineers of every discipline. Write archi
 
 Status: Milestone 1 in progress (DSL, CLI, layout, viewer). The editor comes in Milestone 2. See [docs/design.md](docs/design.md).
 
-## Try it
+## Download
+
+Each [release](https://github.com/B-Rahim/Abstractify/releases) has the program as one file for Windows and Linux (x64). It needs nothing else installed. Unpack it, open a terminal in that folder and run it on a project:
+
+```powershell
+.\abstract.exe edit path\to\project
+```
+
+On Linux: `./abstract edit path/to/project`. Put the file in a folder on your `PATH` to call it `abstract` from anywhere. It is not signed, so Windows may warn about an unknown publisher.
+
+## Run it from source
 
 Requires Node 24 and pnpm.
 
@@ -46,4 +56,11 @@ pnpm test
 pnpm typecheck
 ```
 
-Tests run against the TypeScript sources (the `source` export condition), so no build is needed before testing.
+Tests run against the TypeScript sources (the `source` export condition), so no build is needed before testing, except for the one that exports a page, which uses the built viewer.
+
+`pnpm executable` builds the standalone program for the system you are on, in `packages/cli/out/`, and `pnpm --filter @abstractify/cli run executable:try` tries it. A version tag makes GitHub test, build and publish it for Windows and Linux ([ADR-0035](docs/adr/0035-standalone-executable.md)); pushes without a tag build nothing:
+
+```powershell
+git tag v0.3.0
+git push origin main v0.3.0
+```

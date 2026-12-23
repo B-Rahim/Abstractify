@@ -81,6 +81,8 @@ export class Workspace {
   /** Resolves a project-relative path, refusing anything outside the project or not editable. */
   private pathOf(file: string): string | undefined {
     if (!writable(file) || file.includes('\0')) return undefined;
+    // Project paths use `/`. Elsewhere than on Windows these would be odd but valid names, which Windows then can't open.
+    if (/^[A-Za-z]:|\\/.test(file)) return undefined;
     const full = resolve(this.root, file);
     const rel = relative(this.root, full);
     if (!rel || rel.startsWith('..') || resolve(rel) === rel || rel.split(sep).some((p) => p.startsWith('.') || p === 'node_modules')) return undefined;

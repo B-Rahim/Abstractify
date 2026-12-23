@@ -5,6 +5,7 @@
   "packageManager": "pnpm@10.14.0",
   "scripts": {
     "build": "pnpm -r run build",
+    "executable": "pnpm build && pnpm --filter @abstractify/cli run executable",
     "test": "vitest run",
     "typecheck": "pnpm -r run typecheck",
     "abs": "node packages/cli/dist/index.js",

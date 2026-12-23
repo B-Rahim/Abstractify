@@ -1,0 +1,66 @@
+# Builds the standalone executables and publishes them, for a version tag only:
+#   git tag v0.3.0 && git push origin v0.3.0
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  executable:
+    strategy:
+      matrix:
+        include:
+          - { os: windows-latest, name: windows-x64 }
+          - { os: ubuntu-latest, name: linux-x64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      # Before the tests: one of them exports with the built viewer page.
+      - run: pnpm executable "$GITHUB_REF_NAME"
+      - run: pnpm test
+      - run: pnpm --filter @abstractify/cli run executable:try "$GITHUB_REF_NAME"
+      - name: Pack
+        working-directory: packages/cli/out
+        run: |
+          name="abstractify-$GITHUB_REF_NAME-${{ matrix.name }}"
+          if [ "$RUNNER_OS" = Windows ]; then 7z a "$name.zip" abstract.exe; else tar -czf "$name.tar.gz" abstract; fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.name }}
+          path: |
+            packages/cli/out/*.zip
+            packages/cli/out/*.tar.gz
+          if-no-files-found: error
+
+  # Only when every system built and passed.
+  publish:
+    needs: executable
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # A tag like v0.3.0-m3 is a test version.
+          case "$GITHUB_REF_NAME" in *-*) pre=--prerelease ;; *) pre= ;; esac
+          gh release create "$GITHUB_REF_NAME" abstractify-* --verify-tag --generate-notes $pre

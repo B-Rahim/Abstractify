@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { buildBundle } from '@abstractify/layout';
 import { loadProject } from '@abstractify/core/node';
-import { check, fmt, guideText, renderHtml, type Output } from '../src/commands.js';
+import { guideText } from '../src/assets.js';
+import { check, fmt, renderHtml, type Output } from '../src/commands.js';
 
 const corpus = (name: string) => new URL(`../../../corpus/${name}/`, import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 

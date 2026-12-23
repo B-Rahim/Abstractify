@@ -1,9 +1,9 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { formatDiagnostic, formatText, isImagePath, walkElements, type Project } from '@abstractify/core';
 import { loadProject, readSources } from '@abstractify/core/node';
 import { buildBundle, type Sidecar, type ViewerBundle } from '@abstractify/layout';
+import { viewerTemplate } from './assets.js';
 
 export interface Output {
   out(line: string): void;
@@ -95,13 +95,6 @@ export async function bundleProject(root: string, opts: { write?: boolean } = {}
   return { project, bundle };
 }
 
-export function viewerTemplate(): string {
-  const url = import.meta.resolve('@abstractify/viewer/template');
-  const path = fileURLToPath(url);
-  if (!existsSync(path)) throw new Error('The viewer is not built. Run `pnpm --filter @abstractify/viewer build` first.');
-  return readFileSync(path, 'utf8');
-}
-
 /** Puts the bundle into the viewer page. `<` is escaped so the JSON can't close the script tag. */
 export function renderHtml(template: string, bundle: ViewerBundle, extraBody = ''): string {
   const json = JSON.stringify(bundle).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
@@ -126,8 +119,4 @@ export async function exportHtml(dir: string, opts: { output?: string }, io: Out
   writeFileSync(out, renderHtml(viewerTemplate(), bundle));
   io.out(`wrote ${out} (${Object.keys(bundle.views).length} views)`);
   return 0;
-}
-
-export function guideText(): string {
-  return readFileSync(fileURLToPath(new URL('../guide.md', import.meta.url)), 'utf8');
 }
