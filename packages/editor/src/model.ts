@@ -636,7 +636,7 @@ export class EditorModel {
     const sc = this.sidecars[file];
     const nodes = sc?.views[view]?.view.nodes;
     if (!sc || !nodes) return;
-    const moves = arrangeMoves(nodes, ids, how);
+    const moves = arrangeMoves(nodes, ids, how, sc.views[view]!.view.edges);
     if (!moves.length) return;
     const label = { left: 'aligned left', center: 'aligned centres', right: 'aligned right', top: 'aligned tops', middle: 'aligned middles', bottom: 'aligned bottoms', 'distribute-h': 'distributed horizontally', 'distribute-v': 'distributed vertically', tidy: 'tidied up' }[how];
     this.changeLayout(file, label, moveNodes(sc, view, moves));

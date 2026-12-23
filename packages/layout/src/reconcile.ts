@@ -14,6 +14,7 @@
  * Routes whose ends did not move, and that no node now covers, are kept; the
  * others are routed again around the nodes (route.ts).
  */
+import { CLASS_SHAPES } from '@abstractify/core';
 import { boundsOf, loopLabel, selfLoop } from './loop.js';
 import { routeEdges, labelAnchor, simplify, unkink, type Point, type Rect, type RouteEnd, type RouteRequest, type Side } from './route.js';
 import type { Anchor, View, ViewEdge, ViewNode, ViewPort } from './types.js';
@@ -40,6 +41,8 @@ interface Box {
   frame: boolean;
   /** Previous rectangle (parent-relative), for kept nodes. */
   orig?: { x: number; y: number; w: number; h: number };
+  /** Where it starts from: its previous place, or around its previous middle if its text made it another size. */
+  start?: Point;
 }
 
 export interface ReconcileResult {
@@ -66,6 +69,9 @@ export function reconcile(prev: View, pinned: ReadonlySet<string>, g: ViewGraph,
     return { x: n.x - (p?.x ?? 0), y: n.y - (p?.y ?? 0) };
   };
 
+  const shapes = new Map<string, string>();
+  const shapeOf = (n: ViewGraph['roots'][number]) => (n.element && shapes.set(n.id, n.element.shape), n.children.forEach(shapeOf));
+  g.roots.forEach(shapeOf);
   const boxes = new Map<string, Box>();
   for (const n of fresh.nodes) {
     const old = prevById.get(n.id);
@@ -80,6 +86,12 @@ export function reconcile(prev: View, pinned: ReadonlySet<string>, g: ViewGraph,
     const h = own ? old!.height : kept && n.role === 'frame' ? Math.max(old!.height, n.height) : n.height;
     const box: Box = { id: n.id, parent: n.parent, x: Math.round(at.x), y: Math.round(at.y), w: Math.round(w), h: Math.round(h), kept, pinned: kept && pinned.has(n.id), frame: n.role === 'frame' };
     if (kept) box.orig = { x: box.x, y: box.y, w: Math.round(old!.width), h: Math.round(old!.height) };
+    // A shape its text made wider or narrower grows to both sides, as its text does (a class box downwards).
+    if (box.orig && !own && n.role === 'element' && !n.ports.length) {
+      box.x += Math.trunc((box.orig.w - box.w) / 2);
+      if (!CLASS_SHAPES.has(shapes.get(n.id) ?? '')) box.y += Math.trunc((box.orig.h - box.h) / 2);
+    }
+    if (box.orig) box.start = { x: box.x, y: box.y };
     boxes.set(n.id, box);
   }
 
@@ -112,7 +124,7 @@ export function reconcile(prev: View, pinned: ReadonlySet<string>, g: ViewGraph,
     if (!frame) {
       // A frame that grew up or left may have crossed the view's margin: move it back in.
       for (const k of isSet) {
-        if (k.pinned || (k.x >= MARGIN && k.y >= MARGIN) || (k.orig && k.x >= k.orig.x && k.y >= k.orig.y)) continue;
+        if (k.pinned || (k.x >= MARGIN && k.y >= MARGIN) || (k.start && k.x >= k.start.x && k.y >= k.start.y)) continue;
         k.x = Math.max(k.x, Math.min(MARGIN, k.orig?.x ?? MARGIN));
         k.y = Math.max(k.y, Math.min(MARGIN, k.orig?.y ?? MARGIN));
         if (!pushed.includes(k.id)) pushed.push(k.id);
@@ -236,7 +248,7 @@ function nearestFree(b: Box, ideal: Point, others: Box[], lines: Box[], minX: nu
  * only while neither was placed by hand.
  */
 function separate(kids: Box[], pushed: string[], conflicts: [string, string][]): void {
-  const moved = (b: Box) => !!b.orig && (b.x !== b.orig.x || b.y !== b.orig.y);
+  const moved = (b: Box) => !!b.start && (b.x !== b.start.x || b.y !== b.start.y);
   const grew = (b: Box) => !!b.orig && (b.w > b.orig.w || b.h > b.orig.h);
   for (let round = 0; round < 50; round++) {
     let again = false;

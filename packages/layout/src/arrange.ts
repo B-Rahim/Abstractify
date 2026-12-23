@@ -4,7 +4,7 @@
  * the moves go through moveNodes like a drag, so they are one undo step.
  */
 import type { NodeMove } from './edit.js';
-import type { ViewNode } from './types.js';
+import type { ViewEdge, ViewNode } from './types.js';
 
 export type Arrange = 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom' | 'distribute-h' | 'distribute-v' | 'tidy';
 
@@ -16,9 +16,10 @@ export const TIDY_GAP = 40;
 /**
  * Moves for the selected nodes. A node inside another selected node goes with
  * it and is left out. Align needs two nodes, distribute three, Tidy up two;
- * with fewer, or when nothing would move, there are no moves.
+ * with fewer, or when nothing would move, there are no moves. Tidy up looks at
+ * `edges` too: blocks not connected to the others go below them, not between.
  */
-export function arrangeMoves(nodes: readonly ViewNode[], ids: readonly string[], how: Arrange): NodeMove[] {
+export function arrangeMoves(nodes: readonly ViewNode[], ids: readonly string[], how: Arrange, edges: readonly Pick<ViewEdge, 'source' | 'target'>[] = []): NodeMove[] {
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const chosen = new Set(ids);
   const inside = (n: ViewNode) => {
@@ -29,7 +30,20 @@ export function arrangeMoves(nodes: readonly ViewNode[], ids: readonly string[],
     const n = byId.get(id);
     return n && !inside(n) ? [n] : [];
   });
-  const placed = place(boxes, how);
+  // The selected node an edge's end is, or is in.
+  const top = new Set(boxes.map((b) => b.id));
+  const holder = (id: string) => {
+    for (let p: string | undefined = id; p; p = byId.get(p)?.parent) if (top.has(p)) return p;
+    return undefined;
+  };
+  const linked = new Set<string>();
+  if (how === 'tidy')
+    for (const e of edges) {
+      const [s, t] = [holder(e.source), holder(e.target)];
+      if (s && t && s !== t) (linked.add(s), linked.add(t));
+    }
+  const loose = boxes.filter((b) => !linked.has(b.id));
+  const placed = linked.size && loose.length ? tidyApart(boxes.filter((b) => linked.has(b.id)), loose) : place(boxes, how);
   return placed.filter((p) => {
     const n = byId.get(p.id)!;
     return p.x !== n.x || p.y !== n.y;
@@ -77,6 +91,20 @@ function place(boxes: Box[], how: Arrange): NodeMove[] {
     case 'tidy':
       return tidy(boxes);
   }
+}
+
+/** The connected ones tidied as they are, the loose ones in rows of their own under them. */
+function tidyApart(linked: Box[], loose: Box[]): NodeMove[] {
+  const flow = tidy(linked);
+  const size = new Map(linked.map((b) => [b.id, b]));
+  const x0 = Math.min(...linked.map((b) => b.x), ...loose.map((b) => b.x));
+  const y0 = Math.min(...linked.map((b) => b.y), ...loose.map((b) => b.y));
+  const by = { x: x0 - Math.min(...linked.map((b) => b.x)), y: y0 - Math.min(...linked.map((b) => b.y)) };
+  const main = flow.map((m) => ({ ...m, x: Math.round(m.x + by.x), y: Math.round(m.y + by.y) }));
+  const bottom = Math.max(...main.map((m) => m.y + size.get(m.id)!.height));
+  const rest = tidy(loose);
+  const at = { x: Math.min(...loose.map((b) => b.x)), y: Math.min(...loose.map((b) => b.y)) };
+  return [...main, ...rest.map((m) => ({ ...m, x: Math.round(m.x - at.x + x0), y: Math.round(m.y - at.y + bottom + TIDY_GAP) }))];
 }
 
 /**

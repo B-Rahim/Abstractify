@@ -29,7 +29,10 @@ describe('blocks stay where they are when something else is edited', () => {
     const a = first.views[0]!.nodes.find((n) => n.id === 'a')!;
     const s = place(first.sidecar, 'n', a.x + a.width + 40, a.y);
     const after = await lay(text('A label that makes it wide'), s);
-    for (const id of ['a', 'b', 'n']) expect(at(after.views[0]!, id), id).toEqual(at(s.views['']!.view, id));
+    for (const id of ['b', 'n']) expect(at(after.views[0]!, id), id).toEqual(at(s.views['']!.view, id));
+    // It grows to both sides: its middle stays.
+    const wide = after.views[0]!.nodes.find((n) => n.id === 'a')!;
+    expect([Math.round(wide.x + wide.width / 2), wide.y]).toEqual([a.x + a.width / 2, a.y]);
   });
 
   it('still makes room between blocks nobody placed, when one grows over the other', async () => {
