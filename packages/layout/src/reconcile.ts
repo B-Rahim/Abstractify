@@ -421,15 +421,26 @@ export function withRoutes(input: View, prev: View | undefined, force: ReadonlyS
     } else todo.push(e);
   }
   // A shaped route is routed only from each end to its nearest bend; the bends between stay (ADR-0024).
-  // Bends an end's box now covers mean nothing any more: they go, from that end inwards.
+  // The corners next to a moved end keep ahead of its box, or go once there is no room for them (`ahead`).
+  // Bends an end's box now covers mean nothing any more: they go, with those between them and that end.
   const within = (p: Point, n: ViewNode | undefined) => !!n && p.x >= n.x && p.x <= n.x + n.width && p.y >= n.y && p.y <= n.y + n.height;
   for (let i = 0; i < todo.length; i++) {
     const e = todo[i]!;
     if (!e.bends?.length) continue;
     let b = e.bends;
-    while (b.length && within(b[0]!, byId.get(e.source))) b = b.slice(1);
-    while (b.length && within(b[b.length - 1]!, byId.get(e.target))) b = b.slice(0, -1);
-    if (b.length === e.bends.length) continue;
+    const was = prevEdges.get(e.id)?.points;
+    if (e.source !== e.target && was && was.length > 1) {
+      const from = endOf(byId.get(e.source)!, e.sourcePort, ancestors(e.target).has(e.source), e.sourceAnchor);
+      const to = endOf(byId.get(e.target)!, e.targetPort, ancestors(e.source).has(e.target), e.targetAnchor);
+      b = ahead(b, from, was, to.port ?? was[was.length - 1]!);
+      b = ahead([...b].reverse(), to, [...was].reverse(), from.port ?? was[0]!).reverse();
+    }
+    const src = byId.get(e.source);
+    const tgt = byId.get(e.target);
+    b = b.slice(b.findLastIndex((p) => within(p, src)) + 1);
+    const cut = b.findIndex((p) => within(p, tgt));
+    if (cut >= 0) b = b.slice(0, cut);
+    if (b.length === e.bends.length && b.every((p, k) => p === e.bends![k])) continue;
     const t: ViewEdge = { ...e, bends: b };
     if (!b.length) delete t.bends;
     todo[i] = t;
@@ -453,8 +464,8 @@ export function withRoutes(input: View, prev: View | undefined, force: ReadonlyS
     const b = e.bends;
     if (!b?.length) return [{ id: e.id, source, target, obstacles }];
     return [
-      { id: `${e.id}\0head`, source, target: at(b[0]!), obstacles },
-      { id: `${e.id}\0tail`, source: at(b[b.length - 1]!), target, obstacles },
+      { id: `${e.id}\0head`, line: e.id, source, target: at(b[0]!), obstacles },
+      { id: `${e.id}\0tail`, line: e.id, source: at(b[b.length - 1]!), target, obstacles },
     ];
   });
   const routes = routeEdges(reqs, { existing: [...kept.values()].map((e) => e.points) });
@@ -462,8 +473,11 @@ export function withRoutes(input: View, prev: View | undefined, force: ReadonlyS
     const k = kept.get(original.id);
     if (k) return k;
     const e = trimmed.get(original.id)!;
-    const routed = loops.get(e.id) ?? (e.bends?.length ? simplify([...routes.get(`${e.id}\0head`)!, ...e.bends.slice(1, -1), ...routes.get(`${e.id}\0tail`)!]) : routes.get(e.id)!);
-    const out = withoutKinks({ ...e, points: routed });
+    const routed = loops.get(e.id) ?? (e.bends?.length ? shapedRoute(e.bends, routes.get(`${e.id}\0head`)!, routes.get(`${e.id}\0tail`)!, endOf(byId.get(e.source)!, e.sourcePort, ancestors(e.target).has(e.source), e.sourceAnchor), endOf(byId.get(e.target)!, e.targetPort, ancestors(e.source).has(e.target), e.targetAnchor)) : routes.get(e.id)!);
+    const out: ViewEdge = { ...e, points: routed };
+    // The bends stay as the human placed them, also where the line is straight for now, so that the
+    // next move finds them. Only a line that is straight all the way is an ordinary one again.
+    if (routed.length < 3) delete out.bends;
     const points = out.points;
     if (e.labelBox) {
       const m = labelAnchor(points);
@@ -485,11 +499,61 @@ export function withRoutes(input: View, prev: View | undefined, force: ReadonlyS
   return { ...rest, ...(ox ? { x: ox } : {}), ...(oy ? { y: oy } : {}), edges, width: size(need.w, (prev?.x ?? 0) === ox ? prev?.width : undefined), height: size(need.h, (prev?.y ?? 0) === oy ? prev?.height : undefined) };
 }
 
-/** A shaped route brought (nearly) in line loses its kinks; once straight, it is an ordinary line again. */
+/** Room a corner next to a box keeps from it when the box comes closer: the router's margin. */
+const JOG = 12;
+
+/** An end's leaving direction: the axis it runs on, the one across, and which way. */
+const leaving = (side: Side): { a: 'x' | 'y'; c: 'x' | 'y'; dir: number } => (side === 'left' || side === 'right' ? { a: 'x', c: 'y', dir: side === 'right' ? 1 : -1 } : { a: 'y', c: 'x', dir: side === 'bottom' ? 1 : -1 });
+
+/**
+ * The bends of a shaped route, seen from an end whose box may have moved past
+ * the first ones: those would make the line turn back for them. The step next
+ * to the box moves along in front of it, so the stretch the human placed stays
+ * at its height; what has no room left goes. `was` is the route before, from
+ * this end; `far` where the other end is.
+ */
+function ahead(bends: Point[], end: RouteEnd, was: Point[], far: Point): Point[] {
+  if (!bends.length || !end.port || end.inward) return bends;
+  const { a, c, dir } = leaving(end.port.side);
+  const at = end.port[a];
+  // Only a route that left this side straight out has a step in front of it.
+  if (was[0]![c] !== was[1]![c] || Math.sign(was[1]![a] - was[0]![a]) !== dir) return bends;
+  // A step drawn closer than that stays that close.
+  const before = (bends[0]![a] - was[0]![a]) * dir;
+  const room = before > 0 ? Math.min(JOG, before) : JOG;
+  let b = bends;
+  while (b.length && (b[0]![a] - at) * dir < room) {
+    const to = at + room * dir;
+    // The corners on one line across move together.
+    let n = 1;
+    while (n < b.length && b[n]![a] === b[0]![a]) n++;
+    const next = b[n];
+    if (next ? (next[a] - to) * dir > 0 : (far[a] - to) * dir >= room) return b.map((p, i) => (i < n ? { ...p, [a]: to } : p));
+    b = b.slice(n);
+  }
+  return b;
+}
+
+/** A shaped route: from each end to its nearest bend, and the bends between. */
+function shapedRoute(bends: Point[], head: Point[], tail: Point[], source: RouteEnd, target: RouteEnd): Point[] {
+  // A step closer to the box than the router's margin: straight out to it, and across.
+  const close = (end: RouteEnd, bend: Point): Point[] | undefined => {
+    if (!end.port || end.inward) return undefined;
+    const { a, dir } = leaving(end.port.side);
+    const gap = (bend[a] - end.port[a]) * dir;
+    return gap > 0 && gap < JOG ? [{ x: end.port.x, y: end.port.y }, a === 'x' ? { x: bend.x, y: end.port.y } : { x: end.port.x, y: bend.y }, bend] : undefined;
+  };
+  const first = close(source, bends[0]!) ?? head;
+  const last = close(target, bends[bends.length - 1]!)?.reverse() ?? tail;
+  // Half a pixel aside is level: boxes sit on whole pixels, their middles needn't.
+  return unkink([...first, ...bends.slice(1, -1), ...last], 1);
+}
+
+/** A shaped route in an older file loses its kinks of a pixel; once straight, it is an ordinary line again. A wider step may be where a box was left. */
 export function withoutKinks(e: ViewEdge): ViewEdge {
   // Without points it still has to be drawn (follow.ts): its bends stay until then.
   if (!e.bends?.length || e.points.length < 2) return e;
-  const points = unkink(e.points);
+  const points = unkink(e.points, 1);
   if (points.length === e.points.length && points.length > 2) return e;
   const { bends: _, ...rest } = e;
   return { ...rest, points, ...(points.length > 2 ? { bends: points.slice(1, -1) } : {}) };

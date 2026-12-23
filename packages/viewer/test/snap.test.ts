@@ -130,6 +130,12 @@ describe('snapping to a straight connection', () => {
     expect(linksOf([shaped], new Set(['m'])).map((l) => l.theirs)).toEqual([points[3], points[0]]);
   });
 
+  it('goes back to the height a level part was placed at', () => {
+    const points = [{ x: 144, y: 500 }, { x: 404, y: 500 }, { x: 404, y: 419 }, { x: 424, y: 419 }];
+    const shaped = { source: 'm', target: 'o', points, bends: [{ x: 164, y: 500 }, ...points.slice(1, -1)] };
+    expect(linksOf([shaped], new Set(['m']))[0]).toEqual({ axis: 'y', mine: points[0], theirs: { x: 164, y: 500 }, dir: 1 });
+  });
+
   it('leaves out lines that cannot be straight', () => {
     const corner = { ...edge, points: [{ x: 135, y: 150 }, { x: 135, y: 320 }, { x: 130, y: 320 }] };
     const back = { ...edge, points: [{ x: 135, y: 150 }, { x: 135, y: 400 }, { x: 180, y: 400 }, { x: 180, y: 340 }] };

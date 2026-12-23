@@ -35,6 +35,8 @@ export interface RouteEnd {
 
 export interface RouteRequest {
   id: string;
+  /** Requests that are parts of one connection (the two ends of a hand-shaped one), next to each other in the list: they may share a path. */
+  line?: string;
   source: RouteEnd;
   target: RouteEnd;
   /** Rects the route must not cross. The ends' own rects are added automatically unless `inward`. */
@@ -62,14 +64,19 @@ export function routeEdges(requests: RouteRequest[], options: RouteOptions = {})
   const used = new Map<string, number>();
   const out = new Map<string, Point[]>();
   for (const pts of options.existing ?? []) for (let i = 1; i < pts.length; i++) used.set(segKey(pts[i - 1]!, pts[i]!), (used.get(segKey(pts[i - 1]!, pts[i]!)) ?? 0) + 1);
-  for (const r of requests) {
+  // The parts of one connection don't avoid each other: they count as taken once all are drawn.
+  let own: Point[][] = [];
+  requests.forEach((r, i) => {
     const pts = routeOne(r, options, used);
     out.set(r.id, pts);
-    for (let i = 1; i < pts.length; i++) used.set(segKey(pts[i - 1]!, pts[i]!), (used.get(segKey(pts[i - 1]!, pts[i]!)) ?? 0) + 1);
-  }
+    own.push(pts);
+    if (r.line !== undefined && requests[i + 1]?.line === r.line) return;
+    for (const p of own) for (let k = 1; k < p.length; k++) used.set(segKey(p[k - 1]!, p[k]!), (used.get(segKey(p[k - 1]!, p[k]!)) ?? 0) + 1);
+    own = [];
+  });
   // Each route may only be nudged into space that was free for it.
   const boxes = new Map(requests.map((r) => [r.id, [...r.obstacles, ...(r.source.inward || r.source.point ? [] : [r.source.rect]), ...(r.target.inward || r.target.point ? [] : [r.target.rect])]]));
-  nudge(out, boxes, options.spacing ?? 6);
+  nudge(out, boxes, options.spacing ?? 6, new Map(requests.map((r) => [r.id, r.line ?? r.id])));
   return out;
 }
 
@@ -78,7 +85,7 @@ export function routeEdges(requests: RouteRequest[], options: RouteOptions = {})
  * libavoid's nudging. Only inner segments move (the ones not touching a node),
  * so ends stay put and routes stay orthogonal; a shift that would hit a box is skipped.
  */
-function nudge(routes: Map<string, Point[]>, boxes: Map<string, Rect[]>, spacing: number): void {
+function nudge(routes: Map<string, Point[]>, boxes: Map<string, Rect[]>, spacing: number, lineOf: Map<string, string>): void {
   interface Seg { id: string; k: number; at: number; lo: number; hi: number; vertical: boolean }
   const segs: Seg[] = [];
   for (const [id, pts] of routes) {
@@ -95,13 +102,13 @@ function nudge(routes: Map<string, Point[]>, boxes: Map<string, Rect[]>, spacing
     groups.set(key, [...(groups.get(key) ?? []), sg]);
   }
   for (const group of groups.values()) {
-    if (new Set(group.map((g) => g.id)).size < 2) continue;
+    if (new Set(group.map((g) => lineOf.get(g.id))).size < 2) continue;
     // Clusters of segments whose spans overlap.
     group.sort((a, b) => a.lo - b.lo);
     let cluster: Seg[] = [];
     let end = -Infinity;
     const flush = () => {
-      if (new Set(cluster.map((c) => c.id)).size > 1) {
+      if (new Set(cluster.map((c) => lineOf.get(c.id))).size > 1) {
         cluster.forEach((c, i) => shift(routes, boxes, c, (i - (cluster.length - 1) / 2) * spacing));
       }
       cluster = [];
@@ -393,7 +400,7 @@ const KINK = 4;
  * pixels and goes on the same way, the part not attached to a box is moved in
  * line with the other. The ends stay where they are.
  */
-export function unkink(points: Point[]): Point[] {
+export function unkink(points: Point[], upTo = KINK): Point[] {
   const tidy = (pts: Point[]): Point[] => {
     const out = simplify(pts);
     return out.length < pts.length ? tidy(out) : out;
@@ -407,7 +414,7 @@ export function unkink(points: Point[]): Point[] {
     const same = Math.sign(b[along] - a[along]) === Math.sign(d[along] - c[along]);
     const fromEnd = i === 1;
     const toEnd = i + 2 === pts.length - 1;
-    if (step > KINK || !same || (fromEnd && toEnd)) {
+    if (step > upTo || !same || (fromEnd && toEnd)) {
       i++;
       continue;
     }
