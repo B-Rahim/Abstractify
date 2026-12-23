@@ -4,6 +4,7 @@ import { formatDiagnostic, formatText, isImagePath, walkElements, type Project }
 import { loadProject, readSources } from '@abstractify/core/node';
 import { buildBundle, type Sidecar, type ViewerBundle } from '@abstractify/layout';
 import { viewerTemplate } from './assets.js';
+import { projectScript } from './embed.js';
 
 export interface Output {
   out(line: string): void;
@@ -95,9 +96,12 @@ export async function bundleProject(root: string, opts: { write?: boolean } = {}
   return { project, bundle };
 }
 
-/** Puts the bundle into the viewer page. `<` is escaped so the JSON can't close the script tag. */
+/** JSON for inside a script tag: `<` is escaped so it can't close the tag. */
+export const scriptJson = (data: unknown) => JSON.stringify(data).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+
+/** Puts the bundle into the viewer page. */
 export function renderHtml(template: string, bundle: ViewerBundle, extraBody = ''): string {
-  const json = JSON.stringify(bundle).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+  const json = scriptJson(bundle);
   const title = escapeHtml(bundle.diagrams[0]?.title ?? bundle.project);
   return template
     .replace('__ABSTRACTIFY_DATA__', () => json)
@@ -110,13 +114,13 @@ function escapeHtml(s: string): string {
 }
 
 /** `abstractify export`: writes one self-contained HTML viewer. */
-export async function exportHtml(dir: string, opts: { output?: string }, io: Output = console_): Promise<number> {
+export async function exportHtml(dir: string, opts: { output?: string; includeProject?: boolean }, io: Output = console_): Promise<number> {
   const root = resolve(dir);
   const { project, bundle } = await bundleProject(root);
   for (const d of project.diagnostics) io.err(formatDiagnostic(d));
   const out = resolve(opts.output ?? join(root, 'out', 'index.html'));
   mkdirSync(dirname(out), { recursive: true });
-  writeFileSync(out, renderHtml(viewerTemplate(), bundle));
+  writeFileSync(out, renderHtml(viewerTemplate(), bundle, opts.includeProject ? projectScript(root) : ''));
   io.out(`wrote ${out} (${Object.keys(bundle.views).length} views)`);
   return 0;
 }

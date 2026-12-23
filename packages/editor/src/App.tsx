@@ -21,6 +21,8 @@ import { childIds, dropParent, kindChoices, matchKinds, moduleName, palettes, pa
 import { ContextMenu, type MenuItem } from './ContextMenu';
 import { IconPalette } from './IconPalette';
 import { exportHtml, imageUrl, uploadImage } from './api';
+import { ExportHtmlDialog } from './ExportHtml';
+import { useSaving } from './saving';
 import { LookButtons } from './LookButtons';
 import { Logo, MenuBar, type Menu } from './MenuBar';
 import { useProjectMenu } from './projects';
@@ -1251,12 +1253,19 @@ export function App({ ws }: { ws: Workspace }) {
     if (url) download(`${exportName()}.${format}`, url);
     else alert('There is nothing on this page to export yet.');
   };
-  const exportPage = async () => {
-    const r = await exportHtml();
-    if (!r.ok) return void alert(`Could not export: ${r.error}`);
+  const [exporting, setExporting] = useState(false);
+  const saving = useSaving(ws);
+  const exportPage = async (name: string, include: boolean) => {
+    // The server exports what is on disk.
+    const unsaved = await ws.saveNow();
+    if (unsaved) return `Your last changes are not saved, so they would be missing. ${unsaved}`;
+    const r = await exportHtml(include);
+    if (!r.ok) return `Could not export: ${r.error}`;
     const url = URL.createObjectURL(new Blob([r.html], { type: 'text/html' }));
-    download(`${slug(bundle.project).replace(/_/g, '-') || 'diagrams'}.html`, url);
+    download(name, url);
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    saving.say({ text: `Exported ${name}, ${include ? 'with the project' : 'for viewing only'}` });
+    return undefined;
   };
   /** File > Print (draw.io): the page shown, as a picture, in the browser's print dialog. */
   const print = async () => {
@@ -1281,7 +1290,7 @@ export function App({ ws }: { ws: Workspace }) {
   const toClipboard = (text: string | undefined) => text !== undefined && navigator.clipboard?.writeText?.(text).catch(() => undefined);
   const somethingSelected = !!(selection.length || selectedEdge || selectedArrow);
   const mainPage = current.file === project.root;
-  const projects = useProjectMenu(ws.saved);
+  const projects = useProjectMenu(saving.current);
   const menus: Menu[] = [
     {
       name: 'File',
@@ -1297,7 +1306,7 @@ export function App({ ws }: { ws: Workspace }) {
         'separator',
         { label: 'Export as PNG…', disabled: !view?.nodes.length, run: () => void exportImage('png') },
         { label: 'Export as SVG…', disabled: !view?.nodes.length, run: () => void exportImage('svg') },
-        { label: 'Export as HTML…', run: () => void exportPage() },
+        { label: 'Export as HTML…', run: () => setExporting(true) },
         'separator',
         { label: 'Print…', shortcut: 'Ctrl+P', disabled: !view?.nodes.length, run: () => void print() },
       ],
@@ -1501,6 +1510,7 @@ export function App({ ws }: { ws: Workspace }) {
             )}
           </main>
           {projects.dialog}
+          {exporting && <ExportHtmlDialog name={`${slug(bundle.project).replace(/_/g, '-') || 'diagrams'}.html`} onExport={exportPage} onClose={() => setExporting(false)} />}
           {newPage && (
             <NewPageDialog
               suggest={(k) => {
@@ -1638,6 +1648,8 @@ export function App({ ws }: { ws: Workspace }) {
         selected={selection.length || (selectedEdge || selectedArrow ? 1 : 0)}
         live={ws.live}
         status={ws.status}
+        save={ws.save}
+        note={saving.note}
         errors={errors.length}
         dsl={panel === 'dsl'}
         onProblems={() => setPanel((t) => (t === 'problems' ? undefined : 'problems'))}

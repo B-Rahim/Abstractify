@@ -17,6 +17,8 @@ export interface Snapshot {
   configError?: string;
   /** Every editable file's version: `.abs` files, their layout sidecars (by sidecar path) and `abstractify.yml`. */
   versions: Record<string, string>;
+  /** Where the project is on this computer. */
+  folder: string;
   /** Layout sidecars by diagram file, as stored (any version). */
   sidecars: Record<string, unknown>;
 }
@@ -132,6 +134,7 @@ export class Workspace {
       project: { ...config, files, ...(yml !== null ? { configFile: 'abstractify.yml' } : {}) },
       ...(configError ? { configError } : {}),
       versions,
+      folder: this.root,
       sidecars,
     };
   }

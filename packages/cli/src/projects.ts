@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { readConfig } from '@abstractify/core/node';
+import { IMAGE_TYPES, writable } from './workspace.js';
 
 /** Where the program keeps its own few files (the recent projects), by the system's habits. */
 export function homeDir(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): string {
@@ -91,21 +92,61 @@ function nameOf(folder: string): string {
 
 export type Created = { ok: true; folder: string } | { ok: false; error: string; exists?: boolean };
 
+const settings = (name: string, root = 'main.abs') => `name: ${JSON.stringify(name)}\nroot: ${JSON.stringify(root)}\n`;
+
 /** Makes a new project in `folder`, which must be new or empty, with `text` as its first page. */
 export function createProject(name: string, folder: string, text: string): Created {
   if (!name.trim()) return { ok: false, error: 'Give the project a name.' };
+  return fill(folder, { 'abstractify.yml': settings(name.trim()).replace('"main.abs"', 'main.abs'), 'main.abs': text });
+}
+
+/** A project path that is safe to write on every system, from a file someone sent. */
+function safe(file: string): boolean {
+  if (file.length > 200 || /[\\<>:"|?*\u0000-\u001f]/.test(file)) return false;
+  return file.split('/').every((p) => p !== '' && !p.startsWith('.') && !/[. ]$/.test(p) && p !== 'node_modules' && !/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(p));
+}
+
+/**
+ * Makes a project from the files of an HTML export (ADR-0037). The file may
+ * come from anyone: only diagrams, layouts, settings and pictures are written,
+ * and only inside `folder`, which must be new or empty.
+ */
+export function unpackProject(folder: string, from: { name: string; root: string; files: Record<string, unknown>; images: Record<string, unknown> }): Created {
+  const out: Record<string, string | Buffer> = {};
+  for (const [file, text] of Object.entries(from.files)) {
+    if (typeof text !== 'string' || !writable(file) || !safe(file)) return { ok: false, error: `This HTML file is damaged: \`${file}\` can't be part of a project.` };
+    out[file] = text;
+  }
+  for (const [file, uri] of Object.entries(from.images)) {
+    const data = typeof uri === 'string' ? /^data:image\/[a-z+]+;base64,([A-Za-z0-9+/=]*)$/.exec(uri) : null;
+    if (!data || !IMAGE_TYPES[file.split('.').pop()!.toLowerCase()] || !safe(file)) return { ok: false, error: `This HTML file is damaged: \`${file}\` is not a picture.` };
+    out[file] = Buffer.from(data[1]!, 'base64');
+  }
+  if (!Object.keys(out).some((f) => f.endsWith('.abs'))) return { ok: false, error: 'This HTML file is damaged: it has no diagrams.' };
+  out['abstractify.yml'] ??= settings(from.name, from.root);
+  return fill(folder, out);
+}
+
+/** Writes a new project's files, all or none, in a folder that must be new or empty. */
+function fill(folder: string, files: Record<string, string | Buffer>): Created {
   if (!isAbsolute(folder)) return { ok: false, error: 'Give the whole path of the folder, from the drive or root on.' };
   const full = resolve(folder);
   const st = statSync(full, { throwIfNoEntry: false });
   if (st && !st.isDirectory()) return { ok: false, error: `${full} is a file, not a folder.` };
   if (st && isProject(full)) return { ok: false, exists: true, error: 'There is already a project in this folder.' };
   if (st && readdirSync(full).length) return { ok: false, error: 'This folder has other files in it. Choose a new or empty one.' };
+  const written: string[] = [];
   try {
     mkdirSync(full, { recursive: true });
-    // `wx`: never over a file that appeared in between.
-    writeFileSync(join(full, 'abstractify.yml'), `name: ${JSON.stringify(name.trim())}\nroot: main.abs\n`, { flag: 'wx' });
-    writeFileSync(join(full, 'main.abs'), text, { flag: 'wx' });
+    for (const [file, data] of Object.entries(files)) {
+      const to = join(full, file.split('/').join(sep));
+      mkdirSync(dirname(to), { recursive: true });
+      // `wx`: never over a file that appeared in between.
+      writeFileSync(to, data, { flag: 'wx' });
+      written.push(to);
+    }
   } catch (e) {
+    for (const f of written) rmSync(f, { force: true });
     return { ok: false, error: `Could not create the project: ${e instanceof Error ? e.message : String(e)}` };
   }
   return { ok: true, folder: full };

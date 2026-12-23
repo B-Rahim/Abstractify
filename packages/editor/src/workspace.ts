@@ -42,8 +42,10 @@ export interface Workspace extends ModelState {
   /** Takes back the last change, canvas or text; returns what was undone. */
   undo(): { file: string; label: string } | undefined;
   redo(): { file: string; label: string } | undefined;
-  /** Resolves once every change is saved: before another project takes this tab. */
-  saved(): Promise<void>;
+  /** Saves what is not saved yet, also what failed before; answers why something still isn't. */
+  saveNow(): Promise<string | undefined>;
+  /** Where the project is on this computer. */
+  folder: string;
 }
 
 /**
@@ -79,7 +81,7 @@ export function useWorkspace(): { ws?: Workspace; error?: string } {
           (ok, reconnected) => {
             setLive(ok);
             // Changes made while the connection was down were not sent: load again.
-            if (reconnected) void load('reconnected').catch(fail);
+            if (reconnected) void load('reconnected').then(() => model.current?.save()).catch(fail);
           },
         );
       } catch (e) {
@@ -89,9 +91,13 @@ export function useWorkspace(): { ws?: Workspace; error?: string } {
     // Text typed in the last moments before the page closes is saved, not dropped.
     const leave = () => model.current?.flushTyping();
     addEventListener('pagehide', leave);
+    // The browser asks first when something could not be saved.
+    const ask = (e: BeforeUnloadEvent) => model.current?.state?.save.state === 'failed' && e.preventDefault();
+    addEventListener('beforeunload', ask);
     return () => {
       cancelled = true;
       removeEventListener('pagehide', leave);
+      removeEventListener('beforeunload', ask);
       stop?.();
     };
   }, []);
@@ -121,7 +127,8 @@ export function useWorkspace(): { ws?: Workspace; error?: string } {
       removePage: (file) => m.removePage(file),
       undo: () => m.undo(),
       redo: () => m.redo(),
-      saved: () => m.flush(),
+      saveNow: () => m.save(),
+      folder: m.folder,
     },
   };
 }

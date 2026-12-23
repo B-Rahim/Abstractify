@@ -16,6 +16,10 @@ Or run it on a project from a terminal in that folder:
 
 On Linux: `./abstract` for the window, `./abstract edit path/to/project` for a project. Put the folder on your `PATH` to call it `abstract` from anywhere. It is not signed, so Windows may warn about an unknown publisher.
 
+## Saving and sharing
+
+A project is a folder of text files, and the editor saves every change to it by itself (the status bar says so; **File > Show in folder** opens it). To share it, use **File > Export as HTML**: one file that anyone can view in a browser, also offline. With **Include the project** ticked, someone with Abstractify can open that file with **File > Open project > From HTML file** and edit their own copy.
+
 ## Run it from source
 
 Requires Node 24 and pnpm.
@@ -36,7 +40,7 @@ abstract edit corpus/irrigation
 | `abstract view [dir] [--no-open]` | open the read-only viewer in the browser; the project is not changed |
 | `abstract check [dir]` | validate, with errors written for agents (exit code 1 on errors) |
 | `abstract fmt [dir] [--check]` | rewrite files in canonical form |
-| `abstract export [dir] [-o file]` | write one self-contained HTML viewer |
+| `abstract export [dir] [-o file] [--include-project]` | write one self-contained HTML viewer; with the project in it, Abstractify can open the file and edit a copy |
 | `abstract serve [dir]` | run the editor on a fixed port without opening the browser (for scripts) |
 | `abstract guide` | print the [DSL guide for agents](packages/cli/guide.md) |
 

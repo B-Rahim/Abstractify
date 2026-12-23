@@ -2,11 +2,12 @@ import type { View, ViewerBundle } from '@abstractify/layout';
 import { Canvas } from '@abstractify/viewer/canvas';
 import { key } from '@abstractify/viewer/data';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { browseFolder, createProject, loadPreview, loadRecent, openProject, projectId, showProject, type RecentProject } from './api';
+import { browseFolder, createProject, loadPreview, loadRecent, openProject, projectId, showProject, unpackProject, type RecentProject } from './api';
 import type { MenuItem } from './ContextMenu';
 import { slug } from './edits';
 import { PageChoice, PageIcon } from './Pages';
 import { pageText, type PageKind } from './page-kinds';
+import { drawShared, readShared, type SharedProject } from './shared';
 
 type Recents = { recent: RecentProject[]; parent: string };
 
@@ -19,13 +20,30 @@ export function projectFolder(parent: string, name: string): string {
   return `${parent.replace(/[\\/]+$/, '')}${sep}${dir}`;
 }
 
+/** Like `projectFolder`, but not one of `taken`: `pump`, `pump-2`, `pump-3`… */
+export function freeFolder(parent: string, name: string, taken: string[]): string {
+  const base = projectFolder(parent, name);
+  const used = new Set(taken.map((f) => f.toLowerCase()));
+  let folder = base;
+  for (let n = 2; used.has(folder.toLowerCase()); n++) folder = `${base}-${n}`;
+  return folder;
+}
+
+/** The project in this tab, for the File menu. */
+export interface CurrentProject {
+  /** Saves what is not saved yet: also before another project takes this tab. */
+  save: () => Promise<unknown>;
+  /** File > Save. */
+  onSave: () => void;
+  onShow: () => void;
+}
+
 /**
- * New project, Open project and Recent projects for the File menu, and the
- * window that is open. `leave` runs before another project takes this tab
- * (what is not saved yet is saved first).
+ * New project, Open project, Recent projects, Save and Show in folder for the
+ * File menu, and the window that is open.
  */
-export function useProjectMenu(leave: () => Promise<void> = async () => undefined, first?: 'open' | 'new'): { items: MenuItem[]; dialog: ReactNode; ask: (which: 'open' | 'new') => void } {
-  const [asking, ask] = useState<'open' | 'new' | undefined>(first);
+export function useProjectMenu(current?: CurrentProject, first?: 'open' | 'new'): { items: MenuItem[]; dialog: ReactNode; ask: (which: 'open' | 'new') => void } {
+  const [asking, ask] = useState<'open' | 'new' | { file: string; project: SharedProject } | undefined>(first);
   const [list, setList] = useState<Recents>();
   const [error, setError] = useState<string>();
   const load = useCallback(() => {
@@ -41,7 +59,24 @@ export function useProjectMenu(leave: () => Promise<void> = async () => undefine
     return () => removeEventListener('focus', load);
   }, [load]);
 
-  const show = (id: string) => void leave().then(() => showProject(id));
+  const save = useRef(current?.onSave);
+  save.current = current?.onSave;
+  useEffect(() => {
+    // Before the page's own keys, wherever the focus is; the browser's Save page never helps here.
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 's') return;
+      e.preventDefault();
+      e.stopPropagation();
+      // A field takes what was typed when it is left.
+      const at = document.activeElement;
+      if ((at instanceof HTMLInputElement || at instanceof HTMLTextAreaElement) && !at.closest('.dialog, .dsl-editor')) at.blur();
+      save.current?.();
+    };
+    addEventListener('keydown', onKey, true);
+    return () => removeEventListener('keydown', onKey, true);
+  }, []);
+
+  const show = (id: string) => void Promise.resolve(current?.save()).then(() => showProject(id));
   const open = async (folder: string): Promise<string | undefined> => {
     const r = await openProject(folder);
     if (!r.ok) return r.error;
@@ -58,11 +93,15 @@ export function useProjectMenu(leave: () => Promise<void> = async () => undefine
       // One that is gone by now: the Open window says so.
       items: others.map((p) => ({ label: p.name, run: () => void open(p.folder).then((e) => e && (setError(e), ask('open'))) })),
     },
+    { label: 'Save', shortcut: 'Ctrl+S', disabled: !current, run: () => current?.onSave() },
+    { label: 'Show in folder', disabled: !current, run: () => current?.onShow() },
   ];
   const close = () => (ask(undefined), setError(undefined));
   const dialog =
     asking === 'open' ? (
-      <OpenProjectDialog projects={list?.recent} problem={error} onOpen={open} onNew={() => (setError(undefined), ask('new'))} onClose={close} />
+      <OpenProjectDialog projects={list?.recent} problem={error} onOpen={open} onNew={() => (setError(undefined), ask('new'))} onShared={(file, project) => (setError(undefined), ask({ file, project }))} onClose={close} />
+    ) : typeof asking === 'object' && list ? (
+      <SharedProjectDialog file={asking.file} project={asking.project} folder={freeFolder(list.parent, asking.project.name, list.recent.map((p) => p.folder))} onCreated={show} onOpen={open} onClose={() => ask('open')} />
     ) : asking === 'new' && list ? (
       <NewProjectDialog parent={list.parent} onCreated={show} onOpen={open} onClose={close} />
     ) : null;
@@ -70,7 +109,7 @@ export function useProjectMenu(leave: () => Promise<void> = async () => undefine
 }
 
 /** The frame of both windows: a click beside it or Escape closes it, Enter does what its main button does. */
-function Dialog({ title, className, onEnter, onClose, children }: { title: string; className: string; onEnter: () => void; onClose: () => void; children: ReactNode }) {
+export function Dialog({ title, className, onEnter, onClose, children }: { title: string; className: string; onEnter: () => void; onClose: () => void; children: ReactNode }) {
   return (
     <div className="dialog-backdrop" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
       <div
@@ -112,10 +151,11 @@ function BrowseButton({ start, onFolder, onError }: { start: string; onFolder: (
 }
 
 /** The recent projects, with a picture and details of the chosen one (Altium's Open Project). */
-function OpenProjectDialog({ projects, problem, onOpen, onNew, onClose }: { projects?: RecentProject[] | undefined; problem?: string | undefined; onOpen: (folder: string) => Promise<string | undefined>; onNew: () => void; onClose: () => void }) {
+function OpenProjectDialog({ projects, problem, onOpen, onNew, onShared, onClose }: { projects?: RecentProject[] | undefined; problem?: string | undefined; onOpen: (folder: string) => Promise<string | undefined>; onNew: () => void; onShared: (file: string, project: SharedProject) => void; onClose: () => void }) {
   const [picked, setPicked] = useState<string>();
   const [error, setError] = useState<string>();
   const list = useRef<HTMLDivElement>(null);
+  const htmlInput = useRef<HTMLInputElement>(null);
   const chosen = projects?.find((p) => p.id === picked) ?? projects?.[0];
   const ready = !!projects;
   useEffect(() => {
@@ -164,6 +204,24 @@ function OpenProjectDialog({ projects, problem, onOpen, onNew, onClose }: { proj
       )}
       <div className="dialog-buttons">
         <BrowseButton start={chosen?.folder ?? ''} onFolder={(f) => void open(f)} onError={setError} />
+        <button type="button" onClick={() => htmlInput.current?.click()}>
+          From HTML file…
+        </button>
+        <input
+          ref={htmlInput}
+          type="file"
+          accept=".html,.htm,text/html"
+          aria-label="HTML file"
+          hidden
+          onChange={async (e) => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            if (!file) return;
+            const r = readShared(file.name, await file.text());
+            if (r.ok) onShared(file.name, r.project);
+            else setError(r.error);
+          }}
+        />
         <button type="button" className="apart" onClick={onNew}>
           New project…
         </button>
@@ -186,7 +244,24 @@ function pictured(bundle: ViewerBundle, file: string): View | undefined {
   return inner?.sequence ? inner : top;
 }
 
-/** The project's main page as it is drawn on the canvas, small, with its details. */
+/** The project's main page as it is drawn on the canvas, small. */
+function Picture({ bundle, error }: { bundle?: ViewerBundle | undefined; error?: string | undefined }) {
+  const page = bundle?.diagrams[0];
+  const view = bundle && page && pictured(bundle, page.file);
+  return (
+    <div className="project-picture" inert>
+      {view?.nodes.length || view?.sequence ? (
+        <div className="canvas-wrap">
+          <Canvas bundle={bundle!} view={view} interactive={false} />
+        </div>
+      ) : (
+        <span>{error ?? (bundle ? 'Nothing drawn yet' : '')}</span>
+      )}
+    </div>
+  );
+}
+
+/** The picture of a recent project, with its details. */
 function ProjectPreview({ project }: { project: RecentProject }) {
   const [shown, setShown] = useState<{ bundle: ViewerBundle; changed: number }>();
   const [error, setError] = useState<string>();
@@ -200,19 +275,9 @@ function ProjectPreview({ project }: { project: RecentProject }) {
       stale = true;
     };
   }, [project.id]);
-  const page = shown?.bundle.diagrams[0];
-  const view = shown && page && pictured(shown.bundle, page.file);
   return (
     <div className="project-preview">
-      <div className="project-picture" inert>
-        {view?.nodes.length || view?.sequence ? (
-          <div className="canvas-wrap">
-            <Canvas bundle={shown!.bundle} view={view} interactive={false} />
-          </div>
-        ) : (
-          <span>{error ?? (shown ? 'Nothing drawn yet' : '')}</span>
-        )}
-      </div>
+      <Picture bundle={shown?.bundle} error={error} />
       <p className="project-name">{project.name}</p>
       <dl>
         <dt>Last changed</dt>
@@ -223,6 +288,83 @@ function ProjectPreview({ project }: { project: RecentProject }) {
         <dd>{project.folder}</dd>
       </dl>
     </div>
+  );
+}
+
+/** A project someone sent as an HTML file: what it is, and where this computer's copy goes. */
+function SharedProjectDialog({ file, project, folder: free, onCreated, onOpen, onClose }: { file: string; project: SharedProject; folder: string; onCreated: (id: string) => void; onOpen: (folder: string) => Promise<string | undefined>; onClose: () => void }) {
+  const [bundle, setBundle] = useState<ViewerBundle>();
+  const [undrawn, setUndrawn] = useState<string>();
+  // Once: the list of projects may load again while this is open.
+  const [folder, setFolder] = useState(free);
+  const [error, setError] = useState<{ text: string; exists?: boolean }>();
+  const [busy, setBusy] = useState(false);
+  const main = useRef<HTMLButtonElement>(null);
+  useEffect(() => main.current?.focus(), []);
+  useEffect(() => {
+    drawShared(project).then(setBundle, () => setUndrawn('No picture'));
+  }, [project]);
+  const ready = !!folder.trim() && !busy;
+  const create = async () => {
+    if (!ready) return;
+    setBusy(true);
+    const r = await unpackProject(folder.trim(), project);
+    setBusy(false);
+    if (r.ok) onCreated(r.id);
+    else setError({ text: r.error, ...(r.exists ? { exists: true } : {}) });
+  };
+  return (
+    <Dialog title="Open project from HTML file" className="shared-project" onEnter={() => void create()} onClose={onClose}>
+      <div className="project-preview">
+        <Picture bundle={bundle} error={undrawn} />
+        <p className="project-name">{project.name}</p>
+        <dl>
+          <dt>File</dt>
+          <dd>{file}</dd>
+          <dt>Pages</dt>
+          <dd>{bundle?.diagrams.length ?? '–'}</dd>
+        </dl>
+      </div>
+      <FolderField folder={folder} onType={setFolder} start={folder} onFolder={(f) => setFolder(projectFolder(f, project.name))} onChange={() => setError(undefined)} onError={(text) => setError({ text })} />
+      <p className="dialog-note">You get your own copy in this folder. The HTML file is not changed.</p>
+      <CreateError error={error} onOpen={async () => { const e = await onOpen(folder.trim()); if (e) setError({ text: e }); }} />
+      <div className="dialog-buttons">
+        <button type="button" onClick={onClose}>
+          Cancel
+        </button>
+        <button ref={main} type="button" className="primary" disabled={!ready} onClick={() => void create()}>
+          Create project
+        </button>
+      </div>
+    </Dialog>
+  );
+}
+
+/** Where a new project goes, with the system's folder window beside it. */
+function FolderField({ folder, start, onType, onFolder, onChange, onError }: { folder: string; start: string; onType: (folder: string) => void; onFolder: (parent: string) => void; onChange: () => void; onError: (e: string) => void }) {
+  return (
+    <div className="folder-field">
+      <label className="dialog-q">
+        Project folder
+        <input value={folder} spellCheck={false} onChange={(e) => (onType(e.target.value), onChange())} />
+      </label>
+      <BrowseButton start={start} onFolder={(f) => (onFolder(f), onChange())} onError={onError} />
+    </div>
+  );
+}
+
+/** Why a project was not created; one that is there already can be opened. */
+function CreateError({ error, onOpen }: { error: { text: string; exists?: boolean } | undefined; onOpen: () => void }) {
+  if (!error) return null;
+  return (
+    <p className="dialog-error" role="alert">
+      {error.text}{' '}
+      {error.exists && (
+        <button type="button" onClick={onOpen}>
+          Open it
+        </button>
+      )}
+    </p>
   );
 }
 
@@ -255,23 +397,8 @@ function NewProjectDialog({ parent, onCreated, onOpen, onClose }: { parent: stri
         Project name
         <input ref={nameRef} value={name} onChange={(e) => (setName(e.target.value), setError(undefined))} />
       </label>
-      <div className="folder-field">
-        <label className="dialog-q">
-          Project folder
-          <input value={folder} spellCheck={false} onChange={(e) => (setTyped(e.target.value), setError(undefined))} />
-        </label>
-        <BrowseButton start={where} onFolder={(f) => (setWhere(f), setTyped(undefined), setError(undefined))} onError={(text) => setError({ text })} />
-      </div>
-      {error && (
-        <p className="dialog-error" role="alert">
-          {error.text}{' '}
-          {error.exists && (
-            <button type="button" onClick={async () => { const e = await onOpen(folder.trim()); if (e) setError({ text: e }); }}>
-              Open it
-            </button>
-          )}
-        </p>
-      )}
+      <FolderField folder={folder} onType={setTyped} start={where} onFolder={(f) => (setWhere(f), setTyped(undefined))} onChange={() => setError(undefined)} onError={(text) => setError({ text })} />
+      <CreateError error={error} onOpen={async () => { const e = await onOpen(folder.trim()); if (e) setError({ text: e }); }} />
       <div className="dialog-buttons">
         <button type="button" onClick={onClose}>
           Cancel

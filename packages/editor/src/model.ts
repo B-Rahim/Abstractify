@@ -17,6 +17,8 @@ export interface ModelState {
   configError?: string;
   /** Last thing that happened, for the status line. */
   status: string;
+  /** Whether everything is on disk; `failed` says why not, until a save works. */
+  save: { state: 'saved' | 'saving' } | { state: 'failed'; error: string };
   /** What Undo and Redo would take back or do again, if anything. */
   history: { undo?: string; redo?: string };
 }
@@ -159,6 +161,11 @@ export class EditorModel {
   /** Drops to place once their edit is laid out, whichever rebuild gets there first. */
   private pending: ({ file: string } & Placement)[] = [];
   private queue: Promise<void> = Promise.resolve();
+  /** Saves queued or on their way, and builds that may queue more. */
+  private busy = 0;
+  private built: Promise<unknown> = Promise.resolve();
+  /** Files whose last save did not work, and why; they stay to be saved. */
+  private failed = new Map<string, string>();
   private gen = 0;
   private last: { project: Project; bundle: ViewerBundle } | undefined;
   private snap!: Snapshot;
@@ -215,7 +222,14 @@ export class EditorModel {
   }
 
   /** Builds and lays out the project, then places what was dropped and saves changed layouts. */
-  async rebuild(status: string, place?: { file: string } & Placement): Promise<void> {
+  rebuild(status: string, place?: { file: string } & Placement): Promise<void> {
+    this.busy++;
+    const p = this.build(status, place).finally(() => this.done());
+    this.built = p.catch(() => undefined);
+    return p;
+  }
+
+  private async build(status: string, place?: { file: string } & Placement): Promise<void> {
     const gen = ++this.gen;
     const from = { ...this.replaced };
     const files: SourceFile[] = [...this.files].map(([file, text]) => ({ file, text }));
@@ -619,36 +633,79 @@ export class EditorModel {
       delete this.versions[sidecarFile(file)];
       delete this.sidecars[file];
       delete this.saved[file];
+      this.failed.delete(file);
+      this.failed.delete(sidecarFile(file));
       await this.rebuild(`deleted the page ${file}`);
     } else if (this.state) this.publish({ ...this.state, status: 'error' in r ? r.error : `${file} was changed elsewhere: not deleted` });
     return r;
   }
 
-  /** Resolves once everything queued is saved (for tests and for leaving the page). */
-  flush(): Promise<void> {
+  /** Resolves once everything queued is saved (for tests and for leaving the page), layouts still being made included. */
+  async flush(): Promise<void> {
     this.flushTyping();
-    return this.queue;
+    for (let q; q !== this.queue; ) {
+      q = this.queue;
+      await this.built;
+      await this.queue;
+    }
   }
 
-  private publish(s: Omit<ModelState, 'history'> & { history?: ModelState['history'] }): void {
+  /** File > Save: tries again what could not be saved. Answers why something still isn't, or nothing. */
+  async save(): Promise<string | undefined> {
+    this.flushTyping();
+    if (this.failed.size) {
+      for (const f of this.dirty) this.saveText(f);
+      void this.rebuild(''); // queues the layouts that differ from the server's
+    }
+    await this.flush();
+    return [...this.failed.values()][0];
+  }
+
+  /** Where the project is on this computer. */
+  get folder(): string {
+    return this.snap.folder ?? '';
+  }
+
+  private saveState(): ModelState['save'] {
+    const error = [...this.failed.values()][0];
+    return error !== undefined ? { state: 'failed', error } : { state: this.busy || this.typed.size ? 'saving' : 'saved' };
+  }
+
+  /** A save or a build ended: says so when that changes what the status line shows. */
+  private done(): void {
+    this.busy--;
+    if (this.state && JSON.stringify(this.saveState()) !== JSON.stringify(this.state.save)) this.publish(this.state);
+  }
+
+  private publish(s: Omit<ModelState, 'history' | 'save'>): void {
     const u = this.undoSteps[this.undoSteps.length - 1];
     const r = this.redoSteps[this.redoSteps.length - 1];
-    s = { ...s, history: { ...(u ? { undo: u.label } : {}), ...(r ? { redo: r.label } : {}) } };
-    this.state = s as ModelState;
+    this.state = { ...s, save: this.saveState(), history: { ...(u ? { undo: u.label } : {}), ...(r ? { redo: r.label } : {}) } };
     this.emit(this.state);
   }
 
-  private enqueue(job: () => Promise<void>): void {
-    this.queue = this.queue.then(job).catch((e: unknown) => this.publish({ ...this.state!, status: `could not save: ${e instanceof Error ? e.message : String(e)}` }));
+  /** Queues a save of `path`. */
+  private enqueue(path: string, job: () => Promise<void>): void {
+    this.busy++;
+    this.queue = this.queue
+      .then(job)
+      .catch((e: unknown) => this.fail(path, `could not save: ${e instanceof Error ? e.message : String(e)}`))
+      .finally(() => this.done());
+  }
+
+  private fail(path: string, error: string): void {
+    this.failed.set(path, error);
+    this.publish({ ...this.state!, status: error });
   }
 
   /** Saves a file's latest text against the version it was edited from. */
   private saveText(file: string): void {
     this.dirty.add(file);
-    this.enqueue(async () => {
+    this.enqueue(file, async () => {
       if (!this.dirty.has(file)) return; // an earlier queued save already sent the latest text
       const text = this.files.get(file)!;
       const r = await this.io.write(file, text, this.versions[file] ?? null);
+      if (r.ok || 'conflict' in r) this.failed.delete(file);
       if (r.ok) {
         this.versions[file] = r.version;
         const layouts = this.layoutOf.get(file);
@@ -656,22 +713,20 @@ export class EditorModel {
         if (this.files.get(file) === text) this.settle(file);
         return;
       }
+      // Not written (a full disk, no server): it stays to be saved.
+      if (!('conflict' in r)) return this.fail(file, r.error);
       const before = this.confirmed.get(file);
       this.settle(file);
-      if ('conflict' in r) {
-        // Someone else changed the file since: theirs wins, ours is dropped, and so is
-        // what the layout learned from our edits (renamed ids, drops to place).
-        this.sidecars[file] = before;
-        this.pending = this.pending.filter((p) => p.file !== file);
-        this.forget(file);
-        if (r.text === null) this.files.delete(file);
-        else this.files.set(file, r.text);
-        if (r.version) this.versions[file] = r.version;
-        else delete this.versions[file];
-        await this.rebuild(`${file} was changed elsewhere: your last edit was not saved`);
-      } else {
-        this.publish({ ...this.state!, status: r.error });
-      }
+      // Someone else changed the file since: theirs wins, ours is dropped, and so is
+      // what the layout learned from our edits (renamed ids, drops to place).
+      this.sidecars[file] = before;
+      this.pending = this.pending.filter((p) => p.file !== file);
+      this.forget(file);
+      if (r.text === null) this.files.delete(file);
+      else this.files.set(file, r.text);
+      if (r.version) this.versions[file] = r.version;
+      else delete this.versions[file];
+      await this.rebuild(`${file} was changed elsewhere: your last edit was not saved`);
     });
   }
 
@@ -689,20 +744,21 @@ export class EditorModel {
   private saveLayout(file: string, layout: Sidecar, text: string | undefined, from: number): void {
     const json = JSON.stringify(layout);
     const path = sidecarFile(file);
-    this.enqueue(async () => {
-      if (this.saved[file] === json) return;
+    this.enqueue(path, async () => {
+      if (this.saved[file] === json) return void this.failed.delete(path);
       // Laid out for text that has changed since (a newer rebuild saves its own),
       // that isn't saved yet (the rebuild after its save saves the layout), or that the server has replaced.
       if (this.files.get(file) !== text || this.dirty.has(file) || file in this.textAhead) return;
       // Built from a layout someone else has replaced since (the rebuild their layout started saves its own).
       if ((this.replaced[file] ?? 0) !== from) return;
       const r = await this.io.write(path, JSON.stringify(layout, null, 1) + '\n', this.versions[path] ?? null, { file, version: this.versions[file] ?? null });
+      if (r.ok || 'conflict' in r) this.failed.delete(path);
       if (r.ok) {
         this.saved[file] = json;
         this.versions[path] = r.version;
         return;
       }
-      if (!('conflict' in r)) return this.publish({ ...this.state!, status: `could not save the layout of ${file}: ${r.error}` });
+      if (!('conflict' in r)) return this.fail(path, `could not save the layout of ${file}: ${r.error}`);
       // Changed elsewhere: take their layout.
       this.replaced[file] = (this.replaced[file] ?? 0) + 1;
       this.forget(file);

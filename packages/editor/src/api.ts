@@ -7,6 +7,8 @@ export interface Snapshot {
   configError?: string;
   versions: Record<string, string>;
   sidecars: Record<string, unknown>;
+  /** Where the project is on this computer. */
+  folder?: string;
 }
 
 export interface Change {
@@ -25,11 +27,26 @@ export interface LayoutFor {
   version: string | null;
 }
 
+const SILENT = 'Abstractify does not answer. Start it again.';
+
 /** This tab, so the server does not send it back its own writes. */
 const client = Math.random().toString(36).slice(2);
 
 const meta = (name: string) => document.querySelector<HTMLMetaElement>(`meta[name="abstractify-${name}"]`)?.content;
 const token = () => meta('token') ?? '';
+/** Takes the token of a server started again since, from its page: this tab goes on, with what it has not saved yet. */
+async function renewToken(): Promise<boolean> {
+  try {
+    const doc = new DOMParser().parseFromString(await (await fetch(location.pathname + location.search, { cache: 'no-store' })).text(), 'text/html');
+    const [now, project] = ['token', 'project'].map((n) => doc.querySelector<HTMLMetaElement>(`meta[name="abstractify-${n}"]`)?.content);
+    // Another project on this port now: nothing of this one may go there.
+    if (!now || now === token() || project !== projectId()) return false;
+    document.querySelector<HTMLMetaElement>('meta[name="abstractify-token"]')!.content = now;
+    return true;
+  } catch {
+    return false;
+  }
+}
 /** The project this tab shows: one server may have several open. */
 export const projectId = () => meta('project') ?? '';
 /** The server gave this page no project: it is the window that opens one. (Vite's page doesn't say: it shows the server's.) */
@@ -47,13 +64,15 @@ export async function loadSnapshot(): Promise<Snapshot> {
 /** Writes a file if it is still at `base`; a layout sidecar also only for the diagram text it names. */
 export async function writeFile(file: string, text: string, base: string | null, layoutFor?: LayoutFor): Promise<WriteResult> {
   const body = JSON.stringify({ file, text, base, ...(layoutFor ? { for: layoutFor } : {}) });
-  const res = await fetch('/api/file', {
-    method: 'PUT',
-    headers: headers(true),
-    body,
-    // A save made as the page closes (the last keys typed) still arrives; browsers allow it up to 64 KB.
-    keepalive: body.length < 60_000,
-  });
+  let res: Response;
+  // A save made as the page closes (the last keys typed) still arrives; browsers allow it up to 64 KB.
+  const put = () => fetch('/api/file', { method: 'PUT', headers: headers(true), body, keepalive: body.length < 60_000 });
+  try {
+    res = await put();
+    if (res.status === 403 && (await renewToken())) res = await put();
+  } catch {
+    return { ok: false, error: SILENT };
+  }
   try {
     return (await res.json()) as WriteResult;
   } catch {
@@ -81,9 +100,14 @@ export async function uploadImage(file: Blob & { name?: string }): Promise<{ ok:
   }
 }
 
-/** The project as one self-contained viewer page (File > Export as HTML). */
-export async function exportHtml(): Promise<{ ok: true; html: string } | { ok: false; error: string }> {
-  const res = await fetch('/api/export', { headers: headers() });
+/** The project as one self-contained viewer page (File > Export as HTML); with `include` it can be opened as a project again. */
+export async function exportHtml(include: boolean): Promise<{ ok: true; html: string } | { ok: false; error: string }> {
+  let res: Response;
+  try {
+    res = await fetch(`/api/export${include ? '?include=project' : ''}`, { headers: headers() });
+  } catch {
+    return { ok: false, error: SILENT };
+  }
   if (res.ok) return { ok: true, html: await res.text() };
   try {
     return { ok: false, error: ((await res.json()) as { error?: string }).error ?? `error ${res.status}` };
@@ -115,18 +139,25 @@ export async function removeFile(file: string, base: string): Promise<WriteResul
  * Returns a function that stops listening.
  */
 export function watchChanges(onChange: (c: Change) => void, onStatus: (connected: boolean, reconnected: boolean) => void): () => void {
-  const es = new EventSource(`/api/events?token=${encodeURIComponent(token())}&project=${projectId()}&client=${client}`);
+  let es: EventSource;
   let lost = false;
-  es.onopen = () => {
-    onStatus(true, lost);
-    lost = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const connect = () => {
+    es = new EventSource(`/api/events?token=${encodeURIComponent(token())}&project=${projectId()}&client=${client}`);
+    es.onopen = () => {
+      onStatus(true, lost);
+      lost = false;
+    };
+    es.onerror = () => {
+      lost = true;
+      onStatus(false, false);
+      // Refused, not only lost: a server started again has a new token.
+      if (es.readyState === EventSource.CLOSED) timer = setTimeout(() => void renewToken().then(connect), 2000);
+    };
+    es.onmessage = (e) => onChange(JSON.parse(e.data as string) as Change);
   };
-  es.onerror = () => {
-    lost = true;
-    onStatus(false, false);
-  };
-  es.onmessage = (e) => onChange(JSON.parse(e.data as string) as Change);
-  return () => es.close();
+  connect();
+  return () => (clearTimeout(timer), es.close());
 }
 
 /** Tells the server this tab is there while it shows no project, so the program does not stop under it. */
@@ -161,13 +192,17 @@ async function post<T>(path: string, body: unknown): Promise<T | { ok: false; er
     const res = await fetch(path, { method: 'POST', headers: headers(true), body: JSON.stringify(body) });
     return (await res.json()) as T;
   } catch {
-    return { ok: false, error: 'Abstractify does not answer. Start it again.' };
+    return { ok: false, error: SILENT };
   }
 }
 /** Checks the folder and gives the id of its project. */
 export const openProject = (folder: string) => post<{ ok: true; id: string }>('/api/open', { folder });
 /** Creates a project whose first page is `text`; `exists` when the folder already holds one. */
 export const createProject = (name: string, folder: string, text: string) => post<{ ok: true; id: string }>('/api/create', { name, folder, text });
+/** Creates a project from what an HTML export holds (see shared.ts). */
+export const unpackProject = (folder: string, from: { name: string; root: string; files: Record<string, string>; images: Record<string, string> }) => post<{ ok: true; id: string }>('/api/unpack', { ...from, folder });
+/** Opens this project's folder in the system's file manager. */
+export const showFolder = () => post<{ ok: true }>('/api/show', {});
 /** The system's own folder window; `folder: null` when it was cancelled. */
 export const browseFolder = (start: string) => post<{ ok: true; folder: string | null }>('/api/browse', { start });
 
