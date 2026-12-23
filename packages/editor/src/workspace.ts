@@ -42,6 +42,8 @@ export interface Workspace extends ModelState {
   /** Takes back the last change, canvas or text; returns what was undone. */
   undo(): { file: string; label: string } | undefined;
   redo(): { file: string; label: string } | undefined;
+  /** Resolves once every change is saved: before another project takes this tab. */
+  saved(): Promise<void>;
 }
 
 /**
@@ -119,6 +121,7 @@ export function useWorkspace(): { ws?: Workspace; error?: string } {
       removePage: (file) => m.removePage(file),
       undo: () => m.undo(),
       redo: () => m.redo(),
+      saved: () => m.flush(),
     },
   };
 }

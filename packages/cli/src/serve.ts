@@ -1,8 +1,11 @@
 import { randomBytes } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import { posix, resolve } from 'node:path';
+import { existsSync, statSync } from 'node:fs';
+import { join, posix, resolve } from 'node:path';
 import { editorFiles, viewerTemplate, type EditorFiles } from './assets.js';
+import { chooseFolder, type ChooseFolder } from './choose-folder.js';
 import { bundleProject, console_, renderHtml, type Output } from './commands.js';
+import { createProject, findProject, projectId, Recent } from './projects.js';
 import { Workspace, type Change } from './workspace.js';
 
 /**
@@ -20,6 +23,17 @@ import { Workspace, type Change } from './workspace.js';
  *   GET  /api/image?file=images/x.png  a picture of the project (the token in the query, as for an <img>)
  *   GET  /api/events   server-sent events: files changed by someone else
  *
+ * These are about one project: the one `x-abstractify-project` (or `project` in
+ * the query) names, or `dir`. One server can have several open, each in its own
+ * browser tab (`/?p=<id>`), so a tab never writes into another one's project.
+ * Without `dir` and `p` the page is the empty window that opens or creates one:
+ *   GET  /api/projects the recent projects, and where a new one would go
+ *   GET  /api/preview  a project laid out for the Open window's picture; nothing is written
+ *   POST /api/open     `{ folder }`: checks it and answers the project's `{ id }`
+ *   POST /api/create   `{ name, folder, text }`: a new project, in a new or empty folder only
+ *   POST /api/browse   `{ start }`: the system's own folder window; answers `{ folder }`
+ *   GET  /api/hello    says this is Abstractify (no token: a second start looks for the first)
+ *
  * It listens on loopback only: anyone who can reach the port could fetch the
  * page and with it the token, so binding to a network address is refused. A web page from another site must not be
  * able to read or write the project: requests whose Host is not this server
@@ -27,25 +41,84 @@ import { Workspace, type Change } from './workspace.js';
  * be JSON (which a cross-site form cannot send without a preflight). Every API
  * call also carries a token that only the page this server served knows.
  */
-export async function serve(dir: string, opts: { port: number; host: string; editorDir?: string }, io: Output = console_): Promise<Server> {
+export interface ServeOptions {
+  port: number;
+  host: string;
+  editorDir?: string | undefined;
+  /** The recent projects; kept in memory only unless given. */
+  recent?: Recent | undefined;
+  choose?: ChooseFolder | undefined;
+  /** Called once no editor tab has been open for `ms`. */
+  idle?: { ms: number; stop: () => void } | undefined;
+}
+
+interface OpenProject {
+  id: string;
+  ws: Workspace;
+  /** Open event streams, with the id of the editor tab each belongs to. */
+  clients: Map<ServerResponse, string>;
+  closing?: NodeJS.Timeout | undefined;
+}
+
+/** A project no tab shows any more is let go of after this: a watched folder can't be renamed or deleted on Windows. */
+const LET_GO_MS = 30_000;
+
+export async function serve(dir: string | undefined, opts: ServeOptions, io: Output = console_): Promise<Server> {
   if (!LOOPBACK.has(opts.host)) {
     throw new Error(`refusing to serve on ${opts.host}: the editor can write the project's files, so it only listens on this computer (127.0.0.1, localhost or ::1)`);
   }
-  const ws = new Workspace(dir);
   const token = randomBytes(18).toString('base64url');
   const assets = editorFiles(opts.editorDir);
-  /** Open event streams, with the id of the editor tab each belongs to. */
-  const clients = new Map<ServerResponse, string>();
-  const send = (c: Change) => {
-    for (const [res, id] of clients) if (!c.by || c.by !== id) res.write(`data: ${JSON.stringify(c)}\n\n`);
+  const recent = opts.recent ?? new Recent();
+  const choose = opts.choose ?? chooseFolder;
+  const open = new Map<string, OpenProject>();
+  /** Folders opened here, by id: a tab finds its project again after it was let go of. */
+  const folders = new Map<string, string>();
+  const folderOf = (id: string) => folders.get(id) ?? recent.find(id);
+
+  const openProject = (folder: string): OpenProject => {
+    const id = projectId(folder);
+    const had = open.get(id);
+    if (had) return had;
+    const ws = new Workspace(folder);
+    const p: OpenProject = { id, ws, clients: new Map() };
+    ws.watch(
+      (c) => {
+        io.out(`${c.file} changed on disk`);
+        send(p, c);
+      },
+      (e) => io.err(`watching the project failed: ${e.message}`),
+    );
+    folders.set(id, folder);
+    open.set(id, p);
+    return p;
   };
-  ws.watch(
-    (c) => {
-      io.out(`${c.file} changed on disk`);
-      send(c);
-    },
-    (e) => io.err(`watching the project failed: ${e.message}`),
-  );
+  const send = (p: OpenProject, c: Change) => {
+    for (const [res, id] of p.clients) if (!c.by || c.by !== id) res.write(`data: ${JSON.stringify(c)}\n\n`);
+  };
+  const main = dir === undefined ? undefined : openProject(resolve(dir));
+  const closeAll = () => {
+    clearTimeout(idleTimer);
+    for (const p of open.values()) (clearTimeout(p.closing), p.ws.close());
+    open.clear();
+  };
+  /** The project a request is about, if there is one and its folder is still there. */
+  const projectOf = (req: IncomingMessage, url: URL): OpenProject | undefined => {
+    const id = req.headers['x-abstractify-project'] ?? url.searchParams.get('project');
+    if (!id) return main;
+    const had = open.get(String(id));
+    if (had) return had;
+    const folder = folderOf(String(id));
+    return folder && existsSync(folder) ? openProject(folder) : undefined;
+  };
+
+  // The tabs open, on a project or on the empty window; with none left for a while, the program may stop.
+  let tabs = 0;
+  let idleTimer: NodeJS.Timeout | undefined;
+  const waitIdle = () => {
+    clearTimeout(idleTimer);
+    if (opts.idle && !tabs) idleTimer = setTimeout(opts.idle.stop, opts.idle.ms);
+  };
 
   const server = createServer((req, res) => {
     void handle(req, res).catch((e: unknown) => {
@@ -62,16 +135,66 @@ export async function serve(dir: string, opts: { port: number; host: string; edi
     if (origin && origin !== `http://${req.headers.host}`) return void res.writeHead(403).end('forbidden origin');
     for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.setHeader(k, v);
     const url = new URL(req.url ?? '/', 'http://x');
+    if (url.pathname === '/api/hello' && req.method === 'GET') return json(res, 200, { app: 'abstractify' });
     // EventSource cannot set headers: the event stream takes the token in the query.
     if (url.pathname.startsWith('/api/') && (req.headers['x-abstractify-token'] ?? url.searchParams.get('token')) !== token) return json(res, 403, { error: 'missing or wrong token' });
 
-    if (url.pathname === '/api/project' && req.method === 'GET') return json(res, 200, ws.snapshot());
+    if (!url.pathname.startsWith('/api/')) {
+      if (req.method !== 'GET') return void res.writeHead(405).end();
+      const asked = url.searchParams.get('p');
+      const folder = asked ? folderOf(asked) : undefined;
+      return staticFile(res, assets, url.pathname, { token, project: asked ? (folder && existsSync(folder) ? asked : '') : (main?.id ?? '') });
+    }
+
+    if (url.pathname === '/api/projects' && req.method === 'GET') return json(res, 200, { recent: recent.projects(), parent: recent.parent() });
+    if (['/api/open', '/api/create', '/api/browse'].includes(url.pathname) && req.method === 'POST') {
+      if (!/^application\/json\b/.test(req.headers['content-type'] ?? '')) return json(res, 415, { error: 'send JSON' });
+      let msg: Record<string, unknown>;
+      try {
+        msg = Object(JSON.parse(await readBody(req, 1024 * 1024))) as typeof msg;
+      } catch {
+        return json(res, 400, { error: 'invalid JSON' });
+      }
+      const text = (k: string) => (typeof msg[k] === 'string' ? (msg[k] as string) : '');
+      if (url.pathname === '/api/browse') {
+        const r = await choose(text('start'));
+        return json(res, 200, r);
+      }
+      const r = url.pathname === '/api/open' ? findProject(text('folder')) : createProject(text('name'), text('folder'), text('text'));
+      if (!r.ok) return json(res, 400, r);
+      recent.add(r.folder);
+      const id = projectId(r.folder);
+      folders.set(id, r.folder);
+      return json(res, 200, { ok: true, id });
+    }
+    const p = projectOf(req, url);
     if (url.pathname === '/api/events' && req.method === 'GET') {
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
       res.write(': connected\n\n');
-      clients.set(res, url.searchParams.get('client') ?? '');
-      req.on('close', () => clients.delete(res));
+      tabs++;
+      clearTimeout(idleTimer);
+      if (p) {
+        clearTimeout(p.closing);
+        p.clients.set(res, url.searchParams.get('client') ?? '');
+      }
+      req.on('close', () => {
+        tabs--;
+        if (server.listening) waitIdle();
+        if (!p) return;
+        p.clients.delete(res);
+        if (p === main || p.clients.size || !server.listening) return;
+        clearTimeout(p.closing);
+        p.closing = setTimeout(() => (p.ws.close(), open.delete(p.id)), LET_GO_MS);
+      });
       return;
+    }
+    if (!p) return json(res, 404, { error: 'This project is not there any more.' });
+    const { ws } = p;
+    if (url.pathname === '/api/project' && req.method === 'GET') return json(res, 200, ws.snapshot());
+    if (url.pathname === '/api/preview' && req.method === 'GET') {
+      const { project, bundle } = await bundleProject(ws.root, { write: false });
+      const changed = Math.max(0, ...project.diagrams.map((d) => statSync(join(ws.root, d.file), { throwIfNoEntry: false })?.mtimeMs ?? 0));
+      return json(res, 200, { bundle, changed });
     }
     if (url.pathname === '/api/file' && req.method === 'PUT') {
       if (!/^application\/json\b/.test(req.headers['content-type'] ?? '')) return json(res, 415, { error: 'send JSON' });
@@ -97,7 +220,7 @@ export async function serve(dir: string, opts: { port: number; host: string; edi
         return json(res, 500, { ok: false, error: `could not write ${msg.file}: ${e instanceof Error ? e.message : String(e)}` });
       }
       // Other tabs hear about it; the tab that wrote it already knows.
-      if (r.ok) send({ file: msg.file, text: msg.text, version: r.version, by: String(req.headers['x-abstractify-client'] ?? '') || 'unknown' });
+      if (r.ok) send(p, { file: msg.file, text: msg.text, version: r.version, by: String(req.headers['x-abstractify-client'] ?? '') || 'unknown' });
       return json(res, r.ok ? 200 : 'conflict' in r ? 409 : 400, r);
     }
     if (url.pathname === '/api/file' && req.method === 'DELETE') {
@@ -115,7 +238,7 @@ export async function serve(dir: string, opts: { port: number; host: string; edi
       } catch (e) {
         return json(res, 500, { ok: false, error: `could not delete ${msg.file}: ${e instanceof Error ? e.message : String(e)}` });
       }
-      if (r.ok) send({ file: msg.file, text: null, version: null, by: String(req.headers['x-abstractify-client'] ?? '') || 'unknown' });
+      if (r.ok) send(p, { file: msg.file, text: null, version: null, by: String(req.headers['x-abstractify-client'] ?? '') || 'unknown' });
       return json(res, r.ok ? 200 : 'conflict' in r ? 409 : 400, r);
     }
     if (url.pathname === '/api/image' && req.method === 'PUT') {
@@ -133,7 +256,7 @@ export async function serve(dir: string, opts: { port: number; host: string; edi
     if (url.pathname === '/api/export' && req.method === 'GET') {
       let html: string;
       try {
-        html = renderHtml(viewerTemplate(), (await bundleProject(resolve(dir), { write: false })).bundle);
+        html = renderHtml(viewerTemplate(), (await bundleProject(ws.root, { write: false })).bundle);
       } catch (e) {
         return json(res, 500, { error: e instanceof Error ? e.message : String(e) });
       }
@@ -147,20 +270,19 @@ export async function serve(dir: string, opts: { port: number; host: string; edi
       res.writeHead(200, { 'content-type': img.type, 'cache-control': 'no-cache', ...(img.type === 'image/svg+xml' ? { 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox" } : {}) });
       return void res.end(img.bytes);
     }
-    if (url.pathname.startsWith('/api/')) return json(res, 404, { error: 'not found' });
-    if (req.method !== 'GET') return void res.writeHead(405).end();
-    return staticFile(res, assets, url.pathname, token);
+    return json(res, 404, { error: 'not found' });
   };
 
   try {
     await new Promise<void>((ok, fail) => server.once('error', fail).listen(opts.port, opts.host, ok));
   } catch (e) {
-    ws.close();
+    closeAll();
     throw e;
   }
   const port = (server.address() as { port: number }).port;
-  io.out(`editing ${ws.root} at http://${opts.host === '0.0.0.0' ? 'localhost' : opts.host}:${port}/ (Ctrl+C to stop)`);
-  server.on('close', () => ws.close());
+  io.out(`${main ? `editing ${main.ws.root}` : 'Abstractify'} at http://${opts.host === '0.0.0.0' ? 'localhost' : opts.host}:${port}/ (Ctrl+C to stop)`);
+  server.on('close', closeAll);
+  waitIdle();
   return server;
 }
 
@@ -213,7 +335,7 @@ const TYPES: Record<string, string> = {
   '.png': 'image/png',
 };
 
-function staticFile(res: ServerResponse, files: EditorFiles, path: string, token: string): void {
+function staticFile(res: ServerResponse, files: EditorFiles, path: string, page: { token: string; project: string }): void {
   let rel: string;
   try {
     rel = posix.normalize(decodeURIComponent(path).replaceAll('\\', '/')).replace(/^\/+/, '');
@@ -227,6 +349,6 @@ function staticFile(res: ServerResponse, files: EditorFiles, path: string, token
   if (!body) return void res.writeHead(500).end('The editor is not built. Run `pnpm --filter @abstractify/editor build` first.');
   const immutable = /(^|\/)assets\//.test(rel);
   res.writeHead(200, { 'content-type': TYPES[posix.extname(rel)] ?? 'application/octet-stream', 'cache-control': immutable ? 'public, max-age=31536000, immutable' : 'no-store' });
-  if (rel === 'index.html') return void res.end(body.toString('utf8').replace('</head>', () => `<meta name="abstractify-token" content="${token}"></head>`));
+  if (rel === 'index.html') return void res.end(body.toString('utf8').replace('</head>', () => `<meta name="abstractify-token" content="${page.token}"><meta name="abstractify-project" content="${page.project}"></head>`));
   res.end(body);
 }

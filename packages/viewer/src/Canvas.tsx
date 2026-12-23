@@ -649,7 +649,9 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
     // In the editor: room for the tools (or a message) at the top, and for the open/close button outside a container's top right corner.
     const padding = editing || onStatus ? ({ top: '72px', right: '40px', bottom: 0.06, left: 0.06 } as const) : 0.06;
     if (v.nodes.length) void flow.fitView({ padding, maxZoom: spotlight ? PRESENT_ZOOM : 1.1, duration });
-    else void flow.fitBounds({ x: 0, y: 0, width: v.width, height: v.height }, { padding: 0.06 });
+    else if (v.width && v.height) void flow.fitBounds({ x: 0, y: 0, width: v.width, height: v.height }, { padding: 0.06 });
+    // Nothing to fit: at its actual size, so the first shape is as large as any other.
+    else void flow.setViewport({ x: 0, y: 0, zoom: 1 });
   };
   /** Presenting: centres what the step lights, with room around it, never smaller than the whole level fits. */
   const showSpot = (duration = 0) => {
@@ -903,7 +905,8 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
         zoomOnPinch={interactive}
         zoomOnDoubleClick={false}
         preventScrolling={interactive && wheelZoom}
-        minZoom={0.1}
+        // A picture shows all of a large drawing, however small.
+        minZoom={interactive ? 0.1 : 0.01}
         maxZoom={3}
         proOptions={{ hideAttribution: true }}
         onPaneClick={() => (actions?.select(undefined), editing?.selectEdge(undefined), editing?.selectArrow(undefined))}

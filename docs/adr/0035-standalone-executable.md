@@ -7,6 +7,7 @@ People who only want to use Abstractify should not need Node, pnpm and a checkou
 - **Each system builds its own**, as the copy of Node is the builder's. There is no cross-building.
 - **It is tried, not just built:** `try-executable.mjs` runs it alone in an empty folder with an empty `PATH`: check, export, guide, and every file of the editor compared with the original.
 - **Only on a version tag** (`v*`), the user's choice (2026-12-23): building on every push is too much. `.github/workflows/release.yml` runs the type check and all tests on both systems first, and publishes only if both pass. A tag with a dash (`v0.3.0-m3`) becomes a test version.
+- Next to it on Windows is `Abstractify.exe`, the app's icon ([ADR-0036](./0036-start-window.md)).
 
 ## Consequences
 

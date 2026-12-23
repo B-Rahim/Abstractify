@@ -37,7 +37,7 @@ jobs:
         working-directory: packages/cli/out
         run: |
           name="abstractify-$GITHUB_REF_NAME-${{ matrix.name }}"
-          if [ "$RUNNER_OS" = Windows ]; then 7z a "$name.zip" abstract.exe; else tar -czf "$name.tar.gz" abstract; fi
+          if [ "$RUNNER_OS" = Windows ]; then 7z a "$name.zip" Abstractify.exe abstract.exe; else tar -czf "$name.tar.gz" abstract; fi
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.name }}
