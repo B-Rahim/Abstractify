@@ -5,7 +5,9 @@ import { join, posix, resolve } from 'node:path';
 import { editorFiles, viewerTemplate, type EditorFiles } from './assets.js';
 import { chooseFolder, type ChooseFolder } from './choose-folder.js';
 import { bundleProject, console_, renderHtml, type Output } from './commands.js';
-import { createProject, findProject, projectId, Recent } from './projects.js';
+import { projectScript } from './embed.js';
+import { createProject, findProject, projectId, Recent, unpackProject } from './projects.js';
+import { showFolder, type ShowFolder } from './show-folder.js';
 import { Workspace, type Change } from './workspace.js';
 
 /**
@@ -19,7 +21,9 @@ import { Workspace, type Change } from './workspace.js';
  *                      409 with the current text otherwise
  *   DELETE /api/file   `{ file, base }`: delete a page (and its layout) if it is still at `base`
  *   PUT  /api/image    `{ name, data }` (base64): save a picture in `images/`; answers `{ file }`
- *   GET  /api/export   the project as one self-contained viewer page (File > Export as HTML), as `abstractify export` writes it
+ *   GET  /api/export   the project as one self-contained viewer page (File > Export as HTML), as `abstractify export` writes it;
+ *                      with `?include=project` the project itself is in it too (ADR-0037)
+ *   POST /api/show     opens the project's folder in the system's file manager
  *   GET  /api/image?file=images/x.png  a picture of the project (the token in the query, as for an <img>)
  *   GET  /api/events   server-sent events: files changed by someone else
  *
@@ -31,6 +35,7 @@ import { Workspace, type Change } from './workspace.js';
  *   GET  /api/preview  a project laid out for the Open window's picture; nothing is written
  *   POST /api/open     `{ folder }`: checks it and answers the project's `{ id }`
  *   POST /api/create   `{ name, folder, text }`: a new project, in a new or empty folder only
+ *   POST /api/unpack   `{ folder, name, root, files, images }`: a new project from an HTML export, in a new or empty folder only
  *   POST /api/browse   `{ start }`: the system's own folder window; answers `{ folder }`
  *   GET  /api/hello    says this is Abstractify (no token: a second start looks for the first)
  *
@@ -48,6 +53,7 @@ export interface ServeOptions {
   /** The recent projects; kept in memory only unless given. */
   recent?: Recent | undefined;
   choose?: ChooseFolder | undefined;
+  show?: ShowFolder | undefined;
   /** Called once no editor tab has been open for `ms`. */
   idle?: { ms: number; stop: () => void } | undefined;
 }
@@ -147,11 +153,11 @@ export async function serve(dir: string | undefined, opts: ServeOptions, io: Out
     }
 
     if (url.pathname === '/api/projects' && req.method === 'GET') return json(res, 200, { recent: recent.projects(), parent: recent.parent() });
-    if (['/api/open', '/api/create', '/api/browse'].includes(url.pathname) && req.method === 'POST') {
+    if (['/api/open', '/api/create', '/api/unpack', '/api/browse'].includes(url.pathname) && req.method === 'POST') {
       if (!/^application\/json\b/.test(req.headers['content-type'] ?? '')) return json(res, 415, { error: 'send JSON' });
       let msg: Record<string, unknown>;
       try {
-        msg = Object(JSON.parse(await readBody(req, 1024 * 1024))) as typeof msg;
+        msg = Object(JSON.parse(await readBody(req, url.pathname === '/api/unpack' ? 256 * 1024 * 1024 : 1024 * 1024))) as typeof msg;
       } catch {
         return json(res, 400, { error: 'invalid JSON' });
       }
@@ -160,7 +166,12 @@ export async function serve(dir: string | undefined, opts: ServeOptions, io: Out
         const r = await choose(text('start'));
         return json(res, 200, r);
       }
-      const r = url.pathname === '/api/open' ? findProject(text('folder')) : createProject(text('name'), text('folder'), text('text'));
+      const r =
+        url.pathname === '/api/open'
+          ? findProject(text('folder'))
+          : url.pathname === '/api/unpack'
+            ? unpackProject(text('folder'), { name: text('name') || 'project', root: text('root') || 'main.abs', files: Object(msg.files ?? {}), images: Object(msg.images ?? {}) })
+            : createProject(text('name'), text('folder'), text('text'));
       if (!r.ok) return json(res, 400, r);
       recent.add(r.folder);
       const id = projectId(r.folder);
@@ -191,6 +202,9 @@ export async function serve(dir: string | undefined, opts: ServeOptions, io: Out
     if (!p) return json(res, 404, { error: 'This project is not there any more.' });
     const { ws } = p;
     if (url.pathname === '/api/project' && req.method === 'GET') return json(res, 200, ws.snapshot());
+    if (url.pathname === '/api/show' && req.method === 'POST') {
+      return (await (opts.show ?? showFolder)(ws.root)) ? json(res, 200, { ok: true }) : json(res, 500, { ok: false, error: `The folder could not be opened. It is ${ws.root}` });
+    }
     if (url.pathname === '/api/preview' && req.method === 'GET') {
       const { project, bundle } = await bundleProject(ws.root, { write: false });
       const changed = Math.max(0, ...project.diagrams.map((d) => statSync(join(ws.root, d.file), { throwIfNoEntry: false })?.mtimeMs ?? 0));
@@ -256,7 +270,7 @@ export async function serve(dir: string | undefined, opts: ServeOptions, io: Out
     if (url.pathname === '/api/export' && req.method === 'GET') {
       let html: string;
       try {
-        html = renderHtml(viewerTemplate(), (await bundleProject(ws.root, { write: false })).bundle);
+        html = renderHtml(viewerTemplate(), (await bundleProject(ws.root, { write: false })).bundle, url.searchParams.get('include') === 'project' ? projectScript(ws.root) : '');
       } catch (e) {
         return json(res, 500, { error: e instanceof Error ? e.message : String(e) });
       }

@@ -1,5 +1,7 @@
 import type { CanvasHandle, CanvasStatus } from '@abstractify/viewer/canvas';
 import { useSyncExternalStore } from 'react';
+import type { ModelState } from './model';
+import { SaveState, type Note } from './saving';
 
 /** Where the canvas puts its zoom, grid and pointer for the status bar to read: only the bar is redrawn as they change. */
 export interface StatusStore {
@@ -36,13 +38,14 @@ export function ProblemsButton({ errors, onClick }: { errors: number; onClick?: 
 }
 
 /**
- * The row at the bottom (Altium, Office): the pointer, the grid and the
- * selection on the left; saving, problems, the DSL text and the zoom on the right.
+ * The row at the bottom (Altium, Office): saving, the pointer, the grid and the
+ * selection on the left; the last action, problems, the DSL text and the zoom on the right.
  */
-export function StatusBar({ store, canvas, selected, live, status, errors, dsl, onProblems, onDsl }: { store: StatusStore; canvas: { current: CanvasHandle | undefined }; selected: number; live: boolean; status: string; errors: number; dsl: boolean; onProblems: () => void; onDsl: () => void }) {
+export function StatusBar({ store, canvas, selected, live, status, save, note, errors, dsl, onProblems, onDsl }: { store: StatusStore; canvas: { current: CanvasHandle | undefined }; selected: number; live: boolean; status: string; save: ModelState['save']; note: Note | undefined; errors: number; dsl: boolean; onProblems: () => void; onDsl: () => void }) {
   const { zoom, grid, at } = useSyncExternalStore(store.subscribe, store.get);
   return (
     <footer className="statusbar" aria-label="Status">
+      <SaveState save={save} note={note} />
       <span className="s-at">
         {at && (
           <>
@@ -54,8 +57,8 @@ export function StatusBar({ store, canvas, selected, live, status, errors, dsl, 
       <span className="s-grid">{grid ? `Grid ${grid}` : 'Grid off'}</span>
       {selected > 0 && <span>{selected} selected</span>}
       <span className="s-gap" />
-      <span className={`s-saved${live ? '' : ' offline'}`} role="status" title={`${live ? 'Following changes on disk' : 'Not connected to `abstractify serve`'}: ${status}`}>
-        <span className="status-text">{live || /reload/.test(status) ? status : 'offline'}</span>
+      <span className={`s-last${live ? '' : ' offline'}`} role="status" title={`${live ? 'Following changes on disk' : 'Not connected to `abstractify serve`'}: ${status}`}>
+        <span className="status-text">{live || /reload/.test(status) ? (status === 'loaded' ? '' : status) : 'offline'}</span>
       </span>
       <ProblemsButton errors={errors} onClick={onProblems} />
       <button className={dsl ? 'on' : undefined} title="Show the DSL text (Ctrl+J)" aria-pressed={dsl} onClick={onDsl}>

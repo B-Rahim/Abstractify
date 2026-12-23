@@ -82,7 +82,8 @@ program
   .description('write a self-contained HTML viewer')
   .argument('[dir]', 'project folder', '.')
   .option('-o, --output <file>', 'output file (default: <dir>/out/index.html)')
-  .action(async (dir: string, opts: { output?: string }) => {
+  .option('--include-project', 'put the project itself inside too, so Abstractify can open the file and edit a copy')
+  .action(async (dir: string, opts: { output?: string; includeProject?: boolean }) => {
     process.exitCode = await exportHtml(dir, opts);
   });
 

@@ -12,10 +12,11 @@ import { ProblemsButton } from './StatusBar';
 import { pageText } from './page-kinds';
 import { NewPageDialog } from './Pages';
 import { useProjectMenu } from './projects';
+import { SaveState, useSaving } from './saving';
 import { useWorkspace, type Workspace } from './workspace';
 
 /** The editor's frame, greyed out: what is there once a page is. Its File menu opens and creates projects. */
-function Shell({ file, note, errors, status }: { file: Menu['items']; note: ReactNode; errors?: number; status?: string }) {
+function Shell({ file, note, errors, status }: { file: Menu['items']; note: ReactNode; errors?: number; status?: ReactNode }) {
   const [dark, setDark] = useState(isDark);
   const [sheet, setSheetState] = useState(getSheet);
   useEffect(() => onThemeChange(() => setDark(isDark())), []);
@@ -56,7 +57,7 @@ function Shell({ file, note, errors, status }: { file: Menu['items']; note: Reac
         </aside>
       </div>
       <footer className="statusbar">
-        {status && <span>{status}</span>}
+        {status}
         <span className="s-gap" />
         {errors !== undefined && <ProblemsButton errors={errors} />}
       </footer>
@@ -72,7 +73,7 @@ function StartWindow() {
     <>
       <Shell
         file={() => projects.items}
-        status="No project open"
+        status={<span>No project open</span>}
         note={
           <>
             <b>No project is open.</b> <button onClick={() => projects.ask('open')}>Open project…</button> <button onClick={() => projects.ask('new')}>New project…</button>
@@ -94,12 +95,14 @@ function EmptyProject({ ws }: { ws: Workspace }) {
   const problems = ws.diagnostics.filter((d) => d.severity === 'error' && d.code !== 'missing-root');
   const canCreate = !ws.fileNames().includes(root);
   const [asking, setAsking] = useState(canCreate);
-  const projects = useProjectMenu(ws.saved);
+  const saving = useSaving(ws);
+  const projects = useProjectMenu(saving.current);
   return (
     <>
       <Shell
         file={() => [...projects.items, 'separator', { label: 'New page…', disabled: !canCreate, run: () => setAsking(true) }]}
         errors={problems.length}
+        status={<SaveState save={ws.save} note={saving.note} />}
         note={
           <>
             <b>This project has no diagrams yet.</b>

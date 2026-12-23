@@ -238,7 +238,7 @@ A single self-contained HTML file, read-only, rendered by the same components as
 
 ### Tech stack and architecture
 
-- **TypeScript everywhere** ([ADR-0013](./adr/0013-typescript-everywhere.md)), distributed via npm and as a standalone executable ([ADR-0035](./adr/0035-standalone-executable.md)), which starts as an app ([ADR-0036](./adr/0036-start-window.md)).
+- **TypeScript everywhere** ([ADR-0013](./adr/0013-typescript-everywhere.md)), distributed via npm and as a standalone executable ([ADR-0035](./adr/0035-standalone-executable.md)), which starts as an app ([ADR-0036](./adr/0036-start-window.md)). An HTML export can carry the project ([ADR-0037](./adr/0037-save-and-share.md)).
 - **Langium** for the parser, formatter and language server, with custom error messages ([ADR-0014](./adr/0014-langium-for-the-dsl.md)).
 - **ELK (elkjs)** for layout of nested containers and ports ([ADR-0015](./adr/0015-elk-for-layout.md)).
 - **React + React Flow** for rendering, shared by editor and viewer, and **Monaco** for the DSL panel ([ADR-0016](./adr/0016-react-flow-shared-renderer.md)).

@@ -102,7 +102,7 @@
   .explorer, .properties { display: none; }
 }
 @media (max-width: 700px) {
-  .editor .search > kbd, .statusbar .s-at, .statusbar .s-grid, .statusbar .s-saved { display: none; }
+  .editor .search > kbd, .statusbar .s-at, .statusbar .s-grid, .statusbar .s-last { display: none; }
 }
 
 /* ---------------------------------------------------------------- canvas editing */
@@ -365,9 +365,12 @@ button.level:hover, .level-up:hover:not(:disabled) { background: var(--hover); c
 .statusbar > * { display: inline-flex; align-items: center; flex: none; gap: 6px; padding: 0 10px; }
 .statusbar .s-at { min-width: 116px; gap: 10px; font-variant-numeric: tabular-nums; }
 .statusbar .s-gap { flex: 1 1 0; padding: 0; }
-.statusbar .s-saved { flex: 0 1 auto; min-width: 0; }
+.statusbar .s-last { flex: 0 1 auto; min-width: 0; }
+.statusbar .s-save { flex: 0 1 auto; min-width: 116px; }
+.statusbar .s-save.note { color: var(--accent); }
+.statusbar .s-save.bad { background: var(--danger); color: #fff; }
 .status-text { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.statusbar .s-saved.offline, .statusbar .s-problems.bad { background: var(--danger); color: #fff; }
+.statusbar .s-last.offline, .statusbar .s-problems.bad { background: var(--danger); color: #fff; }
 .statusbar button { border: 0; border-radius: 0; background: none; cursor: pointer; }
 .statusbar button:hover:not(:disabled) { background: var(--hover); color: var(--bar-ink); }
 .statusbar .s-problems.bad:hover { background: color-mix(in srgb, var(--danger) 85%, #000); color: #fff; }
@@ -432,6 +435,15 @@ button.level:hover, .level-up:hover:not(:disabled) { background: var(--hover); c
 .project-preview dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; margin: 10px 0 0; }
 .project-preview dt { color: var(--muted); text-align: right; }
 .project-preview dd { margin: 0; overflow-wrap: anywhere; }
+/* Export as HTML, and a project from such a file. */
+.dialog.export-html, .dialog.shared-project { width: min(460px, 100%); }
+.dialog p.dialog-note { margin: 0; color: var(--muted); }
+.shared-project p.dialog-note { margin-top: 2px; }
+.shared-project .project-preview dl { justify-content: center; grid-template-columns: auto auto; }
+.dialog-tick { display: flex; align-items: flex-start; gap: 8px; margin-top: 14px; padding: 10px 12px; background: var(--field); border: 1px solid var(--line); border-radius: 3px; line-height: 1.45; cursor: pointer; }
+.dialog-tick input { flex: none; width: 14px; height: 14px; margin: 2px 0 0; accent-color: var(--accent); }
+.dialog-tick b { font-weight: 600; }
+.dialog-tick small { display: block; font-size: 11px; color: var(--muted); }
 /* A menu item that opens a menu beside it. */
 .context-menu button .chevron { margin: 0 2px 0 16px; }
 .context-menu button.active .chevron { border-color: var(--accent-ink); }
