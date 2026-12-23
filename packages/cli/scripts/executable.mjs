@@ -52,6 +52,11 @@ chmodSync(exe, 0o755);
 if (process.platform === 'win32') writeFileSync(exe, withoutSignature(readFileSync(exe)));
 const postject = createRequire(import.meta.url).resolve('postject/dist/cli.js');
 execFileSync(process.execPath, [postject, exe, 'NODE_SEA_BLOB', blob, '--sentinel-fuse', 'NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2'], { stdio: 'inherit' });
+if (process.platform === 'win32') {
+  // The app's icon: a few KB that start abstract.exe without a terminal. The compiler is part of Windows.
+  const csc = join(process.env.SystemRoot, 'Microsoft.NET/Framework64/v4.0.30319/csc.exe');
+  execFileSync(csc, ['/nologo', '/target:winexe', '/optimize', '/reference:System.Windows.Forms.dll', `/out:${join(out, 'Abstractify.exe')}`, join(cli, 'launcher/Abstractify.cs')], { stdio: 'inherit' });
+}
 rmSync(work, { recursive: true });
 console.log(`built ${exe} (${version}, ${Math.round(readFileSync(exe).length / 1e6)} MB)`);
 

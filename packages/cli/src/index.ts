@@ -2,7 +2,9 @@
 import { Command } from 'commander';
 import { guideText } from './assets.js';
 import { check, exportHtml, fmt } from './commands.js';
-import { edit, view } from './open.js';
+import { join } from 'node:path';
+import { edit, start, startApart, view } from './open.js';
+import { homeDir, Recent } from './projects.js';
 import { serve } from './serve.js';
 
 /** Set in the standalone executable, from the release's tag. */
@@ -26,7 +28,20 @@ program
   .option('--no-open', 'do not open the browser')
   .action(async (dir: string, opts: { port?: string; open: boolean }) => {
     try {
-      await edit(dir, { port: opts.port === undefined ? undefined : Number(opts.port), open: opts.open });
+      await edit(dir, { port: opts.port === undefined ? undefined : Number(opts.port), open: opts.open, recent: new Recent(join(homeDir(), 'recent.json')) });
+    } catch (e) {
+      fail(e);
+    }
+  });
+
+program
+  .command('start')
+  .description('open Abstractify to choose or create a project, as its icon does; it stops by itself after the last browser tab is closed')
+  .argument('[dir]', 'project folder to open at once')
+  .option('--no-open', 'do not open the browser')
+  .action(async (dir: string | undefined, opts: { open: boolean }) => {
+    try {
+      await start(dir, opts);
     } catch (e) {
       fail(e);
     }
@@ -93,4 +108,5 @@ program
   });
 
 // Not a top-level await: the standalone executable's code is CommonJS, which has none.
-void program.parseAsync();
+if (process.argv.length <= 2) startApart();
+else void program.parseAsync();

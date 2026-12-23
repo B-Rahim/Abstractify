@@ -1,27 +1,28 @@
 import { useEffect, useRef, useState } from 'react';
 
 /** `checked` (true or false) draws a check column: a setting that is on or off (View > Grid). */
-export type MenuItem = { label: string; shortcut?: string; disabled?: boolean; checked?: boolean; run: () => void } | 'separator';
+export type MenuItem = { label: string; shortcut?: string; disabled?: boolean; checked?: boolean; run: () => void } | { label: string; disabled?: boolean; /** Opens beside the item. */ items: MenuItem[] } | 'separator';
 
 /**
  * The canvas's right-click menu (draw.io): commands for what was clicked, with
  * their shortcuts. Arrow keys and Enter work; Escape, a click elsewhere, a
  * scroll or leaving the window closes it.
  */
-export function ContextMenu({ items, screen, onClose, keepOpenIn, label }: { items: MenuItem[]; screen: { x: number; y: number }; onClose: () => void; /** A click in here (the menu bar) does not close it. */ keepOpenIn?: { current: HTMLElement | null }; label?: string }) {
+export function ContextMenu({ items, screen, onClose, keepOpenIn, label, beside, onBack }: { items: MenuItem[]; screen: { x: number; y: number }; /** For a submenu: the left edge of its item, to open there when there is no room on the right. */ beside?: number; /** For a submenu: Left arrow or Escape goes back. */ onBack?: () => void; onClose: () => void; /** A click in here (the menu bar) does not close it. */ keepOpenIn?: { current: HTMLElement | null }; label?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState(screen);
   const [active, setActive] = useState(-1);
-  const checks = items.some((it) => it !== 'separator' && it.checked !== undefined);
+  const [sub, setSub] = useState<{ index: number; screen: { x: number; y: number }; left: number }>();
+  const checks = items.some((it) => it !== 'separator' && 'checked' in it && it.checked !== undefined);
   const actionable = items.flatMap((it, i) => (it !== 'separator' && !it.disabled ? [i] : []));
 
   // Kept inside the window: opened near an edge, it opens the other way.
   useEffect(() => {
     const r = ref.current?.getBoundingClientRect();
     if (!r) return;
-    setPos({ x: screen.x + r.width > innerWidth ? Math.max(4, screen.x - r.width) : screen.x, y: screen.y + r.height > innerHeight ? Math.max(4, screen.y - r.height) : screen.y });
+    setPos({ x: screen.x + r.width > innerWidth ? Math.max(4, (beside ?? screen.x) - r.width) : screen.x, y: screen.y + r.height > innerHeight ? Math.max(4, screen.y - r.height) : screen.y });
     ref.current?.focus();
-  }, [screen]);
+  }, [screen, beside]);
 
   useEffect(() => {
     const away = (e: Event) => !ref.current?.contains(e.target as Node) && !keepOpenIn?.current?.contains(e.target as Node) && onClose();
@@ -35,9 +36,19 @@ export function ContextMenu({ items, screen, onClose, keepOpenIn, label }: { ite
     };
   }, [onClose, keepOpenIn]);
 
+  /** Opens the submenu of an item, or closes the one open. */
+  const openSub = (i: number) => {
+    const it = items[i];
+    const r = ref.current?.children[i]?.getBoundingClientRect();
+    if (it && it !== 'separator' && 'items' in it && !it.disabled && r) setSub((s) => (s?.index === i ? s : { index: i, screen: { x: r.right + 2, y: r.top - 5 }, left: r.left - 2 }));
+    else setSub(undefined);
+  };
+  const closeSub = () => (setSub(undefined), ref.current?.focus());
+
   const run = (i: number) => {
     const it = items[i];
     if (!it || it === 'separator' || it.disabled) return;
+    if ('items' in it) return openSub(i);
     onClose();
     it.run();
   };
@@ -57,20 +68,23 @@ export function ContextMenu({ items, screen, onClose, keepOpenIn, label }: { ite
         if (e.key === 'ArrowDown') (e.preventDefault(), setActive(actionable[(at + 1) % actionable.length] ?? -1));
         else if (e.key === 'ArrowUp') (e.preventDefault(), setActive(actionable[(at - 1 + actionable.length) % actionable.length] ?? -1));
         else if (e.key === 'Enter') (e.preventDefault(), run(active));
-        else if (e.key === 'Escape') onClose();
+        else if (e.key === 'ArrowRight') openSub(active);
+        else if (e.key === 'ArrowLeft' && onBack) onBack();
+        else if (e.key === 'Escape') (onBack ?? onClose)();
       }}
     >
       {items.map((it, i) =>
         it === 'separator' ? (
           <div key={i} className="menu-sep" role="separator" />
         ) : (
-          <button key={i} role="menuitem" className={i === active ? 'active' : ''} disabled={it.disabled} onMouseEnter={() => setActive(i)} onClick={() => run(i)}>
-            {checks && <span className="menu-check" aria-hidden="true">{it.checked ? '✓' : ''}</span>}
+          <button key={i} role="menuitem" className={i === active ? 'active' : ''} disabled={it.disabled} aria-haspopup={'items' in it ? 'menu' : undefined} aria-expanded={'items' in it ? sub?.index === i : undefined} onMouseEnter={() => (setActive(i), openSub(i))} onClick={() => run(i)}>
+            {checks && <span className="menu-check" aria-hidden="true">{'checked' in it && it.checked ? '✓' : ''}</span>}
             <span className="menu-label">{it.label}</span>
-            {it.shortcut && <kbd>{it.shortcut}</kbd>}
+            {'items' in it ? <span className="chevron" aria-hidden="true" /> : it.shortcut && <kbd>{it.shortcut}</kbd>}
           </button>
         ),
       )}
+      {sub && <ContextMenu key={sub.index} items={(items[sub.index] as { items: MenuItem[] }).items} screen={sub.screen} beside={sub.left} onClose={onClose} onBack={closeSub} />}
     </div>
   );
 }

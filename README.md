@@ -6,13 +6,15 @@ Status: Milestone 1 in progress (DSL, CLI, layout, viewer). The editor comes in 
 
 ## Download
 
-Each [release](https://github.com/B-Rahim/Abstractify/releases) has the program as one file for Windows and Linux (x64). It needs nothing else installed. Unpack it, open a terminal in that folder and run it on a project:
+Each [release](https://github.com/B-Rahim/Abstractify/releases) has the program for Windows and Linux (x64). It needs nothing else installed. Unpack it, and on Windows double-click `Abstractify.exe`: it opens in your browser, where you open or create a project. It stops by itself a few minutes after you close its last tab.
+
+Or run it on a project from a terminal in that folder:
 
 ```powershell
 .\abstract.exe edit path\to\project
 ```
 
-On Linux: `./abstract edit path/to/project`. Put the file in a folder on your `PATH` to call it `abstract` from anywhere. It is not signed, so Windows may warn about an unknown publisher.
+On Linux: `./abstract` for the window, `./abstract edit path/to/project` for a project. Put the folder on your `PATH` to call it `abstract` from anywhere. It is not signed, so Windows may warn about an unknown publisher.
 
 ## Run it from source
 
@@ -30,6 +32,7 @@ abstract edit corpus/irrigation
 | Command | What it does |
 |---|---|
 | `abstract edit [dir] [--port n] [--no-open]` | open the editor in the browser, on the first free port from 4100 |
+| `abstract` | open Abstractify to choose or create a project, as its icon does |
 | `abstract view [dir] [--no-open]` | open the read-only viewer in the browser; the project is not changed |
 | `abstract check [dir]` | validate, with errors written for agents (exit code 1 on errors) |
 | `abstract fmt [dir] [--check]` | rewrite files in canonical form |

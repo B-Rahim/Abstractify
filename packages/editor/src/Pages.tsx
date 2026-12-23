@@ -177,6 +177,35 @@ export function PageIcon({ kind, big }: { kind: PageKind; big?: boolean }) {
   );
 }
 
+/** What New page and New project both ask: the kind, with pictures, and blank or a small example. */
+export function PageChoice({ what, kind, onKind, template, onTemplate }: { what: 'page' | 'project'; kind: PageKind; onKind: (k: PageKind) => void; template: boolean; onTemplate: (t: boolean) => void }) {
+  return (
+    <>
+      <p className="dialog-q">What kind of {what}?</p>
+      <div className="page-kinds" role="radiogroup" aria-label={`Kind of ${what}`}>
+        {PAGE_KINDS.map((k) => (
+          <button key={k.kind} role="radio" aria-checked={kind === k.kind} className={`page-kind${kind === k.kind ? ' on' : ''}`} onClick={() => onKind(k.kind)}>
+            <PageIcon kind={k.kind} big />
+            <b>{k.label}</b>
+            <span>{k.hint}</span>
+          </button>
+        ))}
+      </div>
+      <p className="dialog-q">Start from</p>
+      <div className="page-start" role="radiogroup" aria-label="Start from">
+        <button role="radio" aria-checked={!template} className={!template ? 'on' : ''} onClick={() => onTemplate(false)}>
+          <b>Blank {what}</b>
+          <span>An empty canvas</span>
+        </button>
+        <button role="radio" aria-checked={template} className={template ? 'on' : ''} onClick={() => onTemplate(true)}>
+          <b>Example</b>
+          <span>A small ready-made {kind === 'general' ? 'diagram' : PAGE_KINDS.find((k) => k.kind === kind)!.label.toLowerCase()} to change</span>
+        </button>
+      </div>
+    </>
+  );
+}
+
 /**
  * The window a new page starts from: its name, what kind of page it is (with
  * pictures), and whether to start blank or from a small example.
@@ -209,27 +238,7 @@ export function NewPageDialog({ suggest, onCreate, onClose }: { suggest: (kind: 
         }}
       >
         <h2>New page</h2>
-        <p className="dialog-q">What kind of page?</p>
-        <div className="page-kinds" role="radiogroup" aria-label="Kind of page">
-          {PAGE_KINDS.map((k) => (
-            <button key={k.kind} role="radio" aria-checked={kind === k.kind} className={`page-kind${kind === k.kind ? ' on' : ''}`} onClick={() => pick(k.kind)}>
-              <PageIcon kind={k.kind} big />
-              <b>{k.label}</b>
-              <span>{k.hint}</span>
-            </button>
-          ))}
-        </div>
-        <p className="dialog-q">Start from</p>
-        <div className="page-start" role="radiogroup" aria-label="Start from">
-          <button role="radio" aria-checked={!template} className={!template ? 'on' : ''} onClick={() => setTemplate(false)}>
-            <b>Blank page</b>
-            <span>An empty canvas</span>
-          </button>
-          <button role="radio" aria-checked={template} className={template ? 'on' : ''} onClick={() => setTemplate(true)}>
-            <b>Example</b>
-            <span>A small ready-made {kind === 'general' ? 'diagram' : PAGE_KINDS.find((k) => k.kind === kind)!.label.toLowerCase()} to change</span>
-          </button>
-        </div>
+        <PageChoice what="page" kind={kind} onKind={pick} template={template} onTemplate={setTemplate} />
         <label className="dialog-q">
           Name
           <input
