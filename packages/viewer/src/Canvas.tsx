@@ -14,7 +14,6 @@ import {
   ViewportPortal,
   useViewport,
   useReactFlow,
-  getNodesBounds,
   type FinalConnectionState,
   type NodeChangeset,
   type SelectionChange,
@@ -23,7 +22,8 @@ import {
   type Node,
   type NodeProps,
 } from '@xyflow/react';
-import { toPng, toSvg } from 'html-to-image';
+import { toPng } from 'html-to-image';
+import { pictureSvg } from './picture';
 import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { segmentHandles, slideSegment, snapSegment, type Pt } from './bends';
 import { cramped, GAP, handlesOf } from './selection';
@@ -704,7 +704,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
       fit: () => ((userMoved.current = false), fitAll()),
       grid: () => grid,
       toggleGrid,
-      image: (format) => (wrap.current ? viewImage(wrap.current, flow.getNodes(), format) : Promise.resolve(undefined)),
+      image: (format) => (wrap.current ? viewImage(wrap.current, latest.current, format) : Promise.resolve(undefined)),
     };
     return () => void (handle.current = undefined);
   });
@@ -2219,14 +2219,14 @@ export function PeekIcon() {
 const NOT_IN_PICTURE = ['react-flow__handle', 'react-flow__resize-control', 'abs-selection', 'abs-line-selection', 'abs-handle', 'abs-point', 'abs-quick', 'quick-hit', 'edge-end', 'edge-seg', 'icon-btn', 'fold-btn', 'snap-guides', 'snap-gap', 'rewire-line', 'seq-tools', 'seq-preview', 'class-add', 'block-actions'];
 
 /**
- * The whole view as a picture (React Flow's "download image": the viewport
- * drawn at 100 % around every node), on the sheet's background.
+ * The whole view as a picture at 100 %, on the sheet's background: an SVG of
+ * plain shapes and text (picture.ts), or a PNG (React Flow's "download image").
  */
-async function viewImage(wrap: HTMLElement, nodes: Node[], format: 'svg' | 'png'): Promise<string | undefined> {
+async function viewImage(wrap: HTMLElement, view: View, format: 'svg' | 'png'): Promise<string | undefined> {
   const viewport = wrap.querySelector<HTMLElement>('.react-flow__viewport');
-  if (!viewport || !nodes.length) return undefined;
+  if (!viewport || !view.nodes.length) return undefined;
   const pad = 24;
-  const b = getNodesBounds(nodes);
+  const b = contentBox(view);
   const width = Math.ceil(b.width + 2 * pad);
   const height = Math.ceil(b.height + 2 * pad);
   const opts = {
@@ -2241,7 +2241,11 @@ async function viewImage(wrap: HTMLElement, nodes: Node[], format: 'svg' | 'png'
   const marked = [...viewport.querySelectorAll<HTMLElement | SVGElement>('.state-selected, .state-focus, .selected')].map((el) => [el, el.getAttribute('class') ?? ''] as const);
   for (const [el, cls] of marked) el.setAttribute('class', cls.replace(/\bstate-(selected|focus)\b/, 'state-normal').replace(/(^|\s)selected(?=\s|$)/, ' '));
   try {
-    return format === 'svg' ? await toSvg(viewport, opts) : await toPng(viewport, { ...opts, pixelRatio: 2 });
+    if (format === 'svg') {
+      const svg = await pictureSvg(viewport, { x: b.x - pad, y: b.y - pad, width, height }, opts.backgroundColor, (el) => NOT_IN_PICTURE.some((c) => el.classList.contains(c)));
+      return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    }
+    return await toPng(viewport, { ...opts, pixelRatio: 2 });
   } finally {
     for (const [el, cls] of marked) el.setAttribute('class', cls);
   }
