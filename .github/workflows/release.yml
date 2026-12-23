@@ -29,8 +29,9 @@ jobs:
           node-version: 24
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
-      - run: pnpm test
+      # Before the tests: one of them exports with the built viewer page.
       - run: pnpm executable "$GITHUB_REF_NAME"
+      - run: pnpm test
       - run: pnpm --filter @abstractify/cli run executable:try "$GITHUB_REF_NAME"
       - name: Pack
         working-directory: packages/cli/out
