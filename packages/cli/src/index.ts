@@ -1,8 +1,12 @@
 #!/usr/bin/env node
 import { Command } from 'commander';
-import { check, exportHtml, fmt, guideText } from './commands.js';
+import { guideText } from './assets.js';
+import { check, exportHtml, fmt } from './commands.js';
 import { edit, view } from './open.js';
 import { serve } from './serve.js';
+
+/** Set in the standalone executable, from the release's tag. */
+declare const ABSTRACT_VERSION: string | undefined;
 
 function fail(e: unknown): void {
   console.error(e instanceof Error ? e.message : String(e));
@@ -12,7 +16,7 @@ function fail(e: unknown): void {
 const program = new Command()
   .name('abstract')
   .description('Diagrams as code with drill-down: check, format, view and export Abstractify projects.')
-  .version('0.0.1');
+  .version(typeof ABSTRACT_VERSION === 'string' ? ABSTRACT_VERSION : '0.0.1');
 
 program
   .command('edit')
@@ -88,4 +92,5 @@ program
     process.stdout.write(guideText());
   });
 
-await program.parseAsync();
+// Not a top-level await: the standalone executable's code is CommonJS, which has none.
+void program.parseAsync();

@@ -6,7 +6,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { formatDiagnostic } from '@abstractify/core';
-import { bundleProject, console_, renderHtml, viewerTemplate, type Output } from './commands.js';
+import { viewerTemplate } from './assets.js';
+import { bundleProject, console_, renderHtml, type Output } from './commands.js';
 import { serve } from './serve.js';
 
 export type Opener = (url: string, io: Output) => void;

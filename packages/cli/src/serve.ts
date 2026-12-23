@@ -1,9 +1,8 @@
 import { randomBytes } from 'node:crypto';
-import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { bundleProject, console_, renderHtml, viewerTemplate, type Output } from './commands.js';
+import { posix, resolve } from 'node:path';
+import { editorFiles, viewerTemplate, type EditorFiles } from './assets.js';
+import { bundleProject, console_, renderHtml, type Output } from './commands.js';
 import { Workspace, type Change } from './workspace.js';
 
 /**
@@ -34,7 +33,7 @@ export async function serve(dir: string, opts: { port: number; host: string; edi
   }
   const ws = new Workspace(dir);
   const token = randomBytes(18).toString('base64url');
-  const assets = opts.editorDir ?? editorDist();
+  const assets = editorFiles(opts.editorDir);
   /** Open event streams, with the id of the editor tab each belongs to. */
   const clients = new Map<ServerResponse, string>();
   const send = (c: Change) => {
@@ -214,27 +213,20 @@ const TYPES: Record<string, string> = {
   '.png': 'image/png',
 };
 
-function staticFile(res: ServerResponse, dir: string, path: string, token: string): void {
+function staticFile(res: ServerResponse, files: EditorFiles, path: string, token: string): void {
   let rel: string;
   try {
-    rel = normalize(decodeURIComponent(path)).replace(/^[\\/]+/, '');
+    rel = posix.normalize(decodeURIComponent(path).replaceAll('\\', '/')).replace(/^\/+/, '');
   } catch {
     return void res.writeHead(400).end();
   }
-  let full = resolve(dir, rel || 'index.html');
-  if (!full.startsWith(resolve(dir) + sep) && full !== resolve(dir)) return void res.writeHead(404).end();
+  if (rel === '..' || rel.startsWith('../')) return void res.writeHead(404).end();
   // Unknown paths are the editor's own routes.
-  if (!existsSync(full) || statSync(full).isDirectory()) full = join(dir, 'index.html');
-  if (!existsSync(full)) return void res.writeHead(500).end('The editor is not built. Run `pnpm --filter @abstractify/editor build` first.');
-  const immutable = /[\\/]assets[\\/]/.test(full);
-  res.writeHead(200, { 'content-type': TYPES[extname(full)] ?? 'application/octet-stream', 'cache-control': immutable ? 'public, max-age=31536000, immutable' : 'no-store' });
-  if (full.endsWith('index.html')) {
-    const html = readFileSync(full, 'utf8').replace('</head>', () => `<meta name="abstractify-token" content="${token}"></head>`);
-    return void res.end(html);
-  }
-  res.end(readFileSync(full));
-}
-
-function editorDist(): string {
-  return dirname(fileURLToPath(import.meta.resolve('@abstractify/editor/index.html')));
+  let body = files(rel);
+  if (!body) body = files((rel = 'index.html'));
+  if (!body) return void res.writeHead(500).end('The editor is not built. Run `pnpm --filter @abstractify/editor build` first.');
+  const immutable = /(^|\/)assets\//.test(rel);
+  res.writeHead(200, { 'content-type': TYPES[posix.extname(rel)] ?? 'application/octet-stream', 'cache-control': immutable ? 'public, max-age=31536000, immutable' : 'no-store' });
+  if (rel === 'index.html') return void res.end(body.toString('utf8').replace('</head>', () => `<meta name="abstractify-token" content="${token}"></head>`));
+  res.end(body);
 }
