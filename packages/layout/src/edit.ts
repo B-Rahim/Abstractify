@@ -170,7 +170,8 @@ export function setBends(sidecar: Sidecar, viewId: string, edgeId: string, point
     const route = unkink(points.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) })));
     if (route.length < 2) return sidecar;
     changed.points = route;
-    if (route.length > 2) changed.bends = route.slice(1, -1);
+    // A bend on the stretch next to a box, where the line is straight for now, still marks the height it was placed at.
+    if (route.length > 2) changed.bends = [...marked(edge.bends, route[0]!, route[1]!).slice(0, 1), ...route.slice(1, -1), ...marked(edge.bends, route.at(-2)!, route.at(-1)!).slice(-1)];
     else delete changed.bends;
     // The label goes with the route: on its longest segment, as for a routed one.
     if (edge.labelBox) {
@@ -186,6 +187,12 @@ export function setBends(sidecar: Sidecar, viewId: string, edgeId: string, point
   // Shaped: kept as drawn (compared with itself, nothing moved). Reset: routed again.
   const view = points ? withRoutes(next, next) : withRoutes(next, entry.view, new Set([edgeId]));
   return { ...sidecar, views: { ...sidecar.views, [viewId]: { ...forgetRoutes(entry, edgeId), view } } };
+}
+
+/** The bends inside a stretch of the line: on it, and not at its ends. */
+function marked(bends: ViewEdge['bends'], a: { x: number; y: number }, b: { x: number; y: number }): { x: number; y: number }[] {
+  const between = (v: number, p: number, q: number) => v > Math.min(p, q) && v < Math.max(p, q);
+  return (bends ?? []).filter((p) => (a.x === b.x ? p.x === a.x && between(p.y, a.y, b.y) : p.y === a.y && between(p.x, a.x, b.x)));
 }
 
 /**

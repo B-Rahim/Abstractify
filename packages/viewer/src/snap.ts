@@ -104,6 +104,9 @@ export function linksOf(edges: readonly { source: string; target: string; points
     const dir = Math.sign(next[cross] - mine[cross]);
     if (!dir) return [];
     const out: Link[] = [];
+    // Level for now with a part placed by hand: it can be again.
+    const mark = e.bends?.find((p) => p[axis] === mine[axis] && (p[cross] - mine[cross]) * dir > 0 && (next[cross] - p[cross]) * dir > 0);
+    if (mark) out.push({ axis, mine, theirs: mark, dir });
     // The parts that run on the way the end leaves; for a routed line, only its last: the rest is drawn anew.
     for (let i = e.bends?.length ? 2 : pts.length - 2; i < pts.length - 1; i++) {
       const [from, to] = [pts[i]!, pts[i + 1]!];
