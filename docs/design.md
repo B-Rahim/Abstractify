@@ -206,7 +206,7 @@ Behavior:
 - **Keyboard and menu (drawing-speed round, 2026-12-20):**
   - Arrow keys nudge the selection by 1 px, Shift+arrow by 10 px.
   - Typing on one selected shape starts editing its label with that character (draw.io). V and H switch tools only when no single shape is selected.
-  - Ctrl+A selects all.
+  - Ctrl+click (draw.io, Windows; Cmd on a Mac) or Shift+click adds a shape to the selection, or takes it out. Ctrl+A selects all.
   - Draw order: Ctrl+Shift+F and Ctrl+Shift+B (draw.io), Ctrl+] and Ctrl+[ (Figma).
   - A right-click menu on shapes, connections, loose arrows and empty canvas, with each command's shortcut. Draw order is kept in the sidecar ([ADR-0021](./adr/0021-pinned-layout-by-reconcile.md), "Draw order").
 - **Quick add (#19, 2026-12-20):** in the Select tool, hovering a part shows four arrows beside it (draw.io).
@@ -306,7 +306,7 @@ Planned 2026-12-20, after the M2 tag. Each slice is a branch, reviewed and teste
 
 **Shape palettes** (2026-12-20, the user's request, after draw.io's libraries and D2's shapes): the left panel offers shapes in palettes, Basic open and the others folded: Basic (the general shapes, D2's note and text), Advanced (draw.io's symbols, D2's step, callout and stored data), UML and Sequence. Tiles show pictures only; the name shows on hover and the search finds it. A shape may sit in several palettes under the name it has there (UML's "Use case" is an oval, "State" a rounded rectangle), so palettes add names, not copies (`SHAPE_CATEGORIES` in core). Sequence shapes are drawn by hand for now; a sequence layout (D2's `layout: sequence`) stays in "Later". Next palettes in view: Flowchart, Data (ER), Architecture (C4), Network; and a class box filled from its fields and methods, as D2's `shape: class`.
 
-**Pages** (2026-12-20, the user's request, after draw.io's page tabs; [ADR-0028](./adr/0028-pages.md)): each diagram file is a page, shown as a tab under the canvas with add, rename, duplicate and delete. A new page asks for its kind (General, Class diagram, Sequence diagram) and whether to start blank or from an example; the kind is written as `page:` at the top of the file. A sequence page opens straight on its sequence, offers only the sequence shapes, and puts what is dropped where a sequence has room for it. The Sequence palette is down to six tiles everywhere (Participant, Actor, Database, Frame, Note, Message); a sequence itself is made with New page.
+**Pages** (2026-12-20, the user's request, after draw.io's page tabs; [ADR-0028](./adr/0028-pages.md)): each diagram file is a page, shown as a tab under the canvas with add, rename, duplicate and delete. A new page asks for its kind (General, Class diagram, Sequence diagram) and whether to start blank or from an example; the kind is written as `page:` at the top of the file. A sequence page opens straight on its sequence, offers only the sequence shapes, and puts what is dropped where a sequence has room for it. The Sequence palette is down to six tiles (Participant, Actor, Database, Frame, Note, Message), shown only while a sequence is open; a sequence itself is made with New page. A class page puts UML on top, and each kind of page remembers its own folding.
 
 ### Later
 

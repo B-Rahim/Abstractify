@@ -27,9 +27,13 @@ checkout = sequence "Checkout" {
 
 - **Sequence page:** the file holds one `sequence`, and the page opens straight on it (no top level to click through; an empty sequence has its own view to draw in). The left panel offers only Participant, Actor, Database, Frame, Note and Message. What is dropped goes where a sequence has room for it: a participant takes the column under the pointer (and is written among the other participants), a frame or a note the nearest place in time (`insertFragment`, `addNote`), and the Message tile joins the nearest dashed line to the next one. Messages are still drawn by dragging from one dashed line to another (ADR-0027).
 - **Class page:** the UML shapes come first, open.
-- **General page:** as before.
+- **General page:** Basic first.
 
-**The Sequence palette is short everywhere:** Participant, Actor, Database, Frame, Note and Message. A sequence itself is made with New page (its tile looked like the frame's). A frame is dropped as a `loop`, and its Kind (in the properties panel) turns it into alt, opt, par, break or critical. The hand-drawn pieces (lifeline, activation, destroy, the plain fragment) and the other fragment kinds stay in the language and in the Kind list (`tile: false` in `SHAPE_CATEGORIES`), but not as tiles.
+The left panel remembers what is folded for each kind of page, and starts at its top when the kind changes: UML folded on a general page is still open on a class page (2026-12-24, the user saw the general shapes on top of a new class page).
+
+**The sequence shapes show only in a sequence** (2026-12-24, the user's request): on a sequence page, or in a sequence opened inside another page. Elsewhere they were plain boxes and a plain arrow, which Basic has already, and suggested that a sequence could be drawn there.
+
+**The Sequence palette is short:** Participant, Actor, Database, Frame, Note and Message. A sequence itself is made with New page (its tile looked like the frame's). A frame is dropped as a `loop`, and its Kind (in the properties panel) turns it into alt, opt, par, break or critical. The hand-drawn pieces (lifeline, activation, destroy, the plain fragment) and the other fragment kinds stay in the language and in the Kind list (`tile: false` in `SHAPE_CATEGORIES`), but not as tiles.
 
 ## Considered
 
