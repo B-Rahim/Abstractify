@@ -6,7 +6,7 @@
  */
 import { FRAGMENT_KINDS, findElement, parentPath, walkElements, type Connection, type Diagram, type Element } from '@abstractify/core';
 import { edgeLabelSize } from './elk.js';
-import { lineCount, textWidth } from './measure.js';
+import { fontSizeOf, lineCount, textWidth } from './measure.js';
 import type { SequenceDecor, View, ViewEdge, ViewNode } from './types.js';
 
 const PAD = 24;
@@ -172,11 +172,14 @@ export function layoutSequence(diagram: Diagram, seqPath: string): View {
       } else {
         const mine = new Set<string>();
         const top = (y += 18);
-        y += TAB_H;
-        const frame: SequenceDecor['fragments'][number] = { element: st.el.path, kind: st.el.kind, x: 0, y: top, width: 0, height: 0, tab: { width: textWidth(st.el.kind, true) + 24, height: TAB_H }, parts: [] };
+        // Larger words need a larger tab, and room under the later parts' guards.
+        const size = (fontSizeOf(st.el) ?? 11.5) / 11.5;
+        const tabH = Math.round(TAB_H * Math.max(1, size));
+        y += tabH;
+        const frame: SequenceDecor['fragments'][number] = { element: st.el.path, kind: st.el.kind, x: 0, y: top, width: 0, height: 0, tab: { width: Math.round(textWidth(st.el.kind, true) * size) + 24, height: tabH }, parts: [] };
         st.parts.forEach((p, i) => {
-          if (i > 0) y += 24;
-          frame.parts.push({ y: i === 0 ? top : y - 14, ...(p.guard ? { guard: p.guard } : {}), ...(p.owner !== st.el.path ? { element: p.owner } : {}) });
+          if (i > 0) y += 24 + tabH - TAB_H;
+          frame.parts.push({ y: i === 0 ? top : y - 14 - (tabH - TAB_H), ...(p.guard ? { guard: p.guard } : {}), ...(p.owner !== st.el.path ? { element: p.owner } : {}) });
           walk(p.steps, mine, p.owner);
         });
         y += 18;
@@ -185,7 +188,7 @@ export function layoutSequence(diagram: Diagram, seqPath: string): View {
         const cols = [...mine].map((m) => col.get(m)!).filter((n) => n !== undefined);
         const lo = cols.length ? Math.min(...cols) : 0;
         const hi = cols.length ? Math.max(...cols) : 0;
-        const guards = Math.max(0, ...frame.parts.map((p) => (p.guard ? textWidth(`[${p.guard.replace(/\n/g, ' ')}]`, true) : 0)));
+        const guards = Math.max(0, ...frame.parts.map((p) => (p.guard ? textWidth(`[${p.guard.replace(/\n/g, ' ')}]`, true) * size : 0)));
         if (parts.length) {
           frame.x = xs[lo]! - Math.max(36, widthOf(parts[lo]!) / 2 - 10);
           const right = xs[hi]! + Math.max(36, widthOf(parts[hi]!) / 2 - 10) + (rightRoom[hi] && hi === parts.length - 1 ? rightRoom[hi]! : 0);

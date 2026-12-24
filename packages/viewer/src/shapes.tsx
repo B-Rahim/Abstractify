@@ -161,7 +161,8 @@ export function ShapeOutline({ shape, w, h, fill, stroke, strokeWidth, dash, rad
     }
     case 'text':
       // Only the words: an outline shows while it is selected or hovered (CSS), so it can be found.
-      return <rect x={i} y={i} width={W} height={H} rx={3} {...common} fill="transparent" stroke="transparent" className="text-box" />;
+      // A fill or a line of its own is drawn, as draw.io's text has.
+      return <rect x={i} y={i} width={W} height={H} rx={radius ?? 3} {...common} className={stroke === 'transparent' ? 'text-box' : undefined} />;
     case 'step': {
       const k = Math.min(18, w / 5);
       return <polygon points={`${i},${i} ${w - k},${i} ${w - i},${h / 2} ${w - k},${h - i} ${i},${h - i} ${k},${h / 2}`} {...common} />;
@@ -182,7 +183,7 @@ export function ShapeOutline({ shape, w, h, fill, stroke, strokeWidth, dash, rad
       const mid = parts ? parts.divider : head + (h - head) / 2;
       return (
         <g {...common}>
-          <rect x={i} y={i} width={W} height={H} />
+          <rect x={i} y={i} width={W} height={H} rx={radius} />
           <path d={`M${i},${head} H${w - i} M${i},${mid} H${w - i}`} fill="none" />
           {/* An interface: the lollipop of a provided interface in its corner (its «interface» line says it once rows are shown). */}
           {shape === 'interface' && !parts && <circle cx={w - 9} cy={Math.min(9, head / 2)} r={Math.min(4.5, head / 4)} fill="none" />}
@@ -211,7 +212,7 @@ export function ShapeOutline({ shape, w, h, fill, stroke, strokeWidth, dash, rad
       const x = w - 24;
       return (
         <g {...common}>
-          <rect x={i} y={i} width={W} height={H} />
+          <rect x={i} y={i} width={W} height={H} rx={radius} />
           <rect x={x} y={7} width={14} height={16} fill="none" />
           <rect x={x - 3} y={10} width={6} height={3} />
           <rect x={x - 3} y={17} width={6} height={3} />
@@ -243,20 +244,20 @@ export function ShapeOutline({ shape, w, h, fill, stroke, strokeWidth, dash, rad
       const head = Math.min(40, h / 3);
       return (
         <g {...common}>
-          <rect x={i} y={i} width={W} height={head - i} rx={3} />
+          <rect x={i} y={i} width={W} height={head - i} rx={radius ?? 3} />
           <path d={`M${w / 2},${head} V${h - i}`} fill="none" strokeDasharray="6 4" />
         </g>
       );
     }
     case 'activation':
-      return <rect x={i} y={i} width={W} height={H} {...common} />;
+      return <rect x={i} y={i} width={W} height={H} rx={radius} {...common} />;
     case 'fragment': {
       // A frame with its operator (loop, alt, opt) in a tab at the top left.
       const tw = Math.min(70, w * 0.4);
       const th = Math.min(22, h / 3);
       return (
         <g {...common}>
-          <rect x={i} y={i} width={W} height={H} fill="none" />
+          <rect x={i} y={i} width={W} height={H} rx={radius} />
           <path d={`M${i},${th} H${tw - 8} L${tw},${th - 8} V${i}`} fill="none" />
         </g>
       );
@@ -357,11 +358,40 @@ export function labelInsets(shape: string, h = 60): { top: number; bottom: numbe
   }
 }
 
-/** Shapes drawn without corner rounding: `border-radius` does not change them. */
-const SQUARE_SHAPES = new Set(['icon', 'activation', 'actor', 'actor-lifeline', 'arrow-down', 'arrow-left', 'arrow-right', 'arrow-up', 'bar', 'callout', 'circle', 'class', 'cloud', 'collate', 'component', 'corner', 'cross', 'cylinder', 'delay', 'destroy', 'diamond', 'display', 'document', 'double-arrow', 'double-arrow-v', 'final', 'fragment', 'hexagon', 'initial', 'interface', 'lifeline', 'loop-limit', 'manual-input', 'note', 'off-page', 'or', 'oval', 'package', 'parallelogram', 'person', 'queue', 'rectangle', 'sort', 'step', 'stored-data', 'sum', 'switch', 'tape', 'tee', 'text']);
+/** Shapes with no box corners to round: `border-radius` does not change them. */
+const NO_CORNERS: ReadonlySet<string> = new Set([
+  'icon', 'actor', 'actor-lifeline', 'arrow-down', 'arrow-left', 'arrow-right', 'arrow-up', 'bar', 'box3d', 'callout', 'circle', 'cloud', 'collate', 'corner', 'cross', 'cylinder', 'delay', 'destroy',
+  'diamond', 'display', 'document', 'double-arrow', 'double-arrow-v', 'final', 'hexagon', 'initial', 'loop-limit', 'manual-input', 'note', 'off-page', 'or', 'oval', 'package', 'parallelogram', 'person',
+  'queue', 'sort', 'step', 'stored-data', 'sum', 'switch', 'tape', 'tee',
+]);
+const SQUARE_CORNERS: ReadonlySet<string> = new Set(['rectangle', 'class', 'interface', 'component', 'activation', 'fragment']);
+
+/** The corners of an open container. */
+export const FRAME_RADIUS = 10;
 
 /** The corner radius ShapeOutline draws when `border-radius` is not set. */
 export function defaultRadius(shape: string, h: number): number {
   if (shape === 'rounded') return Math.round(Math.min(16, h / 3));
-  return SQUARE_SHAPES.has(shape) ? 0 : 5;
+  if (shape === 'text' || shape === 'lifeline') return 3;
+  return SQUARE_CORNERS.has(shape) || NO_CORNERS.has(shape) ? 0 : 5;
+}
+
+/** Style keys that mean nothing on a shape: a dot and a bar are all line colour, an icon has only its picture's colour. */
+const NOT_APPLIED: Record<string, readonly string[]> = {
+  initial: ['fill'],
+  bar: ['fill'],
+  destroy: ['fill'],
+  icon: ['fill', 'stroke-width', 'stroke-dash'],
+};
+const TEXT_KEYS: ReadonlySet<string> = new Set(['font', 'font-size', 'font-color', 'bold', 'italic', 'underline']);
+
+/**
+ * Whether a style key changes how a shape is drawn. The properties panel offers
+ * only these, and `style-applies.test.ts` checks each of them on every shape:
+ * a new shape that ignores one of its settings fails there.
+ */
+export function styleApplies(shape: string, key: string): boolean {
+  if (key === 'border-radius') return !NO_CORNERS.has(shape);
+  if (TEXT_KEYS.has(key)) return !SILENT_SHAPES.has(shape);
+  return !NOT_APPLIED[shape]?.includes(key);
 }

@@ -41,6 +41,15 @@ export const DASHES: { label: string; value: number | undefined }[] = [
   { label: 'Dotted', value: 2 },
 ];
 
+/** What the pattern list shows: the dash set, or for a line that is dashed by its kind (a dependency, a return message) Dashed. */
+export function shownDash(set: Scalar | undefined, dashedByKind = false): Scalar | undefined {
+  if (set === undefined) return dashedByKind ? 4 : undefined;
+  return Number(set) === 0 ? undefined : set;
+}
+
+/** What Solid writes: nothing where that is solid already, else a dash of 0, which wins over what makes the line dashed. */
+export const solidValue = (inherited: Scalar | undefined, dashedByKind = false): number | undefined => (shownDash(inherited, dashedByKind) === undefined ? undefined : 0);
+
 /** Font families offered for `font` (D2's names; the viewer draws them). */
 export const FONTS: { label: string; value: string | undefined }[] = [
   { label: 'Default', value: undefined },

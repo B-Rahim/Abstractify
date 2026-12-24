@@ -33,6 +33,31 @@ describe('class members', () => {
     expect(b!.height).toBeGreaterThan(s!.height);
     expect(b!.width).toBeGreaterThan(s!.width);
   });
+
+  it('grows a class box with its font size, also one from a tag', async () => {
+    const at = async (text: string) => {
+      const { bundle } = await buildBundle(build(text));
+      const node = Object.values(bundle.views)[0]!.nodes[0]!;
+      return { height: node.height, box: bundle.elements['main.abs#a']!.classBox! };
+    };
+    const plain = await at('a = class "A" { fields: ["-id: int"], methods: ["+go()"] }');
+    const large = await at('a = class "A" { fields: ["-id: int"], methods: ["+go()"], style { font-size: 26 } }');
+    const tagged = await at('a = class "A" { tags: [big], fields: ["-id: int"], methods: ["+go()"] }\nstyles { tag big { font-size: 26 } }');
+    expect(plain.box.row).toBe(18);
+    expect(large.box.row).toBe(36);
+    expect(large.height).toBeGreaterThan(plain.height);
+    expect(large.box.methodsTop + large.box.row).toBeLessThanOrEqual(large.height);
+    expect(tagged).toEqual(large);
+  });
+
+  it('grows a class that is already placed when its font does, in a module too', async () => {
+    const text = (style: string) => `module m {\n  k = class "K" { fields: ["-id: int"]${style} }\n}\na = class "A" { fields: ["-id: int"]${style} }\nb = m`;
+    const first = await buildBundle(build(text('')));
+    const after = await buildBundle(build(text(', style { font-size: 26 }')), first.sidecars);
+    const sizes = (b: typeof first) => Object.values(b.bundle.views).flatMap((v) => v.nodes.filter((n) => /(^|\.)[ak]$/.test(n.id)).map((n) => n.height));
+    expect(sizes(first).length).toBeGreaterThan(1);
+    sizes(first).forEach((h, i) => expect(sizes(after)[i]).toBeGreaterThan(h));
+  });
 });
 
 describe('relations', () => {

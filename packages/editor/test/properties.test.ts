@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildProject, type Element } from '@abstractify/core';
 import type { Snapshot, WriteResult } from '../src/api';
 import { EditorModel, type ModelState } from '../src/model';
-import { connectionStyleOps, effectiveChange, elementStyleOps, hexOf, inheritedStyle, numberOf, parseTags, presetChange, sourceOf, STYLE_PRESETS, toggleValue } from '../src/properties';
+import { STYLE_PRESETS, connectionStyleOps, effectiveChange, elementStyleOps, hexOf, inheritedStyle, numberOf, parseTags, presetChange, shownDash, solidValue, sourceOf, toggleValue } from '../src/properties';
 
 const TEXT = `# the web tier
 web = rectangle "Web" { tags: [edge] }
@@ -207,5 +207,20 @@ describe('properties panel edits (EditorModel)', () => {
     const bad = t.m.edit('main.abs', [{ op: 'setAttribute', path: 'api', key: 'style.colour', value: 'red' }], { status: 'bad key' });
     expect(bad.ok).toBe(false);
     expect(buildProject({ name: 't', root: 'main.abs', libraries: [], files: [{ file: 'main.abs', text: t.m.text('main.abs')! }] } as never).diagnostics.filter((d) => d.severity === 'error')).toEqual([]);
+  });
+});
+
+describe('the line pattern', () => {
+  it('shows Dashed for a line its kind dashes, and Solid once that is set', () => {
+    expect(shownDash(undefined, true)).toBe(4);
+    expect(shownDash(0, true)).toBeUndefined();
+    expect(shownDash(undefined)).toBeUndefined();
+    expect(shownDash(2, true)).toBe(2);
+  });
+  it('writes Solid only where something else would dash the line', () => {
+    expect(solidValue(undefined)).toBeUndefined();
+    expect(solidValue(0)).toBeUndefined();
+    expect(solidValue(3)).toBe(0);
+    expect(solidValue(undefined, true)).toBe(0);
   });
 });

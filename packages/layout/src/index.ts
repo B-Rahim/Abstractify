@@ -1,7 +1,8 @@
-import { findElement, isImagePath, withDefinitions, type Diagram } from '@abstractify/core';
+import { CLASS_SHAPES, findElement, isImagePath, withDefinitions, type Diagram } from '@abstractify/core';
 import { isSequence, layoutSequence } from './sequence.js';
 import { LAYOUT_FINGERPRINT, layoutGraph } from './elk.js';
 import type { View } from './types.js';
+import { fontSizeOf } from './measure.js';
 import { measureView } from './measure-view.js';
 import { reconcile, withoutKinks } from './reconcile.js';
 import { applyFolds, hiddenIds, pruneFolds, rememberFolds, type Fold, type KeptRoute } from './fold.js';
@@ -162,6 +163,8 @@ function structureHash(g: ViewGraph): string {
     const row: unknown[] = [depth, n.id, n.role, n.label, n.context, n.side, n.drillable, el?.shape, el?.tech, el?.kindLabel, [...n.ports.values()]];
     // A class box's size follows its rows (ADR-0026). Added only when set, so other views keep their hash.
     if (el?.fields || el?.methods || el?.stereotype) row.push(el.fields, el.methods, el.stereotype);
+    // And its text's size.
+    if (el && CLASS_SHAPES.has(el.shape) && fontSizeOf(el)) row.push(fontSizeOf(el));
     // A picture's Icon is bigger than a built-in one's.
     if (el?.shape === 'icon' && isImagePath(el.icon)) row.push('image');
     parts.push(JSON.stringify(row));
