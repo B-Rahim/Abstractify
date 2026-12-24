@@ -51,7 +51,7 @@ The line is always written from the child, part or user to the parent, whole or 
 - **Adding rows, easy to find** (after the user's test, 2026-12-20): a selected class shows "+ Field" and "+ Method" under it; its right-click menu has Add field and Add method; and StarUML's keys work: Ctrl+Enter adds a field, Ctrl+Shift+Enter a method.
 - **The side panel** has Fields and Methods (one row per line), a Stereotype field, and, for a line, Relation (as pictures, like the picker), From end and To end. The end boxes suggest 1, 0..1, 0..*, 1..* and *.
 - **What a line means:** drawing a line between two class boxes opens a small menu of the six relations as pictures, plus "Plain line". Escape or a click elsewhere keeps the plain line. The same menu is in a line's right-click menu ("What it means (UML)…").
-- **Quick add from a class** (Visual Paradigm's Resource Catalog): resting on a class's quick-add arrow offers Subclass, Part, Has and Linked class above the shapes. Each adds a new class, already connected with that relation, in one undo step. A subclass's line runs from the new class to this one.
+- **Quick add from a class** (Visual Paradigm's Resource Catalog): clicking a class's quick-add arrow offers Subclass, Part, Has and Linked class above the shapes. Each adds a new class, already connected with that relation, in one undo step. A subclass's line runs from the new class to this one.
 - The `connect` edit takes an optional `relation`, so a new related class is one edit. The layout's cache key covers class rows and relations, so a box is re-measured when its rows change.
 - Not done: a menu for multiplicities right at the line's end (they are set in the side panel), and connecting two selected classes by picking a relation (draw.io).
 

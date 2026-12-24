@@ -116,12 +116,12 @@ export interface CanvasEditing {
   setSelection(nodeIds: string[]): void;
   toggleCollapse(nodeId: string): void;
   /**
-   * A quick-add arrow was clicked, or dragged to empty canvas (`at`): add a
+   * A shape was picked at a quick-add arrow, or the arrow dragged to empty canvas (`at`): add a
    * part beside the node, of the node's kind or the one picked, connected from it.
    */
   quickAdd(nodeId: string, side: Anchor['side'], opts?: { kind?: string; at?: { x: number; y: number } }): void;
-  /** The pointer rests on a quick-add arrow (show the shape picker there), or left it. */
-  quickHover(target: { node: string; side: Anchor['side']; screen: { x: number; y: number } } | undefined): void;
+  /** A quick-add arrow was clicked: show the shape picker there (draw.io). */
+  quickMenu(target: { node: string; side: Anchor['side']; screen: { x: number; y: number } }): void;
   /** Right-click: on a node, a connection, a loose arrow, or empty canvas (`at` in view coordinates, inside `parent`). */
   contextMenu(target: ContextTarget, screen: { x: number; y: number }): void;
   /** Where the pointer is on the canvas (view coordinates), or undefined once it left: where Paste puts things. */
@@ -1546,7 +1546,6 @@ function QuickArrows({ editing }: { editing: CanvasEditing }) {
   // The same size on screen at any zoom (draw.io): small enough to miss at low zoom otherwise, and clear of the resize line.
   const { zoom } = useViewport();
   const [id, setId] = useState<string>();
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => {
     const root = here.current?.closest('.react-flow');
     if (!root) return;
@@ -1566,7 +1565,6 @@ function QuickArrows({ editing }: { editing: CanvasEditing }) {
     root.addEventListener('pointerleave', leave);
     return () => (clearTimeout(leaving), root.removeEventListener('pointerover', over), root.removeEventListener('pointerleave', leave));
   }, []);
-  useEffect(() => () => clearTimeout(timer.current), []);
   const node = useInternalNode<Node<NodeData>>(id ?? '');
   const mark = <span ref={here} hidden />;
   if (!id || !node) return mark;
@@ -1577,7 +1575,6 @@ function QuickArrows({ editing }: { editing: CanvasEditing }) {
   const cls = `quick-arrows${state === 'selected' ? ' of-selected' : ''}${solo && cramped(w * zoom, h * zoom) ? ' marks-out' : ''}`;
   /** A press on an arrow is a press on its anchor in the node, where React Flow starts a connection. */
   const press = (side: Anchor['side'], e: React.MouseEvent | React.TouchEvent) => {
-    clearTimeout(timer.current);
     e.stopPropagation();
     const anchor = here.current?.closest('.react-flow')?.querySelector(`.react-flow__node[data-id="${CSS.escape(id)}"] .abs-quick-${side}`);
     const n = e.nativeEvent;
@@ -1593,16 +1590,14 @@ function QuickArrows({ editing }: { editing: CanvasEditing }) {
           <div
             key={side}
             className={`quick-arrow quick-${side} nodrag nopan`}
-            title="Click: add a copy, connected · Drag: connect · Rest here: pick a shape"
-            onPointerEnter={(e) => {
-              const r = e.currentTarget.getBoundingClientRect();
-              clearTimeout(timer.current);
-              timer.current = setTimeout(() => editing.quickHover({ node: id, side, screen: { x: r.left + r.width / 2, y: r.top + r.height / 2 } }), 450);
-            }}
-            onPointerLeave={() => (clearTimeout(timer.current), editing.quickHover(undefined))}
+            title="Click: add a connected shape · Drag: connect"
             onMouseDown={(e) => press(side, e)}
             onTouchStart={(e) => press(side, e)}
-            onClick={(e) => (e.stopPropagation(), clearTimeout(timer.current), editing.quickAdd(id, side))}
+            onClick={(e) => {
+              e.stopPropagation();
+              const r = e.currentTarget.getBoundingClientRect();
+              editing.quickMenu({ node: id, side, screen: { x: r.left + r.width / 2, y: r.top + r.height / 2 } });
+            }}
             onDoubleClick={(e) => e.stopPropagation()}
             onContextMenu={(e) => (e.preventDefault(), e.stopPropagation(), editing.contextMenu({ kind: 'node', id }, { x: e.clientX, y: e.clientY }))}
           >

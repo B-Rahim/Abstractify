@@ -17,7 +17,7 @@ import { ConfirmDialog, NewPageDialog, PagesBar, type PageTab } from './Pages';
 import { copyTitle, pageFile, pageText, retitle, type PageKind } from './page-kinds';
 import type { TextFocus } from './DslEditor';
 import { clipOf, pasteMoves, type Clip } from './clipboard';
-import { childIds, dropParent, kindChoices, matchKinds, moduleName, pagePalettes, parentOf, quickSpot, shapeChoices, slug, uniqueId, type KindChoice } from './edits';
+import { childIds, dropParent, kindChoices, matchKinds, moduleName, pagePalettes, parentOf, pickerStep, quickSpot, shapeChoices, slug, uniqueId, type KindChoice } from './edits';
 import { ContextMenu, type MenuItem } from './ContextMenu';
 import { IconPalette } from './IconPalette';
 import { exportHtml, imageUrl, uploadImage } from './api';
@@ -386,9 +386,9 @@ export function App({ ws }: { ws: Workspace }) {
     [view, current.view, freshPath, ws, file, follow, choices, putInGroup],
   );
 
-  /** The shape picker of a quick-add arrow, while the pointer rests on the arrow or the picker. */
+  /** The shape picker of a quick-add arrow, from a click on the arrow until something is picked or it is closed. */
   const [quick, setQuick] = useState<{ node: string; side: 'top' | 'right' | 'bottom' | 'left'; screen: { x: number; y: number } }>();
-  const quickClose = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const closeQuick = useCallback(() => setQuick(undefined), []);
 
   /**
    * draw.io's quick add: a new part beside a shape, of its kind or the one
@@ -398,7 +398,6 @@ export function App({ ws }: { ws: Workspace }) {
    */
   const quickAdd = useCallback(
     (nodeId: string, side: 'top' | 'right' | 'bottom' | 'left', opts: { kind?: string; at?: { x: number; y: number }; relation?: string; reverse?: boolean; label?: string } = {}) => {
-      clearTimeout(quickClose.current);
       setQuick(undefined);
       const n = nodeOf(nodeId);
       const from = n?.element;
@@ -753,12 +752,7 @@ export function App({ ws }: { ws: Workspace }) {
         setAlso({ view: current.view, ids: top.filter((id) => id !== main) });
       },
       quickAdd,
-      quickHover(t) {
-        clearTimeout(quickClose.current);
-        if (t) setQuick(t);
-        // Leaving the arrow: the picker stays a moment, so the pointer can reach it.
-        else quickClose.current = setTimeout(() => setQuick(undefined), 250);
-      },
+      quickMenu: setQuick,
       pointer(at) {
         pointerAt.current = at;
       },
@@ -1569,13 +1563,13 @@ export function App({ ws }: { ws: Workspace }) {
             <div className="canvas-wrap">{view && <Canvas key={key(current.file, current.view)} bundle={bundle} view={view} selected={current.selected} hovered={hovered} actions={actions} centerOn={centerOn} editing={editing} handle={canvas} onStatus={status.set} tools={<ArrangeButtons only={['left', 'center', 'distribute-h']} count={editing ? editableSelection.length : 0} onArrange={arrange} />} />}</div>
             {quick && editing && (
               <QuickPicker
+                key={`${quick.node} ${quick.side}`}
                 shapes={shapeChoices(choices, 'Basic')}
                 same={elementOf(nodeOf(quick.node)?.element)}
                 at={quick}
                 onPick={(kind) => quickAdd(quick.node, quick.side, { kind })}
                 onRelate={(o) => quickAdd(quick.node, quick.side, o)}
-                onStay={() => clearTimeout(quickClose.current)}
-                onLeave={() => (quickClose.current = setTimeout(() => setQuick(undefined), 250))}
+                onClose={closeQuick}
               />
             )}
             {menu && menuItems.length > 0 && <ContextMenu items={menuItems} screen={menu.screen} onClose={() => setMenu(undefined)} />}
@@ -1920,19 +1914,46 @@ function ArrowTile({ label }: { label: string }) {
 
 /**
  * The shape picker of a quick-add arrow (draw.io): the shape's own kind first,
- * then the core shapes. Opens beyond the arrow, on its side.
+ * then the core shapes. Opens beyond the arrow, on its side. Arrow keys and
+ * Enter work; Escape, a click elsewhere, a scroll or leaving the window closes it.
  */
-function QuickPicker({ shapes, same, at, onPick, onRelate, onStay, onLeave }: { shapes: KindChoice[]; same: ElementInfo | undefined; at: { side: 'top' | 'right' | 'bottom' | 'left'; screen: { x: number; y: number } }; onPick: (kind: string) => void; onRelate: (o: { kind: string; relation: string; reverse?: boolean; label: string }) => void; onStay: () => void; onLeave: () => void }) {
+function QuickPicker({ shapes, same, at, onPick, onRelate, onClose }: { shapes: KindChoice[]; same: ElementInfo | undefined; at: { side: 'top' | 'right' | 'bottom' | 'left'; screen: { x: number; y: number } }; onPick: (kind: string) => void; onRelate: (o: { kind: string; relation: string; reverse?: boolean; label: string }) => void; onClose: () => void }) {
   const items: { name: string; label: string; shape: string }[] = [...(same && !same.instanceOf ? [{ name: same.kind, label: same.kindLabel, shape: same.shape }] : []), ...shapes.filter((c) => c.name !== same?.kind)];
   // From a class: a related class in one step (Visual Paradigm's Resource Catalog; ADR-0026).
   const related = same && CLASS_SHAPES.has(same.shape) ? QUICK_RELATIONS : [];
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    ref.current?.querySelector('button')?.focus({ preventScroll: true });
+    const away = (e: Event) => !ref.current?.contains(e.target as Node) && onClose();
+    addEventListener('pointerdown', away, true);
+    addEventListener('wheel', away, true);
+    addEventListener('blur', onClose);
+    return () => {
+      removeEventListener('pointerdown', away, true);
+      removeEventListener('wheel', away, true);
+      removeEventListener('blur', onClose);
+    };
+  }, [onClose]);
   const w = 5 * 42 + 10;
   const h = Math.ceil(items.length / 5) * 38 + 10 + (related.length ? related.length * 30 + 8 : 0);
   const { x, y } = at.screen;
   const left = at.side === 'right' ? x + 14 : at.side === 'left' ? x - 14 - w : x - w / 2;
   const top = at.side === 'bottom' ? y + 14 : at.side === 'top' ? y - 14 - h : y - h / 2;
   return (
-    <div className="quick-picker" role="menu" aria-label="Add a connected shape" style={{ left: Math.max(4, Math.min(left, innerWidth - w - 4)), top: Math.max(4, Math.min(top, innerHeight - h - 4)) }} onPointerEnter={onStay} onPointerLeave={onLeave}>
+    <div
+      ref={ref}
+      className="quick-picker"
+      role="menu"
+      aria-label="Add a connected shape"
+      style={{ left: Math.max(4, Math.min(left, innerWidth - w - 4)), top: Math.max(4, Math.min(top, innerHeight - h - 4)) }}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === 'Escape') return onClose();
+        const all = [...e.currentTarget.querySelectorAll('button')];
+        const to = pickerStep(all.indexOf(document.activeElement as HTMLButtonElement), e.key, related.length, items.length, 5);
+        if (to !== undefined) (e.preventDefault(), all[to]?.focus());
+      }}
+    >
       {related.map((r) => (
         <button key={r.relation + (r.reverse ? '-up' : '')} role="menuitem" className="quick-rel" title={r.title} onClick={() => onRelate({ kind: same!.kind, relation: r.relation, label: r.label, ...(r.reverse ? { reverse: true } : {}) })}>
           <RelationGlyph relation={r.relation} />
