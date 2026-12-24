@@ -1,7 +1,7 @@
 import type { AstNode } from 'langium';
 import * as ast from './generated/ast.js';
 import { didYouMean, type Diagnostic, type SourceSpan } from './diagnostics.js';
-import { CONNECTION_KEYS, coreKinds, ELEMENT_KEYS, KIND_KEYS, MESSAGE_KINDS, PAGE_TYPES, PORT_KEYS, STYLE_KEYS, type PageType } from './kinds.js';
+import { CONNECTION_KEYS, coreKinds, ELEMENT_KEYS, KIND_KEYS, MESSAGE_KINDS, NOTE_SIDES, PAGE_TYPES, PORT_KEYS, STYLE_KEYS, type PageType } from './kinds.js';
 import { CLASS_SHAPES, RELATIONS } from './members.js';
 import type { AttrValue, Connection, Diagram, Element, Endpoint, KindInfo, Port, Project, StyleMap } from './model.js';
 import { parseFile, spanOf, type ParsedFile } from './parse.js';
@@ -443,6 +443,25 @@ class Builder {
         case 'collapsed': {
           const b = this.expectBoolean(a, pf);
           if (b !== undefined) el.collapsed = b;
+          break;
+        }
+        case 'numbered': {
+          if (el.kind !== 'sequence') {
+            this.error(this.span(pf, a), 'invalid-attribute', `\`numbered\` numbers the messages of a sequence, and \`${el.id}\` is a ${el.kind}`, 'Write it in the `sequence` itself: `numbered: true`.');
+            break;
+          }
+          const b = this.expectBoolean(a, pf);
+          if (b !== undefined) el.numbered = b;
+          break;
+        }
+        case 'side': {
+          if (el.kind !== 'note') {
+            this.error(this.span(pf, a), 'invalid-attribute', `\`side\` places a note in a sequence, and \`${el.id}\` is a ${el.kind}`);
+            break;
+          }
+          const v = this.value(a.value);
+          if (typeof v === 'string' && (NOTE_SIDES as readonly string[]).includes(v)) el.side = v;
+          else this.error(this.span(pf, a), 'invalid-value', `unknown side \`${String(typeof v === 'object' ? '' : v)}\`.${didYouMean(String(v), NOTE_SIDES)}`, `Sides: ${NOTE_SIDES.join(', ')}. Write it without quotes, e.g. \`side: left\`.`);
           break;
         }
         case 'fields':

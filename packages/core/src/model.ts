@@ -33,6 +33,10 @@ export interface Element {
   stereotype?: string;
   /** A picture: a built-in icon's name (`database`, `aws`). From the element, else its kind. */
   icon?: string;
+  /** On a `sequence`: its messages are numbered (ADR-0027). */
+  numbered?: boolean;
+  /** On a `note` in a sequence: `left`, `right` (default) or `over` its participant. */
+  side?: string;
   /** Set when the element is an instance of a module. */
   instanceOf?: string;
   /**
@@ -70,7 +74,7 @@ export interface Connection {
   type?: string;
   /** What the line means: `inheritance`, `composition`... (ADR-0026). */
   relation?: string;
-  /** In a sequence: `call` (default), `return` or `async` (ADR-0027). */
+  /** In a sequence: `call` (default), `return`, `async`, `create` or `destroy` (ADR-0027). */
   message?: string;
   /** Text by each end: a multiplicity such as `0..*`. */
   fromLabel?: string;

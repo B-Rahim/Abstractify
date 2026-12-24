@@ -144,3 +144,103 @@ describe('sequence diagrams', () => {
     expect(note.y).toBeGreaterThan(loop!.y + loop!.height);
   });
 });
+
+describe('numbers, groups, notes and participants that come and go', () => {
+  const open = async (body: string) => {
+    const p = build(`s = sequence "S" {\n${body}\n}\n`);
+    expect(p.diagnostics).toEqual([]);
+    const v = (await layoutDiagram(p.diagrams[0]!, undefined)).views.find((x) => x.id === 's')!;
+    const node = (id: string) => v.nodes.find((n) => n.id === `s.${id}`)!;
+    const line = (id: string) => node(id).x + node(id).width / 2;
+    // Nothing sticks out of the view.
+    for (const b of [...v.nodes, ...v.sequence!.groups, ...v.sequence!.fragments]) {
+      expect(b.x).toBeGreaterThanOrEqual(0);
+      expect(b.y).toBeGreaterThanOrEqual(0);
+      expect(b.x + b.width).toBeLessThanOrEqual(v.width);
+      expect(b.y + b.height).toBeLessThanOrEqual(v.height);
+    }
+    return { v, node, line };
+  };
+  const ABC = '  a = rectangle "A"\n  b = rectangle "B"\n  c = rectangle "C"\n';
+
+  it('numbers messages in time, through fragments, with room for the number', async () => {
+    const body = `${ABC}  a -> b "one"\n  l = loop "again" {\n    b -> c\n    c -> b "three" { message: return }\n  }\n  n = note "not a message"\n  n -- a\n  a -> a "four"`;
+    const { v } = await open(`  numbered: true\n${body}`);
+    expect(v.edges.map((e) => e.text)).toEqual(['1. one', '2', '3. three', '4. four']);
+    expect(v.edges.map((e) => e.label)).toEqual(['one', undefined, 'three', 'four']);
+    const plain = await open(body);
+    expect(plain.v.edges.every((e) => e.text === undefined)).toBe(true);
+    expect(plain.v.edges[1]!.labelBox).toBeUndefined();
+    expect(v.edges[0]!.labelBox!.width).toBeGreaterThan(plain.v.edges[0]!.labelBox!.width);
+  });
+
+  it('draws a box around a group: its own columns inside, the others outside, nested boxes apart', async () => {
+    const { v, node } = await open('  u = actor "U"\n  g = container "A rather long name for the group" {\n    a = rectangle "A"\n    h = container "H" {\n      b = rectangle "B"\n      c = rectangle "C"\n    }\n  }\n  d = rectangle "D"\n  u -> g.a "x"\n  g.a -> g.h.c "y"\n  g.h.c -> d "z"');
+    expect(v.nodes.map((n) => n.id)).toEqual(['s.u', 's.g.a', 's.g.h.b', 's.g.h.c', 's.d']);
+    const [g, h] = v.sequence!.groups;
+    expect([g!.element, h!.element]).toEqual(['s.g', 's.g.h']);
+    const holds = (o: { x: number; y: number; width: number; height: number }, i: { x: number; y: number; width: number; height: number }) => i.x > o.x && i.y > o.y && i.x + i.width < o.x + o.width && i.y + i.height < o.y + o.height;
+    for (const id of ['g.a', 'g.h.b', 'g.h.c']) expect(holds(g!, node(id)), id).toBe(true);
+    for (const id of ['g.h.b', 'g.h.c']) expect(holds(h!, node(id)), id).toBe(true);
+    expect(holds(g!, h!)).toBe(true);
+    expect(node('g.a').x + node('g.a').width).toBeLessThan(h!.x);
+    expect(node('u').x + node('u').width).toBeLessThan(g!.x);
+    expect(node('d').x).toBeGreaterThan(g!.x + g!.width);
+  });
+
+  it('keeps a message written inside a group, in its time, and a container that is talked to is a participant', async () => {
+    const inGroup = await open('  g = container "G" {\n    a = rectangle "A"\n    b = rectangle "B"\n    a -> b "first"\n  }\n  g.b -> g.a "second"');
+    expect(inGroup.v.edges.map((e) => e.label)).toEqual(['first', 'second']);
+    const talked = await open('  g = container "G" {\n    a = rectangle "A"\n  }\n  b = rectangle "B"\n  b -> g "hello"');
+    expect(talked.v.sequence!.groups).toEqual([]);
+    expect(talked.v.nodes.map((n) => n.id)).toEqual(['s.g', 's.b']);
+  });
+
+  it('puts a note left, right or over its participant, or across several', async () => {
+    const { v, node, line } = await open(`${ABC}  l = note "a note on the left" { side: left }\n  l -- a\n  r = note "right"\n  r -- b\n  o = note "over" { side: over }\n  o -- b\n  w = note "wide"\n  w -- a\n  w -- c\n  a -> b`);
+    expect(node('l').x + node('l').width).toBeLessThan(line('a'));
+    expect(node('r').x).toBeGreaterThan(line('b'));
+    expect(Math.abs(node('o').x + node('o').width / 2 - line('b'))).toBeLessThanOrEqual(1);
+    expect(node('w').x).toBeLessThan(line('a'));
+    expect(node('w').x + node('w').width).toBeGreaterThan(line('c'));
+    expect(v.edges).toHaveLength(1);
+  });
+
+  it('starts a participant at the message that creates it, and stops it at the one that ends it', async () => {
+    const { v, node, line } = await open(`${ABC}  a -> b "work"\n  b -> c "new" { message: create }\n  b -> c "go"\n  b -> c "bye" { message: destroy }\n  b -> a "done" { message: return }`);
+    const [work, made, go, bye, done] = v.edges.map((e) => e.points);
+    const c = node('c');
+    expect(c.y).toBeGreaterThan(work![0]!.y);
+    expect(made![1]).toEqual({ x: c.x, y: c.y + c.lifeline!.head / 2 });
+    expect(go![0]!.y).toBeGreaterThan(c.y + c.lifeline!.head);
+    expect(c.y + c.height).toBe(bye![1]!.y);
+    expect(c.lifeline!.crosses).toEqual([c.height]);
+    expect(line('c') - bye![1]!.x).toBe(8);
+    expect(node('a').y + node('a').height).toBeGreaterThan(done![1]!.y);
+    // Its bars stop with it.
+    for (const b of v.sequence!.activations.filter((x) => x.participant === 's.c')) expect(b.y + b.height).toBeLessThanOrEqual(c.y + c.height);
+  });
+
+  it('goes on after an end in one case when another case still reaches it, and can end itself', async () => {
+    const alt = await open(`${ABC}  x = alt {\n    y = case "y" { a -> b "stop" { message: destroy } }\n    n = case "n" { a -> b "go on" }\n  }`);
+    expect(alt.node('b').lifeline!.crosses).toHaveLength(1);
+    expect(alt.node('b').y + alt.node('b').height).toBe(alt.node('a').y + alt.node('a').height);
+    const self = await open(`${ABC}  a -> b "run"\n  b -> b "exit" { message: destroy }`);
+    expect(self.node('b').y + self.node('b').height).toBeLessThan(self.node('a').y + self.node('a').height);
+  });
+
+  it('holds a created head in the frame around its message, clear of the next part', async () => {
+    const { v, node } = await open(`${ABC}  x = alt {\n    y = case "y" { a -> c "new" { message: create } }\n    n = case "n" { a -> b "no" }\n  }`);
+    const frame = v.sequence!.fragments[0]!;
+    const c = node('c');
+    expect(c.x).toBeGreaterThan(frame.x);
+    expect(c.x + c.width).toBeLessThan(frame.x + frame.width);
+    expect(c.y).toBeGreaterThan(frame.y + frame.tab.height);
+    expect(c.y + c.lifeline!.head).toBeLessThan(frame.parts[1]!.y - 4);
+  });
+
+  it('only the first message can create: a later one is an ordinary line', async () => {
+    const { node } = await open(`${ABC}  a -> b "hi"\n  a -> b "again" { message: create }`);
+    expect(node('b').y).toBe(node('a').y);
+  });
+});

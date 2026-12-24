@@ -45,6 +45,8 @@ export interface SequenceDecor {
     /** Its parts, top to bottom: the first starts at the top, the others under a dashed line at `y`. */
     parts: { y: number; guard?: string; element?: string }[];
   }[];
+  /** Boxes around participants that belong together, outer ones first: a `container` of the sequence. */
+  groups: { element: string; label: string; x: number; y: number; width: number; height: number }[];
 }
 
 export type NodeRole =
@@ -75,7 +77,8 @@ export interface ViewNode {
   height: number;
   ports: ViewPort[];
   /** A sequence's participant (ADR-0027): its shape is the head, `head` high, with a lifeline under it. */
-  lifeline?: { head: number };
+  /** `crosses`: where a message ends it, down from its top; it stops at the last one, unless a later message still reaches it. */
+  lifeline?: { head: number; crosses?: number[] };
 }
 
 export interface ViewPort {
@@ -112,6 +115,8 @@ export interface ViewEdge {
   targetPort?: string;
   direction: 'forward' | 'both' | 'none';
   label?: string;
+  /** What is drawn, when that is more than the label: a numbered message's `3. sign in` (ADR-0027). */
+  text?: string;
   points: { x: number; y: number }[];
   /** Fixed attachment points set by a human; kept by reconcile, dropped by Re-layout. */
   sourceAnchor?: Anchor;

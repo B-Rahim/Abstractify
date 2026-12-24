@@ -45,6 +45,16 @@ describe('sequence edits', () => {
     expect(labels(alt.text, 'login.done.case1')).toEqual(['show dashboard']);
   });
 
+  it('keeps every message in its place when a participant is renamed or moved into a group', () => {
+    const all = (text: string) => buildProject({ ...project, files: [{ file: 'login.abs', text }] }).diagrams[0]!.connections.filter((c) => c.label).map((c) => `${c.owner}: ${c.label}`);
+    const renamed = run({ op: 'rename', path: 'login.auth', id: 'service' });
+    expect(all(renamed.text)).toEqual(all(TEXT));
+    expect(renamed.text).toContain('service -> browser "token"');
+    const grouped = run({ op: 'addElement', parent: 'login', id: 'backend', kind: 'container', label: 'Backend' }, { op: 'moveParticipant', path: 'login.backend', before: 'login.auth' }, { op: 'move', path: 'login.auth', parent: 'login.backend' }, { op: 'move', path: 'login.db', parent: 'login.backend' });
+    expect(all(grouped.text)).toEqual(all(TEXT));
+    expect(grouped.text).toContain('backend.auth -> backend.db "findUser(user)"');
+  });
+
   it('adds a note at a place in time, linked to a participant', () => {
     const r = run({ op: 'addNote', id: 'n1', label: 'checks the hash', on: 'login.auth', at: { owner: 'login', before: 'login.auth->login.db' } });
     expect(r.text).toMatch(/n1 += note "checks the hash"\n\s*n1 -- auth\n\s*auth -> db "findUser\(user\)"/);
@@ -92,5 +102,16 @@ describe('moving a participant', () => {
     const r = run({ op: 'paste', parent: 'login', text: c.text });
     expect(labels(r.text, 'login.widgets')).toEqual(['loadWidget()', 'widget']);
     expect(labels(r.text, 'login.widgets_2')).toEqual(['loadWidget()', 'widget']);
+  });
+
+  it('reads numbers, sides, and messages that create or end a participant', () => {
+    const read = (body: string) => buildProject({ name: 't', root: 'a.abs', files: [{ file: 'a.abs', text: `s = sequence "S" {\n  a = rectangle "A"\n  b = rectangle "B"\n${body}\n}\n` }] });
+    const p = read('  numbered: true\n  n = note "x" { side: left }\n  n -- a\n  a -> b { message: create }\n  a -> b { message: destroy }');
+    expect(p.diagnostics).toEqual([]);
+    const s = p.diagrams[0]!.elements[0]!;
+    expect([s.numbered, s.children[2]!.side, ...p.diagrams[0]!.connections.map((c) => c.message)]).toEqual([true, 'left', undefined, 'create', 'destroy']);
+    expect(read('  n = note "x" { side: lef }').diagnostics[0]!.message).toContain('`left`');
+    expect(read('  c = rectangle "C" { side: left }').diagnostics[0]!.code).toBe('invalid-attribute');
+    expect(read('  c = rectangle "C" { numbered: true }').diagnostics[0]!.code).toBe('invalid-attribute');
   });
 });

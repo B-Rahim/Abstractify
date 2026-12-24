@@ -1,5 +1,5 @@
 import { AstUtils, CstUtils, GrammarUtils, isLeafCstNode, type AstNode } from 'langium';
-import { FRAGMENT_KINDS, MESSAGE_KINDS } from './kinds.js';
+import { FRAGMENT_KINDS, MESSAGE_KINDS, NOTE_SIDES } from './kinds.js';
 import { RELATIONS } from './members.js';
 import { buildProject, type ProjectInput } from './build.js';
 import { formatText } from './format.js';
@@ -53,10 +53,12 @@ export type EditOp =
   | { op: 'moveMessage'; id: string; at: SequenceSpot }
   /** Puts consecutive messages of one body into a new fragment `name` of `kind` (an `alt` gets one `case`). */
   | { op: 'wrapMessages'; ids: string[]; kind: string; name: string; label?: string }
-  /** Moves a participant's column: its statement goes before participant `before`, or after the last one (ADR-0027). */
+  /** Moves a participant's column, or a group's, among those written beside it: its statement goes before `before`, or after the last one (ADR-0027). */
   | { op: 'moveParticipant'; path: string; before?: string }
-  /** A note at a place in time, linked to a participant. */
-  | { op: 'addNote'; id: string; label: string; on: string; at: SequenceSpot }
+  /** A note at a place in time, linked to a participant, or over several. */
+  | { op: 'addNote'; id: string; label: string; on: string | string[]; at: SequenceSpot }
+  /** Links a sequence's note to these participants instead, on this side of the one (default: right). */
+  | { op: 'placeNote'; path: string; on: string[]; side?: string }
   /** An empty fragment `name` of `kind` at a place in time, to drag messages into (an `alt` or `par` gets one `case`). */
   | { op: 'insertFragment'; kind: string; name: string; label?: string; at: SequenceSpot };
 
@@ -486,7 +488,7 @@ function attrText(key: string, v: AttrValue): string {
   // Tags are names, written bare as in the docs (`tags: [critical]`) when they can be.
   if (key === 'tags' && Array.isArray(v) && v.every((t) => typeof t === 'string' && ID.test(t))) return `tags: [${v.join(', ')}]`;
   // A relation is a word of the language, written bare (`relation: composition`, ADR-0026).
-  if ((key === 'relation' || key === 'message' || key === 'page') && typeof v === 'string' && ID.test(v)) return `${key}: ${v}`;
+  if ((key === 'relation' || key === 'message' || key === 'page' || key === 'side') && typeof v === 'string' && ID.test(v)) return `${key}: ${v}`;
   return v !== null && typeof v === 'object' && !Array.isArray(v) ? `${key} ${valueText(v)}` : `${key}: ${valueText(v)}`;
 }
 
@@ -647,14 +649,16 @@ function planEdit(idx: Index, op: EditOp): Plan {
     case 'moveParticipant': {
       const el = idx.element(op.path);
       const seq = el.parent;
-      if (idx.allElements.find((e) => e.path === seq)?.kind !== 'sequence') throw new EditError(`\`${op.path}\` is not a participant of a sequence`);
+      // Written in the sequence itself, or in a group of it.
+      const fragment = (p: string) => FRAGMENT_KINDS.has(idx.allElements.find((e) => e.path === p)?.kind ?? '');
+      if (!seq || fragment(seq) || !idx.allElements.some((e) => e.kind === 'sequence' && (e.path === seq || seq.startsWith(e.path + '.')))) throw new EditError(`\`${op.path}\` is not a participant of a sequence`);
       if (op.before === op.path) return { text: idx.text, ...none, expect: { kind: 'remap', map: (p) => p } };
       const r = idx.stmtRange(el.node);
       const stmt = el.node.$cstNode!.text;
       let at: number;
       if (op.before) {
         const b = idx.element(op.before);
-        if (b.parent !== seq) throw new EditError(`\`${op.before}\` is not in the same sequence`);
+        if (b.parent !== seq) throw new EditError(`\`${op.before}\` is not beside \`${op.path}\` in the sequence`);
         at = idx.stmtRange(b.node).start;
       } else {
         // After the last participant: right after its statement.
@@ -669,11 +673,36 @@ function planEdit(idx: Index, op: EditOp): Plan {
     case 'addNote': {
       checkId(op.id);
       const seq = sequenceOf(idx, op.at.owner);
-      idx.element(op.on);
+      const ons = typeof op.on === 'string' ? [op.on] : op.on;
+      if (!ons.length) throw new EditError('a note is linked to at least one participant');
+      for (const p of ons) idx.element(p);
       const path = join(op.at.owner, op.id);
       if (idx.elems.has(path)) throw new EditError(`\`${op.id}\` is already used here`);
-      const on = op.on.startsWith(seq + '.') ? op.on.slice(seq.length + 1) : op.on;
-      return { text: splice(idx.text, [atSpot(idx, op.at, `${op.id} = note ${quote(op.label)}\n${op.id} -- ${on}`)]), ...none, expect: { kind: 'paste', roots: [path] } };
+      return { text: splice(idx.text, [atSpot(idx, op.at, [`${op.id} = note ${quote(op.label)}`, ...noteLinks(op.id, ons, seq)].join('\n'))]), ...none, expect: { kind: 'paste', roots: [path] } };
+    }
+    case 'placeNote': {
+      const el = idx.element(op.path);
+      if (el.node.kind !== 'note') throw new EditError(`\`${op.path}\` is not a note`);
+      const seq = sequenceOf(idx, el.parent);
+      if (!op.on.length) throw new EditError('a note is linked to at least one participant');
+      for (const p of op.on) idx.element(p);
+      if (op.side !== undefined && !(NOTE_SIDES as readonly string[]).includes(op.side)) throw new EditError(`unknown side \`${op.side}\`; use one of ${NOTE_SIDES.join(', ')}`);
+      // Beside one participant is a side, its right unless said; over several needs none.
+      const side = op.on.length > 1 || op.side === 'right' ? undefined : op.side;
+      const old = idx.conns.filter((c) => c.model.from.path === op.path || c.model.to.path === op.path);
+      if (old.some((c) => c.node.steps.length > 1)) throw new EditError('the note is linked in a chain of connections; write one line for each first');
+      const cuts = old.map((c) => ({ ...idx.stmtRange(c.node), text: '' }));
+      const at = idx.stmtRange(el.node).end;
+      const text = noteLinks(op.path.split('.').pop()!, op.on, seq).join('\n') + '\n';
+      // The links stand right under the note; one already there makes way for them at the same place.
+      const under = cuts.find((c) => c.start === at);
+      const links = under ? cuts.map((c) => (c === under ? { ...c, text } : c)) : [...cuts, { start: at, end: at, text }];
+      const items = el.node.body?.items ?? [];
+      const body = el.node.body?.$cstNode;
+      // A body that held only the side goes with it.
+      const emptied = side === undefined && body && items.length === 1 && ast.isAttribute(items[0]!) && items[0]!.key === 'side' && !idx.commentsIn(body.offset, body.end).length;
+      const attr = emptied ? [{ start: body.offset, end: body.end, text: '' }] : setInBlock(idx, items.filter(ast.isAttribute), 'side', side, (stmt) => insertInto(idx, op.path, stmt, 'attribute'), (a) => (ast.isBlock(a.value) ? a.value : undefined));
+      return { text: splice(idx.text, [...attr, ...links]), idDeltas: {}, dropped: droppedBy(idx, cuts), expect: { kind: 'note', path: op.path, side } };
     }
     case 'insertFragment': {
       checkId(op.name);
@@ -690,10 +719,20 @@ function planEdit(idx: Index, op: EditOp): Plan {
 
 /** The sequence a body belongs to: the body itself, or the sequence around it (ADR-0027). */
 function sequenceOf(idx: Index, owner: string): string {
-  for (let p = owner; p; p = p.includes('.') ? p.slice(0, p.lastIndexOf('.')) : '') {
-    if (idx.allElements.find((e) => e.path === p)?.kind === 'sequence') return p;
-  }
+  const seq = sequenceAround(idx, owner);
+  if (seq) return seq;
   throw new EditError(`\`${owner || 'the top level'}\` is not inside a sequence`);
+}
+
+/** The sequence a body is, or lies in. */
+function sequenceAround(idx: Index, owner: string): string | undefined {
+  for (let p = owner; p; p = p.includes('.') ? p.slice(0, p.lastIndexOf('.')) : '') if (idx.allElements.find((e) => e.path === p)?.kind === 'sequence') return p;
+  return undefined;
+}
+
+/** The lines that link a note to its participants, written from inside the sequence. */
+function noteLinks(id: string, on: string[], seq: string): string[] {
+  return on.map((p) => `${id} -- ${p.startsWith(seq + '.') ? p.slice(seq.length + 1) : p}`);
 }
 
 /** Where a statement goes at a place in time: on its own line before `before`, or at the end of the body. */
@@ -1059,6 +1098,22 @@ function rewriteConnections(
     const blocked = !!c.node.name && abs.some((a) => !under(a) && shadowed(a, owner));
     const same = ends.every((e, i) => endText(e) === endText(c.written[i]!)) && owner === c.model.owner;
     if (same && !blocked) continue;
+    // In a sequence the place of a message is its time (ADR-0027): it stays there, whatever becomes of its ends.
+    const seq = !blocked && sequenceAround(idx, c.model.owner);
+    if (seq) {
+      const top = map(seq);
+      const near = (a: string) => {
+        if (under(a)) return a.slice(owner.length + 1);
+        const short = a.startsWith(top + '.') ? a.slice(top.length + 1) : a;
+        // A nearer body with a part of that name would take it.
+        for (let p = c.model.owner; p !== seq; p = p.slice(0, p.lastIndexOf('.'))) if (idx.elems.has(join(p, short.split('.')[0]!))) return a;
+        return short;
+      };
+      refNodes.forEach((n, i) => {
+        if (n.text !== near(abs[i]!)) p1.push({ start: n.offset, end: n.end, text: near(abs[i]!) });
+      });
+      continue;
+    }
     if (!blocked && (c.node.name || owner === idx.ownerOf(ends))) {
       const rel = abs.map((a) => (under(a) ? a.slice(owner.length + 1) : a));
       refNodes.forEach((n, i) => {
@@ -1259,7 +1314,9 @@ type Expectation =
   | { kind: 'connection'; id: string; field: string; value: AttrValue | undefined }
   | { kind: 'deleteConnection'; id: string }
   | { kind: 'makeModule'; path: string; name: string; inner: Set<string>; rewired: Map<string, [Endpoint, Endpoint]> }
-  | { kind: 'paste'; roots: string[] };
+  | { kind: 'paste'; roots: string[] }
+  /** A note's side and its links are the edit's own. */
+  | { kind: 'note'; path: string; side: string | undefined };
 
 type Sig = Record<string, unknown>;
 
@@ -1281,6 +1338,8 @@ function elementSig(e: Element): Sig {
     methods: e.methods,
     stereotype: e.stereotype,
     icon: e.icon,
+    numbered: e.numbered,
+    side: e.side,
   };
 }
 
@@ -1366,6 +1425,7 @@ function verify(idx: Index, plan: Plan, file: string, text: string, after: Proje
     if (gone(e.path)) continue;
     let sig = elementSig(e);
     if (ex.kind === 'element' && e.path === ex.path) sig = withField(sig, ex.field, ex.value);
+    if (ex.kind === 'note' && e.path === ex.path) sig = withField(sig, 'side', ex.side);
     if (ex.kind === 'remap' && ex.relabel?.path === map(e.path)) sig = { ...sig, label: ex.relabel.label };
     wantEls.set(map(e.path), sig);
   }
@@ -1405,7 +1465,9 @@ function verify(idx: Index, plan: Plan, file: string, text: string, after: Proje
   // Connections: match old to new by signature, after applying the expected change.
   const mapEnd = (e: Endpoint): Endpoint => ({ ...e, path: map(e.path) });
   const wantConns: { id: string | undefined; sig: string }[] = [];
+  const ofNote = (c: Connection) => ex.kind === 'note' && (c.from.path === ex.path || c.to.path === ex.path);
   for (const c of idx.diagramConnections) {
+    if (ofNote(c)) continue;
     const moved = ex.kind === 'makeModule' ? ex.rewired.get(c.id) : undefined;
     if (ex.kind === 'makeModule' && ex.inner.has(c.id)) continue;
     // What is written inside a deleted element goes with it: a sequence's frame holds messages between participants outside it.
@@ -1429,7 +1491,7 @@ function verify(idx: Index, plan: Plan, file: string, text: string, after: Proje
     if (c && fromModule(c)) wantConns.splice(i, 1);
   }
   const inNewModule = (c: Connection) => ex.kind === 'makeModule' && (c.owner === ex.name || c.owner.startsWith(ex.name + '.'));
-  const gotConns = diagram.connections.filter((c) => !fromModule(c) && !mirror.connection(c) && !inNewModule(c)).map((c) => ({ id: c.id, sig: stable(connectionSig(c)) }));
+  const gotConns = diagram.connections.filter((c) => !fromModule(c) && !mirror.connection(c) && !inNewModule(c) && !ofNote(c)).map((c) => ({ id: c.id, sig: stable(connectionSig(c)) }));
   const deltas: Record<string, string | null> = {};
   const unmatched = [...gotConns];
   for (const w of wantConns) {

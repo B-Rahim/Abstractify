@@ -2,32 +2,43 @@ title: "Delivery"
 page: sequence
 
 delivery = sequence "Delivery" {
+  numbered: true
+
   customer = actor   "Customer"
-  app      = rounded "Mobile app"     { style { fill: "#efe7fd", stroke: "#7c4ddb" } }
-  api      = rounded "Orders API"     { style { fill: "#e3edff", stroke: "#2f6fe4" } }
-  planner  = rounded "Flight planner" { style { fill: "#e3edff", stroke: "#2f6fe4" } }
-  drone    = hexagon "Drone"          { style { fill: "#e2f5e7", stroke: "#22964a" } }
+  app      = rounded "Mobile app" { style { fill: "#efe7fd", stroke: "#7c4ddb" } }
+
+  cloud = container "Cloud" {
+    api     = rounded "Orders API"     { style { fill: "#e3edff", stroke: "#2f6fe4" } }
+    planner = rounded "Flight planner" { style { fill: "#e3edff", stroke: "#2f6fe4" } }
+  }
+
+  drone = hexagon "Drone" { style { fill: "#e2f5e7", stroke: "#22964a" } }
 
   customer -> app "order a parcel"
-  app -> api "place order"
-  api -> planner "plan a flight"
+  app -> cloud.api "place order"
+  cloud.api -> cloud.planner "plan a flight"
 
   weather = alt {
     safe = case "safe to fly" {
-      planner -> api "route" { message: return, style { stroke: "#22964a" } }
-      api -> drone "take off" { message: async, style { stroke: "#22964a", bold: true } }
+      cloud.planner -> cloud.api "route" { message: return, style { stroke: "#22964a" } }
+      cloud.api -> drone "take off" { message: create, style { stroke: "#22964a", bold: true } }
     }
 
     unsafe = case "strong wind" {
-      planner -> api "try again at 14:00" { message: return, style { stroke: "#d9691e" } }
+      cloud.planner -> cloud.api "try again at 14:00" { message: return, style { stroke: "#d9691e" } }
     }
   }
 
+  live = note "The customer follows the drone on a map"
+  live -- customer
+  live -- cloud.api
+
   flight = loop "every second" {
-    drone -> api "position" { message: async }
-    api -> app "map update" { message: async }
+    drone -> cloud.api "position" { message: async }
+    cloud.api -> app "map update" { message: async }
   }
 
-  api -> app "delivered" { message: return, style { stroke: "#22964a", bold: true } }
+  cloud.api -> drone "land" { message: destroy }
+  cloud.api -> app "delivered" { message: return, style { stroke: "#22964a", bold: true } }
   app -> customer "photo of the parcel" { message: return }
 }

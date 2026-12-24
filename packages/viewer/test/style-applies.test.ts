@@ -3,7 +3,7 @@ import { ADVANCED_SHAPES, CORE_SHAPES, lineLook, MESSAGE_KINDS, RELATIONS, STYLE
 import { createElement as h, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { AbsEdge, lineLabelLook, NodeBody, SequenceFill, SequenceFrame } from '../src/Canvas';
+import { AbsEdge, lineLabelLook, NodeBody, SequenceFill, SequenceFrame, SequenceGroup, clearOf } from '../src/Canvas';
 import { styleApplies } from '../src/shapes';
 
 /**
@@ -69,6 +69,11 @@ describe('every style setting is drawn', () => {
     expect(ignored(Object.keys(VALUES), draw)).toEqual([]);
   });
 
+  it('on a group of participants', () => {
+    const group = { element: 'g', label: 'Group', x: 0, y: 0, width: 200, height: 100 };
+    expect(ignored(Object.keys(VALUES), (style) => seen(h('svg', null, h(SequenceGroup, { group, info: { style } as never }))))).toEqual([]);
+  });
+
   it('on every kind of line', () => {
     const kinds = [undefined, ...RELATIONS].map((relation) => ({ relation, message: undefined as never })).concat(MESSAGE_KINDS.map((message) => ({ relation: undefined, message: message as never })));
     for (const { relation, message } of kinds) {
@@ -116,4 +121,10 @@ describe('what a setting reaches', () => {
     // On a row, italic means abstract and underlined means static.
     expect(rows({ italic: true, underline: true })).toBe(rows({}));
   });
+});
+
+it('a lifeline leaves the notes that stand on it to the pointer', () => {
+  expect(clearOf(0, 100, [])).toEqual([[0, 100]]);
+  expect(clearOf(0, 100, [{ y: 60, height: 20 }, { y: 10, height: 20 }])).toEqual([[0, 10], [30, 60], [80, 100]]);
+  expect(clearOf(0, 100, [{ y: 0, height: 50 }, { y: 40, height: 80 }])).toEqual([]);
 });

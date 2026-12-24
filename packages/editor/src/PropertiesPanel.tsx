@@ -478,6 +478,15 @@ export function ElementProperties({
 
 // ---------------------------------------------------------------- connection
 
+/** Each kind of message, as a picture and in words (ADR-0027). */
+const MESSAGE_LOOK: Record<(typeof MESSAGE_KINDS)[number], { glyph: string; label: string }> = {
+  call: { glyph: 'plain', label: 'Call (solid line)' },
+  return: { glyph: 'dependency', label: 'Return (dashed)' },
+  async: { glyph: 'association', label: 'Async (open head)' },
+  create: { glyph: 'create', label: 'Creates the participant' },
+  destroy: { glyph: 'destroy', label: 'Ends the participant' },
+};
+
 export function ConnectionProperties({ conn, style, tagStyles, fromLabel, toLabel, edit, onClose, inSequence }: { conn: Connection; style: StyleMap; tagStyles: Record<string, StyleMap>; fromLabel: string; toLabel: string; edit: Edit; onClose: () => void; inSequence?: boolean }) {
   const id = conn.id;
   const inherited = inheritedStyle(undefined, conn.tags, tagStyles);
@@ -513,8 +522,8 @@ export function ConnectionProperties({ conn, style, tagStyles, fromLabel, toLabe
                     className={on ? 'on' : ''}
                     onClick={() => !on && edit([{ op: 'setConnectionAttribute', id, key: 'message', ...(k === 'call' ? {} : { value: k }) }], `made the message a ${k}`)}
                   >
-                    <RelationGlyph relation={k === 'call' ? 'plain' : k === 'return' ? 'dependency' : 'association'} />
-                    <span>{k === 'call' ? 'Call (solid line)' : k === 'return' ? 'Return (dashed)' : 'Async (open head)'}</span>
+                    <RelationGlyph relation={MESSAGE_LOOK[k].glyph} />
+                    <span>{MESSAGE_LOOK[k].label}</span>
                   </button>
                 );
               })}
@@ -696,7 +705,7 @@ export function ArrowProperties({ arrow, onLook, onDelete, onClose }: { arrow: {
 
 // ---------------------------------------------------------------- diagram
 
-export function DiagramProperties({ title, file, edit }: { title: string; file: string; edit: Edit }) {
+export function DiagramProperties({ title, file, edit, numbered, setNumbered }: { title: string; file: string; edit: Edit; numbered?: boolean; /** Given for a sequence. */ setNumbered?: (on: boolean) => void }) {
   return (
     <div className="details empty-props">
       <div className="d-kind">Diagram</div>
@@ -707,6 +716,13 @@ export function DiagramProperties({ title, file, edit }: { title: string; file: 
           <Row label="Title">
             <Field label="Title" value={title} placeholder={file} onCommit={(t) => edit([{ op: 'setAttribute', path: '', key: 'title', ...(t.trim() ? { value: t.trim() } : {}) }], t.trim() ? `titled the diagram ${t.trim()}` : 'cleared the title')} />
           </Row>
+          {setNumbered && (
+            <Row label="Messages">
+              <label className="p-check">
+                <input type="checkbox" checked={!!numbered} onChange={(e) => setNumbered(e.target.checked)} /> Numbered
+              </label>
+            </Row>
+          )}
         </section>
       </div>
       <p className="muted">Select an element or a connection to see its properties and style.</p>
