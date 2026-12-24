@@ -111,7 +111,7 @@ export interface CanvasEditing {
   bend(edgeId: string, points: { x: number; y: number }[]): void;
   /** Every selected node (the first is the main one, shown in the properties). */
   selection: string[];
-  /** The canvas changed the selection: a click, a shift-click, or a selection box. */
+  /** The canvas changed the selection: a click, a Ctrl+click or Shift+click, or a selection box. */
   setSelection(nodeIds: string[]): void;
   toggleCollapse(nodeId: string): void;
   /**
@@ -839,7 +839,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
         deleteKeyCode={null}
         onNodesChange={(c: NodeChangeset<Node<NodeData>>) => {
           // The selection is the editor's: React Flow reports what the user did
-          // (click, Shift-click, a box), and the result comes back through `selection`.
+          // (click, Ctrl+click, Shift+click, a box), and the result comes back through `selection`.
           const picks = [...c].filter((x): x is SelectionChange => x.type === 'select');
           if (picks.length) {
             for (const p of picks) c.remove(p);
@@ -963,7 +963,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
         elementsSelectable={selecting}
         selectionOnDrag={selecting}
         selectionKeyCode={null}
-        multiSelectionKeyCode="Shift"
+        multiSelectionKeyCode={ADD_KEYS}
         // Reading pans with the left button; editing pans with the wheel button, or the left one with the hand tool.
         panOnDrag={!editing ? interactive : tool === 'hand' ? true : [1]}
         zoomOnScroll={interactive && wheelZoom}
@@ -975,11 +975,13 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
         proOptions={{ hideAttribution: true }}
         onPaneClick={() => (actions?.select(undefined), editing?.selectEdge(undefined), editing?.selectArrow(undefined))}
         onNodeClick={(e, n) => {
-          // Editing: React Flow's selection (click, shift-click, box) is the selection; a stub still goes to its part.
+          // Editing: React Flow's selection (click, Ctrl+click, Shift+click, box) is the selection; a stub still goes to its part.
           if (editing && (tool === 'hand' || (n.data as NodeData).node.role !== 'stub')) return (editing.selectEdge(undefined), editing.selectArrow(undefined));
-          if (!e.shiftKey) actions?.select(n.id);
+          if (!adding(e)) actions?.select(n.id);
         }}
         onNodeDoubleClick={(e, n) => {
+          // Two quick clicks that add and take out a shape are not a double-click.
+          if (editing && adding(e)) return;
           // Inside the frame this view shows (a module's, a container's): add a shape there, as on the canvas.
           if (editing && n.id === view.id) return editing.paneDoubleClick(pointer(e), view.id, { x: e.clientX, y: e.clientY });
           if ((n.data as NodeData).node.drillable) actions?.open(n.id);
@@ -1704,12 +1706,16 @@ function StatusReport({ onStatus, grid, wrap }: { onStatus: (s: Partial<CanvasSt
   return null;
 }
 
+/** Held while clicking, these add a shape to the selection or take it out (Ctrl as in draw.io and Windows; Cmd on a Mac). */
+const ADD_KEYS = ['Control', 'Meta', 'Shift'];
+const adding = (e: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }) => e.ctrlKey || e.metaKey || e.shiftKey;
+
 /** The tool strip at the top of the canvas (Altium's Active Bar, Figma): select and hand, the grid, the app's own, Fit. */
 function ToolBar({ tool, onTool, grid, onGrid, onFit, extra }: { tool: CanvasTool; onTool: (t: CanvasTool) => void; grid: boolean; onGrid: () => void; onFit: () => void; extra?: React.ReactNode }) {
   const tools: { id: CanvasTool; title: string; icon: React.ReactNode }[] = [
     {
       id: 'select',
-      title: 'Select (V): drag over empty space to select several; Shift-click adds',
+      title: 'Select (V): drag over empty space to select several; Ctrl+click or Shift+click adds one',
       icon: <path d="M5 3l14 7.5-6.2 1.6L10 18.5z" />,
     },
     {

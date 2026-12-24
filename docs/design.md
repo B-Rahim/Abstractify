@@ -206,7 +206,7 @@ Behavior:
 - **Keyboard and menu (drawing-speed round, 2026-12-20):**
   - Arrow keys nudge the selection by 1 px, Shift+arrow by 10 px.
   - Typing on one selected shape starts editing its label with that character (draw.io). V and H switch tools only when no single shape is selected.
-  - Ctrl+A selects all.
+  - Ctrl+click (draw.io, Windows; Cmd on a Mac) or Shift+click adds a shape to the selection, or takes it out. Ctrl+A selects all.
   - Draw order: Ctrl+Shift+F and Ctrl+Shift+B (draw.io), Ctrl+] and Ctrl+[ (Figma).
   - A right-click menu on shapes, connections, loose arrows and empty canvas, with each command's shortcut. Draw order is kept in the sidecar ([ADR-0021](./adr/0021-pinned-layout-by-reconcile.md), "Draw order").
 - **Quick add (#19, 2026-12-20):** in the Select tool, hovering a part shows four arrows beside it (draw.io).

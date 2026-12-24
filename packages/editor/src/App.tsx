@@ -74,7 +74,7 @@ export function App({ ws }: { ws: Workspace }) {
   // The Hierarchy part of the explorer: open unless the user closed it (remembered).
   const [treeOpen, setTreeOpen] = useState(() => localStorage.getItem('abstractify.tree') !== 'closed');
   useEffect(() => localStorage.setItem('abstractify.tree', treeOpen ? 'open' : 'closed'), [treeOpen]);
-  /** Nodes selected along with the main selection (box select, Shift-click), in the view they were picked in. */
+  /** Nodes selected along with the main selection (box select, Ctrl+click, Shift+click), in the view they were picked in. */
   const [also, setAlso] = useState<{ view: string; ids: string[] }>();
   const [renaming, setRenaming] = useState<string>();
   /** What was typed on a selected shape to start renaming it (draw.io), if it started that way. */
