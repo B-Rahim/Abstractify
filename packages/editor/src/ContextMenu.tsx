@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
-/** `checked` (true or false) draws a check column: a setting that is on or off (View > Grid). */
-export type MenuItem = { label: string; shortcut?: string; disabled?: boolean; checked?: boolean; run: () => void } | { label: string; disabled?: boolean; /** Opens beside the item. */ items: MenuItem[] } | 'separator';
+/** `checked` (true or false) draws a check column: a setting that is on or off (View > Grid). `note` is a quiet remark at the right. */
+export type MenuItem = { label: string; shortcut?: string; icon?: ReactNode; note?: string; disabled?: boolean; checked?: boolean; run: () => void } | { label: string; disabled?: boolean; /** Opens beside the item. */ items: MenuItem[] } | 'separator';
 
 /**
  * The canvas's right-click menu (draw.io): commands for what was clicked, with
@@ -35,6 +35,9 @@ export function ContextMenu({ items, screen, onClose, keepOpenIn, label, beside,
       removeEventListener('blur', onClose);
     };
   }, [onClose, keepOpenIn]);
+
+  // A long menu scrolls: the item reached with the arrow keys stays in sight.
+  useEffect(() => void ref.current?.children[active]?.scrollIntoView({ block: 'nearest' }), [active]);
 
   /** Opens the submenu of an item, or closes the one open. */
   const openSub = (i: number) => {
@@ -79,8 +82,9 @@ export function ContextMenu({ items, screen, onClose, keepOpenIn, label, beside,
         ) : (
           <button key={i} role="menuitem" className={i === active ? 'active' : ''} disabled={it.disabled} aria-haspopup={'items' in it ? 'menu' : undefined} aria-expanded={'items' in it ? sub?.index === i : undefined} onMouseEnter={() => (setActive(i), openSub(i))} onClick={() => run(i)}>
             {checks && <span className="menu-check" aria-hidden="true">{'checked' in it && it.checked ? '✓' : ''}</span>}
+            {'icon' in it && it.icon}
             <span className="menu-label">{it.label}</span>
-            {'items' in it ? <span className="chevron" aria-hidden="true" /> : it.shortcut && <kbd>{it.shortcut}</kbd>}
+            {'items' in it ? <span className="chevron" aria-hidden="true" /> : (it.shortcut || it.note) && <kbd>{it.shortcut ?? it.note}</kbd>}
           </button>
         ),
       )}

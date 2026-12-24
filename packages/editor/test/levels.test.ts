@@ -1,7 +1,7 @@
 import { buildProject } from '@abstractify/core';
 import { buildBundle } from '@abstractify/layout';
 import { describe, expect, it } from 'vitest';
-import { levelsTo, openedFrom, type Level } from '../src/levels';
+import { insideOf, levelsTo, openedFrom, type Level } from '../src/levels';
 
 const PAGE = `hexagon = Hexagon "Hexa"
 other = Document "Other"
@@ -68,6 +68,18 @@ describe('the levels down to the open one', () => {
     const b = await bundleOf({ 'main.abs': 'radio = Radio "Link"\n', 'modules.abs': 'module Radio "Radio" {\n  tx = rectangle "TX"\n}\n' });
     expect(openedFrom(b, top, 'radio')).toEqual([...top, { file: 'modules.abs', view: 'Radio', from: 'radio' }]);
     expect(levelsTo(b, home, { file: 'modules.abs', view: 'Radio' }, undefined)[0]).toEqual({ file: 'modules.abs', view: '' });
+  });
+
+  it('lists the blocks to go into from a level: only its own, and only those that open', async () => {
+    const b = await bundleOf({ 'main.abs': PAGE.replace('"Inner" {\n    collapsed: true', '"Inner" {') + 'plain = rectangle "Plain"\n' });
+    const names = (l: Level[]) => insideOf(b, l).map((x) => x.path);
+    expect(names(top)).toEqual(['hexagon', 'other', 'box']); // not box.inner, one level further in, nor the plain block
+    const hexagon = insideOf(b, top)[0]!.levels;
+    expect(hexagon).toEqual(openedFrom(b, top, 'hexagon'));
+    expect(names(hexagon)).toEqual(['Hexagon.document']);
+    const part = openedFrom(b, openedFrom(b, top, 'other')!, 'Document.part')!;
+    expect(names(part)).toEqual([]); // the last level: nothing further
+    expect(insideOf(b, [])).toEqual([]);
   });
 
   it('ends on modules nothing uses', async () => {

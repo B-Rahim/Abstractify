@@ -76,6 +76,7 @@
 .t-icon { flex: none; width: 16px; height: 14px; color: var(--muted); overflow: visible; }
 .t-icon * { vector-effect: non-scaling-stroke; }
 .t-row.selected .t-icon { color: var(--accent); }
+.context-menu button.active .t-icon { color: var(--accent-ink); }
 .t-name { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
 .t-kind { flex: 0 2 auto; margin-left: auto; color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; }
 
@@ -210,7 +211,7 @@
 
 /* ---------------------------------------------------------------- floating: menus and pickers */
 .context-menu, .picker, .quick-picker, .relation-picker { position: fixed; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; box-shadow: var(--shadow); padding: 4px; font-size: 12px; }
-.context-menu { z-index: 60; min-width: 200px; max-width: 320px; outline: none; }
+.context-menu { z-index: 60; min-width: 200px; max-width: 320px; max-height: calc(100vh - 8px); overflow-y: auto; outline: none; }
 .context-menu button { display: flex; align-items: center; gap: 8px; width: 100%; height: 24px; padding: 0 8px; border: 0; border-radius: 3px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; white-space: nowrap; }
 .context-menu .menu-label { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 .context-menu .menu-check { flex: none; width: 12px; color: var(--accent); }
@@ -321,9 +322,11 @@ select.p-input { padding: 0 3px; }
 .level-edge { flex: none; position: relative; z-index: 1; margin-left: -9px; color: var(--bar-dim); opacity: 0.7; pointer-events: none; }
 button.level { cursor: pointer; }
 button.level:hover, .level-up:hover:not(:disabled) { background: var(--hover); color: var(--ink); }
-/* The open level: the page tabs' grey and green line, from its angled edge to a straight end. */
-.level.on { flex-shrink: 0.2; padding-right: 14px; border-top-color: var(--accent); background: var(--panel); color: var(--ink); clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, var(--cut) 50%); }
-.level-up + .level.on { clip-path: none; }
+/* The open level: the page tabs' grey and green line. It points on like the others, also when nothing in it opens. */
+.level.on { flex-shrink: 0.2; border-top-color: var(--accent); background: var(--panel); color: var(--ink); }
+/* The way further in: a short block of the same row, with a double arrow. */
+.level-next { flex: none; display: grid; place-items: center; width: 36px; min-width: 0; padding: 0 0 2px 4px; }
+.level-next.open { color: var(--accent); }
 :is(.level, .level-up):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .bottom-panel { position: relative; flex: none; display: flex; flex-direction: column; border-top: 1px solid var(--line); background: var(--panel); min-height: 0; }
 .panel-resize { position: absolute; left: 0; right: 0; top: -4px; height: 8px; cursor: ns-resize; z-index: 30; }

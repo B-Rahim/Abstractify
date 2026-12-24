@@ -12,7 +12,7 @@ import { ShapeOutline } from '@abstractify/viewer/shapes';
 import { getSheet, getTheme, isDark, onThemeChange, setSheet, setTheme, type Sheet, type Theme } from '@abstractify/viewer/theme';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BottomPanel, type PanelTab } from './BottomPanel';
-import { definitionOf as moduleView, levelsTo, openedFrom, type Level } from './levels';
+import { definitionOf as moduleView, insideOf, levelsTo, openedFrom, type Level } from './levels';
 import { ConfirmDialog, NewPageDialog, PagesBar, type PageTab } from './Pages';
 import { copyTitle, pageFile, pageText, retitle, type PageKind } from './page-kinds';
 import type { TextFocus } from './DslEditor';
@@ -1468,6 +1468,14 @@ export function App({ ws }: { ws: Workspace }) {
             names={levels.map((l, i) => (l.from ? bundle.elements[key(levels[i - 1]!.file, l.from)]?.label : bundle.diagrams.find((d) => d.file === l.file)?.title) || l.file)}
             onOpen={(i) => go({ file: levels[i]!.file, view: levels[i]!.view }, undefined, levels)}
             onUp={up}
+            inside={() =>
+              insideOf(bundle, levels).map(({ path, levels: to }) => {
+                const el = bundle.elements[key(current.file, path)]!;
+                const deeper = insideOf(bundle, to).length;
+                const { file, view } = to.at(-1)!;
+                return { label: el.label, icon: <TreeIcon el={el} />, ...(deeper ? { note: `${deeper} inside` } : {}), run: () => go({ file, view }, undefined, to) };
+              })
+            }
             side={side}
             onSide={(s) => setSide((x) => (x === s ? undefined : s))}
           />
@@ -1997,9 +2005,26 @@ const ARRANGE_TOOLS: { how: Arrange; title: string; d: string; needs?: number }[
   { how: 'tidy', title: 'Tidy up: even rows and columns (Ctrl+Alt+T)', d: 'M4 4h5v5H4zM13 4h5v5h-5zM4 13h5v5H4zM13 13h5v5h-5z' },
 ];
 
-/** Where you are: one level up, then the levels down to the open one, marked as the page tabs mark theirs. */
-function LevelRow({ names, onOpen, onUp, side, onSide }: { names: string[]; onOpen: (level: number) => void; onUp: () => void; side: 'shapes' | 'properties' | undefined; onSide: (side: 'shapes' | 'properties') => void }) {
+/**
+ * Where you are: one level up, then the levels down to the open one, marked as the page tabs mark theirs.
+ * After it, a short block with a double arrow opens the menu of blocks to go into; it is left out when there are none.
+ */
+function LevelRow({ names, onOpen, onUp, inside, side, onSide }: { names: string[]; onOpen: (level: number) => void; onUp: () => void; /** The menu of the double arrow. */ inside: () => MenuItem[]; side: 'shapes' | 'properties' | undefined; onSide: (side: 'shapes' | 'properties') => void }) {
   const last = names.length - 1;
+  const next = useRef<HTMLButtonElement>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number }>();
+  const closeMenu = useCallback(() => setMenu(undefined), []);
+  const items = inside();
+  const into = `Go to a block inside ${names[last]}`;
+  const edge = (
+    <svg className="level-edge" width="9" height="27" viewBox="0 0 9 27" aria-hidden="true">
+      <path d="M0 0l9 13.5L0 27" fill="none" stroke="currentColor" />
+    </svg>
+  );
+  const toggleMenu = () => {
+    const r = next.current!.getBoundingClientRect();
+    setMenu((m) => (m ? undefined : { x: r.left, y: r.bottom + 2 }));
+  };
   return (
     <nav className="level-row" aria-label="Levels">
       {/* Shown only where the window is too narrow for the side panels. */}
@@ -2011,18 +2036,25 @@ function LevelRow({ names, onOpen, onUp, side, onSide }: { names: string[]; onOp
       </button>
       {names.map((name, i) => (
         <Fragment key={i}>
-          {i > 0 && (
-            <svg className="level-edge" width="9" height="27" viewBox="0 0 9 27" aria-hidden="true">
-              <path d="M0 0l9 13.5L0 27" fill="none" stroke="currentColor" />
-            </svg>
-          )}
           {i === last ? (
             <span className="level on" aria-current="page" title={name}>{name}</span>
           ) : (
             <button type="button" className="level" title={`Go to ${name}`} onClick={() => onOpen(i)}>{name}</button>
           )}
+          {edge}
         </Fragment>
       ))}
+      {items.length > 0 && (
+        <>
+          <button ref={next} type="button" className={`level level-next${menu ? ' open' : ''}`} title={into} aria-label={into} aria-haspopup="menu" aria-expanded={!!menu} onClick={toggleMenu}>
+            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+              <path d="M2 2l4 4-4 4M6 2l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+          {edge}
+        </>
+      )}
+      {menu && items.length > 0 && <ContextMenu label={into} items={items} screen={menu} onClose={closeMenu} keepOpenIn={next} />}
       <button type="button" className={`side-toggle end${side === 'properties' ? ' on' : ''}`} aria-pressed={side === 'properties'} onClick={() => onSide('properties')}>Properties</button>
     </nav>
   );
@@ -2108,7 +2140,7 @@ function Picker({ choices, page, screen, onPick, onClose }: { choices: KindChoic
 }
 
 /** A part in the hierarchy, as it looks: its own picture, a chip for a module, else its shape. */
-function TreeIcon({ el }: { el: Element }) {
+function TreeIcon({ el }: { el: Pick<Element, 'icon' | 'instanceOf' | 'shape'> }) {
   if (el.icon && ICONS[el.icon])
     return (
       <svg className="t-icon" viewBox="0 0 24 24" aria-hidden="true">
