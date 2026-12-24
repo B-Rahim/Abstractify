@@ -3,7 +3,7 @@ import { ADVANCED_SHAPES, CORE_SHAPES, lineLook, MESSAGE_KINDS, RELATIONS, STYLE
 import { createElement as h, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { AbsEdge, NodeBody, SequenceFill, SequenceFrame } from '../src/Canvas';
+import { AbsEdge, lineLabelLook, NodeBody, SequenceFill, SequenceFrame } from '../src/Canvas';
 import { styleApplies } from '../src/shapes';
 
 /**
@@ -82,6 +82,14 @@ describe('every style setting is drawn', () => {
 });
 
 describe('what a setting reaches', () => {
+  it("a line's label takes every text setting, and its line's colour by default", () => {
+    const look = (style: Style, lit = false) => JSON.stringify(lineLabelLook(style, lit));
+    expect(ignored(TEXT, (style) => look(style))).toEqual([]);
+    expect(lineLabelLook({ stroke: '#cc0000' }).color).toBe('#cc0000');
+    expect(lineLabelLook({ stroke: '#cc0000', 'font-color': '#0000ff' }).color).toBe('#0000ff');
+    expect(lineLabelLook({ stroke: '#cc0000', 'font-color': '#0000ff' }, true).color).toBeUndefined(); // lit: the accent colour
+  });
+
   it('an icon shows on every shape that is not one, on containers and in sequences', () => {
     const icon = { icon: 'database' };
     for (const shape of SHAPES.filter((s) => s !== 'icon')) {

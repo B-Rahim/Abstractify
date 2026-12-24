@@ -60,6 +60,8 @@ export const FONTS: { label: string; value: string | undefined }[] = [
 
 /** What a toggle shows when nothing sets it: labels are bold unless told otherwise. */
 export const TOGGLE_DEFAULTS: Record<string, boolean> = { bold: true, italic: false, underline: false, shadow: false };
+/** The same for a line's label, which is not bold by itself. */
+export const LINE_TOGGLE_DEFAULTS: Record<string, boolean> = { ...TOGGLE_DEFAULTS, bold: false };
 
 /** Where an element's value for a style key comes from, weakest first: kind < tags < inline (ADR-0010). */
 export type StyleSource = { from: 'inline' } | { from: 'tag'; tag: string } | { from: 'kind' } | { from: 'none' };
@@ -92,8 +94,8 @@ export function sourceOf(key: string, inline: StyleMap, inherited: { source: Rec
  * it shows. When that is what the element would show anyway, the inline key is
  * removed instead, so the text stays as short as it can.
  */
-export function toggleValue(key: string, effective: Scalar | undefined, inherited: Scalar | undefined): boolean | undefined {
-  const fallback = typeof inherited === 'boolean' ? inherited : TOGGLE_DEFAULTS[key] ?? false;
+export function toggleValue(key: string, effective: Scalar | undefined, inherited: Scalar | undefined, defaults = TOGGLE_DEFAULTS): boolean | undefined {
+  const fallback = typeof inherited === 'boolean' ? inherited : defaults[key] ?? false;
   const shown = typeof effective === 'boolean' ? effective : fallback;
   const next = !shown;
   return next === fallback ? undefined : next;

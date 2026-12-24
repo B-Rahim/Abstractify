@@ -1,7 +1,7 @@
 import ElkModule from 'elkjs/lib/elk.bundled.js';
 import type { ElkExtendedEdge, ElkNode, ElkPort, LayoutOptions } from 'elkjs/lib/elk-api.js';
-import { pointsUp } from '@abstractify/core';
-import { elementSize, lineCount, textWidth } from './measure.js';
+import { pointsUp, type Connection } from '@abstractify/core';
+import { elementSize, fontSizeOf, lineCount, textWidth } from './measure.js';
 import { withRoutes } from './reconcile.js';
 import type { View, ViewEdge, ViewNode, ViewPort } from './types.js';
 import type { GraphEdge, GraphNode, ViewGraph } from './views.js';
@@ -122,7 +122,7 @@ async function layoutGraphIn(g: ViewGraph, diagram: string, direction: 'DOWN' | 
     const from = elkIdOf(e.source, e.sourcePort);
     const to = elkIdOf(e.target, e.targetPort);
     const edge: ElkExtendedEdge = { id: e.id, sources: [up ? to : from], targets: [up ? from : to] };
-    if (e.connection.label) edge.labels = [{ text: e.connection.label, ...edgeLabelSize(e.connection.label) }];
+    if (e.connection.label) edge.labels = [{ text: e.connection.label, ...edgeLabelSize(e.connection) }];
     (owner ? elkNodes.get(owner.id)! : root).edges!.push(edge);
   }
 
@@ -190,7 +190,7 @@ async function layoutGraphIn(g: ViewGraph, diagram: string, direction: 'DOWN' | 
     if (roundLoop(e)) ve.round = true;
     if (e.sourcePort) ve.sourcePort = e.sourcePort;
     if (e.targetPort) ve.targetPort = e.targetPort;
-    if (e.connection.label) (ve.label = e.connection.label), (ve.labelBox = { x: 0, y: 0, ...edgeLabelSize(e.connection.label) });
+    if (e.connection.label) (ve.label = e.connection.label), (ve.labelBox = { x: 0, y: 0, ...edgeLabelSize(e.connection) });
     edges.push(ve);
   }
   edges.sort((a, b) => g.edges.findIndex((e) => e.id === a.id) - g.edges.findIndex((e) => e.id === b.id));
@@ -262,9 +262,11 @@ export function roundLoop(e: GraphEdge): boolean {
   return e.source === e.target && e.source.role === 'element' && !SQUARE.has(e.source.element?.shape ?? 'rectangle');
 }
 
-/** The box ELK is given for an edge label. */
-export function edgeLabelSize(label: string): { width: number; height: number } {
-  return { width: textWidth(label, true) + 10, height: 16 + (lineCount(label) - 1) * 14 };
+/** The box a line's label takes, at the size it is drawn. */
+export function edgeLabelSize(c: Connection): { width: number; height: number } {
+  const label = c.label ?? '';
+  const k = (fontSizeOf(c) ?? 11) / 11;
+  return { width: Math.ceil(textWidth(label, true) * k) + 10, height: Math.round((14 + (lineCount(label) - 1) * 14) * k) + 2 };
 }
 
 /** Whole pixels: positions relative to a frame then add up exactly (reconcile.ts). */

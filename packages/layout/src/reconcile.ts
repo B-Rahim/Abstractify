@@ -410,8 +410,8 @@ export function withRoutes(input: View, prev: View | undefined, force: ReadonlyS
       const k: ViewEdge = { ...e, points: old.points };
       delete k.labelBox;
       if (e.labelBox) {
-        // Same label: same box. New or changed label: centred on the kept route.
-        if (old.labelBox && old.label === e.label) k.labelBox = old.labelBox;
+        // Same label: same box, grown away from its line when only the text's size changed. New or changed label: centred on the kept route.
+        if (old.labelBox && old.label === e.label) k.labelBox = resizedLabel(old.labelBox, e.labelBox, old.points);
         else {
           const m = labelAnchor(old.points);
           k.labelBox = loop ? loopLabel(rectOf(byId.get(e.source)!), old.points, e.labelBox) : { ...e.labelBox, x: Math.round(m.x - e.labelBox.width / 2), y: Math.round(m.y - e.labelBox.height / 2) };
@@ -626,4 +626,28 @@ function endOf(n: ViewNode, portId: string | undefined, inward: boolean, anchor?
 export function segmentHits(a: Point, b: Point, r: Rect): boolean {
   const x0 = Math.min(a.x, b.x), x1 = Math.max(a.x, b.x), y0 = Math.min(a.y, b.y), y1 = Math.max(a.y, b.y);
   return x1 > r.x + 0.5 && x0 < r.x + r.width - 0.5 && y1 > r.y + 0.5 && y0 < r.y + r.height - 0.5;
+}
+
+/**
+ * A line's label whose text changed size: it grows away from its line, or
+ * around its middle where the line runs through it.
+ */
+function resizedLabel(old: NonNullable<ViewEdge['labelBox']>, now: { width: number; height: number }, line: Point[]): NonNullable<ViewEdge['labelBox']> {
+  if (old.width === now.width && old.height === now.height) return old;
+  const cx = old.x + old.width / 2;
+  const cy = old.y + old.height / 2;
+  // The point of the line nearest the label's middle.
+  let near = line[0]!;
+  let least = Infinity;
+  for (let i = 1; i < line.length; i++) {
+    const [a, b] = [line[i - 1]!, line[i]!];
+    const len = (b.x - a.x) ** 2 + (b.y - a.y) ** 2;
+    const t = len ? Math.max(0, Math.min(1, ((cx - a.x) * (b.x - a.x) + (cy - a.y) * (b.y - a.y)) / len)) : 0;
+    const p = { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) };
+    const d = (p.x - cx) ** 2 + (p.y - cy) ** 2;
+    if (d < least) (least = d), (near = p);
+  }
+  const x = near.x <= old.x ? old.x : near.x >= old.x + old.width ? old.x + old.width - now.width : cx - now.width / 2;
+  const y = near.y <= old.y ? old.y : near.y >= old.y + old.height ? old.y + old.height - now.height : cy - now.height / 2;
+  return { x: Math.round(x), y: Math.round(y), width: now.width, height: now.height };
 }

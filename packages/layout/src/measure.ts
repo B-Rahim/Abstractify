@@ -1,4 +1,4 @@
-import { classBox, CLASS_SHAPES, isImagePath, parseMember, type ClassBox, type Element, type Member } from '@abstractify/core';
+import { classBox, CLASS_SHAPES, isImagePath, parseMember, type ClassBox, type Connection, type Element, type Member } from '@abstractify/core';
 
 /**
  * Text measurement without a DOM. The renderer uses the same font stack and
@@ -160,13 +160,13 @@ export function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, Math.round(v)));
 }
 
-const fontSizes = new WeakMap<Element, number>();
-/** Records the font size an element is drawn at when it is not the usual one: it may come from its kind or tags, which only the bundle resolves. */
-export function noteFontSize(el: Element, size: unknown): void {
+const fontSizes = new WeakMap<Element | Connection, number>();
+/** Records the font size an element, or a line's label, is drawn at when it is not the usual one: it may come from its kind or tags, which only the bundle resolves. */
+export function noteFontSize(el: Element | Connection, size: unknown): void {
   if (Number(size) > 0) fontSizes.set(el, Number(size));
   else fontSizes.delete(el);
 }
-export const fontSizeOf = (el: Element): number | undefined => fontSizes.get(el);
+export const fontSizeOf = (el: Element | Connection): number | undefined => fontSizes.get(el);
 
 /** A class box's rows and geometry, from the element (ADR-0026). */
 export function classLayout(el: Element): ClassBox & { stereotype?: string; fields: Member[]; methods: Member[] } {

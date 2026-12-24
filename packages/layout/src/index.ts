@@ -174,6 +174,8 @@ function structureHash(g: ViewGraph): string {
   for (const e of g.edges) {
     const row: unknown[] = ['e', e.id, e.source.id, e.sourcePort, e.target.id, e.targetPort, e.connection.label, e.connection.direction];
     if (e.connection.relation) row.push(e.connection.relation);
+    // A label's size follows its text's.
+    if (e.connection.label && fontSizeOf(e.connection)) row.push(fontSizeOf(e.connection));
     parts.push(JSON.stringify(row));
   }
   return fnv1a(parts.join('\n'));

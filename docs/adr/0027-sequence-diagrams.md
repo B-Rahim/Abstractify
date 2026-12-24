@@ -41,7 +41,7 @@ login = sequence "Login" {
 - **Messages** are connections inside the sequence, in time order, one row each. `message:` says what kind: `call` (the default: solid, filled head), `return` (dashed, open head) or `async` (solid, open head). `type` stays a free protocol name. A message from a participant to itself is a self-message.
 - **Fragments** are elements of the kinds `alt`, `opt`, `loop`, `par`, `break` and `critical`, drawn as a frame with a tab naming the kind and the label as its guard. An `alt` (or `par`) is split into parts by `case` elements, each with its own guard, separated by a dashed line.
 - **Notes:** a `note` in the sequence takes its own row, beside the participant it is linked to with `--`.
-- **Activation bars are worked out:** a call opens a bar on the participant it reaches, and a return from it closes the bar. Async messages open none.
+- **Activation bars are worked out:** a call opens a bar on the participant it reaches, and a return from it closes the bar. Async messages open none. Nested bars stand out to the right, so an arrow from the left ends at the outermost one.
 - **Order is kept:** inside a sequence, its fragments and its parts, `fmt` keeps elements and connections in the order written and never moves a connection in or out. Elsewhere it formats as before.
 - **Its own layout, not ELK:** heads sit in a row, spaced so that message labels fit, and each message takes the next row. A sequence is shown as one block in its parent's view; opening it shows the sequence. Positions there come from the order, so its parts are not dragged (drawing it by hand is step 4).
 

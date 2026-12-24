@@ -1,13 +1,64 @@
 import { describe, expect, it } from 'vitest';
 import { buildProject, formatDiagnostic, formatText, lineLook } from '@abstractify/core';
 import { loadProject } from '@abstractify/core/node';
-import { layoutDiagram, viewIds } from '../src/index.js';
+import { buildBundle, layoutDiagram, viewIds } from '../src/index.js';
 
 // Sequence diagrams laid out by time (ADR-0027).
 const corpus = (name: string) => new URL(`../../../corpus/${name}/`, import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 const build = (text: string) => buildProject({ name: 't', root: 'main.abs', files: [{ file: 'main.abs', text }] });
 
 describe('sequence diagrams', () => {
+  it('ends an arrow at the outermost bar on the left, so its head is not under it', async () => {
+    const p = build('s = sequence "S" {\n  a = rectangle "A"\n  b = rectangle "B"\n  c = rectangle "C"\n  a -> b "1"\n  a -> b "2"\n  c -> b "3"\n  b -> a "4"\n}\n');
+    const v = (await layoutDiagram(p.diagrams[0]!, undefined)).views.find((x) => x.id === 's')!;
+    const bars = v.sequence!.activations.filter((a) => a.participant === 's.b');
+    const at = (y: number) => bars.filter((b) => b.y <= y && y <= b.y + b.height);
+    const [one, two, three, four] = v.edges.map((e) => e.points);
+    expect(at(two![1]!.y)).toHaveLength(2);
+    expect(two![1]!.x).toBe(one![1]!.x);
+    for (const end of [one![1]!, two![1]!, four![0]!]) expect(end.x).toBe(Math.min(...at(end.y).map((b) => b.x)));
+    expect(three![1]!.x).toBe(Math.max(...at(three![1]!.y).map((b) => b.x + b.width)));
+  });
+
+  it('gives a larger label room: columns further apart, and a higher row', async () => {
+    const view = async (style: string) => {
+      const p = build(`s = sequence "S" {\n  a = rectangle "A"\n  b = rectangle "B"\n  a -> b "first"\n  a -> b "a rather long message label" { ${style} }\n  a -> a "self" { ${style} }\n  a -> b "last"\n}\n`);
+      return Object.values((await buildBundle(p)).bundle.views).find((x) => x.id === 's')!;
+    };
+    const plain = await view('');
+    const large = await view('style { font-size: 33 }');
+    expect(large.edges[1]!.labelBox!.width).toBeGreaterThan(plain.edges[1]!.labelBox!.width * 2);
+    for (const e of large.edges) {
+      const box = e.labelBox!;
+      if (e.source !== e.target) expect(box.width).toBeLessThan(Math.abs(e.points[1]!.x - e.points[0]!.x));
+      // Clear of the other lines and their labels.
+      for (const o of large.edges.filter((o) => o !== e)) {
+        expect(o.points.every((q) => q.y <= box.y || q.y >= box.y + box.height), `${e.label} / line of ${o.label}`).toBe(true);
+        const b = o.labelBox!;
+        expect(b.y + b.height <= box.y || box.y + box.height <= b.y, `${e.label} / ${o.label}`).toBe(true);
+      }
+    }
+  });
+
+  it("a larger label on an ordinary line keeps its side of the line, and nothing else moves", async () => {
+    const text = (style: string) => `m = container "M" {\n  a = rectangle "A"\n  b = rectangle "B"\n  a -> b "label" { ${style} }\n}\nc = rectangle "C"\nd = rectangle "D"\nc -> d "word" { ${style} }\nc -> m\n`;
+    const first = await buildBundle(build(text('')));
+    const after = await buildBundle(build(text('style { font-size: 22 }')), first.sidecars);
+    const back = await buildBundle(build(text('')), after.sidecars);
+    for (const [k, v] of Object.entries(first.bundle.views)) {
+      const w = after.bundle.views[k]!;
+      expect(w.nodes).toEqual(v.nodes);
+      expect(w.edges.map((e) => e.points)).toEqual(v.edges.map((e) => e.points));
+      expect(back.bundle.views[k]!.edges).toEqual(v.edges);
+      v.edges.forEach((e, i) => {
+        if (!e.labelBox) return;
+        const [was, now] = [e.labelBox, w.edges[i]!.labelBox!];
+        expect(now.width).toBeGreaterThan(was.width);
+        expect(now.x === was.x || now.x + now.width === was.x + was.width || Math.abs(now.x + now.width / 2 - was.x - was.width / 2) <= 1).toBe(true);
+      });
+    }
+  });
+
   it('gives an empty sequence its own view to draw in (a new sequence page), and reads the page type', async () => {
     const p = build('title: "Pay"\npage: sequence\n\ns = sequence "S" {\n}\n');
     expect(p.diagnostics).toEqual([]);
