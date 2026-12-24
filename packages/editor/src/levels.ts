@@ -46,6 +46,17 @@ export function openedFrom(bundle: ViewerBundle, levels: Level[], path: string):
   return descend(bundle, levels, at.view, path.slice(at.view ? at.view.length + 1 : 0).split('.'));
 }
 
+/** The blocks drawn right in the last level that can be opened, in the page's order, each with the levels after opening it. */
+export function insideOf(bundle: ViewerBundle, levels: Level[]): { path: string; levels: Level[] }[] {
+  const at = levels.at(-1);
+  if (!at) return [];
+  return (bundle.views[key(at.file, at.view)]?.nodes ?? []).flatMap((n) => {
+    if (!n.element || !n.drillable || n.element === at.view || (n.parent && n.parent !== at.view)) return [];
+    const to = openedFrom(bundle, levels, n.element);
+    return to && to.length > levels.length ? [{ path: n.element, levels: to }] : [];
+  });
+}
+
 /** The levels of a view opened directly (a link, the search): a module's go through a place that uses it. */
 function direct(bundle: ViewerBundle, home: (file: string) => string, file: string, path: string, seen: Set<string>): Level[] {
   const top: Level = { file, view: home(file) };
