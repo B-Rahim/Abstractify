@@ -81,3 +81,9 @@ What Mermaid, PlantUML and D2 have and this lacked, again with no grammar change
 - **A message keeps its place when its ends are renamed or moved** into another body. Outside sequences a connection moves to the body that holds both its ends; here its place is its time, so it stays and only the names in it change.
 
 Rejected: a new `group` kind (`container` already means a box around parts), and `activate`/`create participant` statements (a line of their own for what the message already says).
+
+## No step is lost (2026-12-24)
+
+A fragment with cases drew only its cases: messages, notes and fragments written beside them were left out with no word, while `check` said ok. They are now a part of the frame at the place where they are written. Before the first case that part has the fragment's own label as its guard, so `alt "kept" { … again = case "again" { … } }` reads as two branches; later ones have none. Messages written in a participant's braces, or in a `case` outside a fragment, are drawn at their place too.
+
+Rejected: an error for steps beside a case. The text has one clear meaning, and an error would break files that are valid today.

@@ -8,6 +8,36 @@ const corpus = (name: string) => new URL(`../../../corpus/${name}/`, import.meta
 const build = (text: string) => buildProject({ name: 't', root: 'main.abs', files: [{ file: 'main.abs', text }] });
 
 describe('sequence diagrams', () => {
+  const flow = async (body: string) => {
+    const p = build(`s = sequence "S" {\n  numbered: true\n  a = rectangle "A"\n  b = rectangle "B"\n${body}\n}\n`);
+    expect(p.diagnostics).toEqual([]);
+    return (await layoutDiagram(p.diagrams[0]!, undefined)).views.find((x) => x.id === 's')!;
+  };
+
+  it('draws what is written in an alt beside its cases, in the order written', async () => {
+    const v = await flow(
+      '  x = alt "kept" {\n    a -> b "one"\n    n = note "seen"\n    n -- b\n    o = opt "maybe" { b -> a "two" }\n    c = case "again" { a -> b "three" }\n    a -> b "four"\n    d = case "never" { a -> b "five" }\n  }\n  a -> b "six"',
+    );
+    expect(v.edges.map((e) => e.text)).toEqual(['1. one', '2. two', '3. three', '4. four', '5. five', '6. six']);
+    const ys = v.edges.map((e) => e.points[0]!.y);
+    expect(ys).toEqual([...ys].sort((p, q) => p - q));
+    expect(v.nodes.some((n) => n.element === 's.x.n')).toBe(true);
+    const alt = v.sequence!.fragments.find((f) => f.element === 's.x')!;
+    expect(alt.parts.map((p) => [p.guard, p.element])).toEqual([['kept', undefined], ['again', 's.x.c'], [undefined, undefined], ['never', 's.x.d']]);
+    // Each step stands in its own part.
+    for (const [row, part] of [[0, 0], [1, 0], [2, 1], [3, 2], [4, 3]] as const) {
+      expect(ys[row]!).toBeGreaterThan(alt.parts[part]!.y);
+      expect(ys[row]!).toBeLessThan(alt.parts[part + 1]?.y ?? alt.y + alt.height);
+    }
+    // The end of the first part is a place before the case, not after the last one.
+    expect(v.sequence!.slots.some((s) => s.owner === 's.x' && s.before === 's.x.c')).toBe(true);
+  });
+
+  it('draws messages written in a participant or in a case outside a fragment', async () => {
+    const v = await flow('  c = rectangle "C" { c -> a "one" }\n  k = case "stray" { a -> b "two" }\n  a -> b "three"');
+    expect(v.edges.map((e) => e.text)).toEqual(['1. one', '2. two', '3. three']);
+  });
+
   it('ends an arrow at the outermost bar on the left, so its head is not under it', async () => {
     const p = build('s = sequence "S" {\n  a = rectangle "A"\n  b = rectangle "B"\n  c = rectangle "C"\n  a -> b "1"\n  a -> b "2"\n  c -> b "3"\n  b -> a "4"\n}\n');
     const v = (await layoutDiagram(p.diagrams[0]!, undefined)).views.find((x) => x.id === 's')!;

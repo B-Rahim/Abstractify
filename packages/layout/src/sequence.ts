@@ -36,7 +36,9 @@ function messageText(label: string | undefined, number: number | undefined): str
 type Step =
   | { kind: 'message'; c: Connection }
   | { kind: 'note'; el: Element; on: string[] }
-  | { kind: 'fragment'; el: Element; parts: { owner: string; guard?: string; steps: Step[] }[] };
+  | { kind: 'fragment'; el: Element; parts: Part[] };
+/** A part of a fragment. `next`: the case after it, when the part is written in the fragment itself. */
+type Part = { owner: string; guard?: string | undefined; next?: string; steps: Step[] };
 
 export function isSequence(el: Element | undefined): boolean {
   return el?.kind === 'sequence';
@@ -71,13 +73,32 @@ export function layoutSequence(diagram: Diagram, seqPath: string): View {
       if (isGroup(el)) items.push(...itemsOf(el));
       else if (notes.has(el.path)) items.push({ at: el.span.offset, step: { kind: 'note', el, on: noteOn.get(el.path) ?? [] } });
       else if (FRAGMENT_KINDS.has(el.kind)) {
-        const cases = el.children.filter((c) => c.kind === 'case');
-        const parts = cases.length ? cases.map((c) => ({ owner: c.path, guard: c.label === c.id ? undefined : c.label, steps: stepsOf(c) })) : [{ owner: el.path, guard: el.label === el.id ? undefined : el.label, steps: stepsOf(el) }];
+        const parts = partsOf(el);
         items.push({ at: el.span.offset, step: { kind: 'fragment', el, parts } });
       }
+      // Messages written in a participant's braces, or in a case outside a fragment, still happen.
+      else if (!isSequence(el)) items.push(...itemsOf(el));
     }
     for (const c of messages) if (c.owner === owner.path) items.push({ at: c.span.offset, step: { kind: 'message', c } });
     return items;
+  };
+  /** A fragment's parts: its cases, and what is written beside them, which is a part of its own so that no step is lost. */
+  const partsOf = (el: Element): Part[] => {
+    const guardOf = (e: Element) => (e.label === e.id ? undefined : e.label);
+    const cases = el.children.filter((c) => c.kind === 'case');
+    const loose = itemsOf({ ...el, children: el.children.filter((c) => c.kind !== 'case') }).sort((a, b) => a.at - b.at);
+    if (!cases.length) return [{ owner: el.path, guard: guardOf(el), steps: loose.map((i) => i.step) }];
+    const parts: Part[] = [];
+    let from = -Infinity;
+    for (const c of [...cases, undefined]) {
+      const to = c?.span.offset ?? Infinity;
+      const steps = loose.filter((i) => i.at > from && i.at < to).map((i) => i.step);
+      // Before the first case it is under the fragment's own words.
+      if (steps.length) parts.push({ owner: el.path, guard: from === -Infinity ? guardOf(el) : undefined, ...(c ? { next: c.path } : {}), steps });
+      if (c) parts.push({ owner: c.path, guard: guardOf(c), steps: stepsOf(c) });
+      from = to;
+    }
+    return parts;
   };
   const steps = stepsOf(seq);
 
@@ -204,7 +225,7 @@ export function layoutSequence(diagram: Diagram, seqPath: string): View {
 
   /** What a fragment holds: the columns it reaches, and how far its notes stand out. */
   type Reach = { cols: Set<string>; lo: number; hi: number };
-  const walk = (list: Step[], track: Reach, body: string) => {
+  const walk = (list: Step[], track: Reach, body: string, next?: string) => {
     for (const st of list) {
       // The place in time before this statement: where a drop just above its row lands.
       const before = st.kind === 'message' ? st.c.id : st.el.path;
@@ -286,7 +307,7 @@ export function layoutSequence(diagram: Diagram, seqPath: string): View {
         st.parts.forEach((p, i) => {
           if (i > 0) y += 24 + tabH - TAB_H;
           frame.parts.push({ y: i === 0 ? start : y - 14 - (tabH - TAB_H), ...(p.guard ? { guard: p.guard } : {}), ...(p.owner !== st.el.path ? { element: p.owner } : {}) });
-          walk(p.steps, mine, p.owner);
+          walk(p.steps, mine, p.owner, p.next);
         });
         y += 18;
         frame.height = y - start;
@@ -310,7 +331,7 @@ export function layoutSequence(diagram: Diagram, seqPath: string): View {
       }
     }
     // The end of this body: just under its last row inside a frame, so it stays apart from the place after the frame.
-    decor.slots.push({ y: Math.round(y + (body === seqPath ? ROW / 2 : 4)), owner: body });
+    decor.slots.push({ y: Math.round(y + (body === seqPath ? ROW / 2 : 4)), owner: body, ...(next ? { before: next } : {}) });
   };
   walk(steps, { cols: new Set(), lo: 0, hi: 0 }, seqPath);
   // Calls never answered: the bar runs to the participant's last message after it, or is short.
