@@ -81,7 +81,7 @@ export function layoutSequence(diagram: Diagram, seqPath: string): View {
   for (const c of messages) {
     const a = col.get(c.from.path)!;
     const b = col.get(c.to.path)!;
-    const need = (c.label ? textWidth(c.label, true) : 0) + 36;
+    const need = (c.label ? edgeLabelSize(c).width - 10 : 0) + 36;
     if (a === b) rightRoom[a] = Math.max(rightRoom[a]!, need + SELF_W);
     else {
       const [lo, hi] = a < b ? [a, b] : [b, a];
@@ -109,11 +109,11 @@ export function layoutSequence(diagram: Diagram, seqPath: string): View {
   const lastSent = new Map<string, number>();
   const depth = (p: string) => open.get(p)?.length ?? 0;
   const barX = (p: string, d = depth(p)) => xs[col.get(p)!]! + (d > 0 ? (d - 1) * 4 : 0);
-  /** Where a line leaves or reaches a participant: the side of its bar, if one is open. */
+  /** Where a line leaves or reaches a participant: the side of its bars, if any are open. Nested ones stand out to the right, so on the left it is the outermost's: further in, its head would be under that one. */
   const edgeX = (p: string, towards: number) => {
     const d = depth(p);
     const cx = barX(p);
-    return d > 0 ? cx + (towards > cx ? BAR / 2 : -BAR / 2) : cx;
+    return d > 0 ? (towards > cx ? cx + BAR / 2 : barX(p, 1) - BAR / 2) : cx;
   };
   const used = new Set<string>();
   const close = (p: string, at: number) => {
@@ -133,8 +133,9 @@ export function layoutSequence(diagram: Diagram, seqPath: string): View {
         const a = c.from.path;
         const b = c.to.path;
         track.add(a), track.add(b), used.add(c.id);
-        // A label of more lines stands higher over its line.
-        const more = ((c.label ? lineCount(c.label) : 1) - 1) * 14;
+        // A label of more lines, or of larger words, stands higher over its line.
+        const size = edgeLabelSize(c);
+        const more = Math.max(0, size.height - 16);
         y += ROW + more;
         const kind = c.message ?? 'call';
         lastSent.set(a, y + (a === b ? SELF_H : 0));
@@ -156,8 +157,8 @@ export function layoutSequence(diagram: Diagram, seqPath: string): View {
         const e: ViewEdge = { id: c.id, connection: c.id, source: a, target: b, direction: c.direction, points };
         if (c.label) {
           e.label = c.label;
-          const s = edgeLabelSize(c.label);
-          const mid = a === b ? { x: points[1]!.x + 6 + s.width / 2, y: y - SELF_H / 2 } : { x: (points[0]!.x + points[1]!.x) / 2, y: y - 10 - more / 2 };
+          const s = size;
+          const mid = a === b ? { x: points[1]!.x + 6 + s.width / 2, y: Math.min(y - SELF_H / 2, y + 12 - s.height / 2) } : { x: (points[0]!.x + points[1]!.x) / 2, y: y - 2 - s.height / 2 };
           e.labelBox = { x: Math.round(mid.x - s.width / 2), y: Math.round(mid.y - s.height / 2), width: s.width, height: s.height };
         }
         edges.push(e);

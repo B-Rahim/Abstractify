@@ -55,7 +55,7 @@ export function measureView(g: ViewGraph, diagram: string, prev: View): View | u
     if (e.targetPort) ve.targetPort = e.targetPort;
     if (e.connection.label) {
       ve.label = e.connection.label;
-      ve.labelBox = { x: 0, y: 0, ...edgeLabelSize(e.connection.label) };
+      ve.labelBox = { x: 0, y: 0, ...edgeLabelSize(e.connection) };
     }
     return ve;
   });

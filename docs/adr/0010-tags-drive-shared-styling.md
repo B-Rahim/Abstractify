@@ -28,3 +28,5 @@ The user made a sequence frame's line wider and nothing happened. A check of eve
 - **Solid is written as `stroke-dash: 0`** where the line is dashed otherwise (a dependency, a return message, a tag's style); elsewhere it removes the key.
 - **Bare text** takes a fill and a line, as in draw.io.
 - **Hovering never changes the draw order.** The quick-add arrows and a selected shape's handles are in a layer of their own above everything, so the shape no longer has to rise for them.
+
+**A line's label too (2026-12-24).** A connection, a message and a loose arrow have a Text tab like a shape. Their label takes the line's colour unless `font-color` is set, as do the texts at its ends. A larger one gets more room: in a sequence its row and columns grow, on an ordinary line it keeps its side of the line and nothing else moves.

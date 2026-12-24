@@ -1,4 +1,4 @@
-import { CLASS_SHAPES, lineLook, walkElements, withDefinitions, type AttrValue, type Diagnostic, type Element, type LineLook, type Member, type Project, type StyleMap } from '@abstractify/core';
+import { CLASS_SHAPES, lineLook, walkElements, withDefinitions, type AttrValue, type Connection, type Diagnostic, type Element, type LineLook, type Member, type Project, type StyleMap } from '@abstractify/core';
 import { classLayout, noteFontSize } from './measure.js';
 import { layoutDiagram, type Sidecar } from './index.js';
 import type { View } from './types.js';
@@ -114,6 +114,8 @@ export async function buildBundle(project: Project, sidecars: Record<string, Sid
     // Kind < tags < inline (ADR-0010).
     const styleOf = (el: Element): StyleMap => Object.assign({}, project.kinds[el.kind]?.style, ...el.tags.map((t) => d.tagStyles[t]), el.style);
     for (const el of walkElements(d.elements)) noteFontSize(el, styleOf(el)['font-size']);
+    const lineStyle = (c: Connection): StyleMap => Object.assign({}, ...c.tags.map((t) => d.tagStyles[t]), c.style);
+    for (const c of d.connections) noteFontSize(c, lineStyle(c)['font-size']);
     const { views, sidecar } = await layoutDiagram(d, sidecars[d.file]);
     outSidecars[d.file] = sidecar;
     for (const v of views) bundle.views[viewKey(d.file, v.id)] = v;
@@ -163,9 +165,7 @@ export async function buildBundle(project: Project, sidecars: Record<string, Sid
       bundle.elements[viewKey(d.file, el.path)] = info;
     }
     for (const c of d.connections) {
-      const style: StyleMap = {};
-      for (const t of c.tags) Object.assign(style, d.tagStyles[t] ?? {});
-      Object.assign(style, c.style);
+      const style = lineStyle(c);
       const info: ConnectionInfo = {
         id: c.id,
         from: c.from.path,

@@ -5,7 +5,7 @@ import { ICONS } from '@abstractify/viewer/icons';
 import type { ElementInfo } from '@abstractify/viewer/data';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { type KindChoice } from './edits';
-import { DASHES, FONTS, STYLE_PRESETS, connectionStyleOps, effectiveChange, elementStyleOps, hexOf, inheritedStyle, numberOf, presetChange, shownDash, solidValue, sourceOf, toggleValue, TOGGLE_DEFAULTS, type StyleChange, type StyleSource } from './properties';
+import { DASHES, FONTS, STYLE_PRESETS, connectionStyleOps, effectiveChange, elementStyleOps, hexOf, inheritedStyle, numberOf, presetChange, shownDash, solidValue, sourceOf, toggleValue, TOGGLE_DEFAULTS, LINE_TOGGLE_DEFAULTS, type StyleChange, type StyleSource } from './properties';
 
 /**
  * The editable part of the properties panel (docs/design.md "Editor", draw.io's
@@ -160,6 +160,8 @@ const DRAWN_DEFAULTS = {
   fontSize: 13,
   connectionLine: 1.4,
   arrowLine: 1.6,
+  connectionText: 11,
+  arrowText: 12,
 };
 
 interface StyleProps {
@@ -294,7 +296,7 @@ function ElementStyle({ effective, inline, inherited, onChange, count, part, dra
 }
 
 /** The Text tab's rows: font, size, colour and emphasis. */
-function TextRows({ effective, src, reset, set, toggle, on, onChange }: { effective: StyleMap; src: (k: string) => StyleSource; reset: (k: string) => () => void; set: (k: string, what?: string) => (v: Scalar | undefined) => void; toggle: (k: string) => () => void; on: (k: string) => boolean | undefined; onChange: StyleProps['onChange'] }) {
+function TextRows({ effective, size = DRAWN_DEFAULTS.fontSize, src, reset, set, toggle, on, onChange }: { effective: StyleMap; /** The font size drawn when none is set. */ size?: number; src: (k: string) => StyleSource; reset: (k: string) => () => void; set: (k: string, what?: string) => (v: Scalar | undefined) => void; toggle: (k: string) => () => void; on: (k: string) => boolean | undefined; onChange: StyleProps['onChange'] }) {
   return (
     <>
       <Row label="Font" source={src('font')} onReset={reset('font')}>
@@ -308,7 +310,7 @@ function TextRows({ effective, src, reset, set, toggle, on, onChange }: { effect
         </select>
       </Row>
       <Row label="Size" source={src('font-size')} onReset={reset('font-size')}>
-        <NumberControl label="Font size" value={effective['font-size']} fallback={DRAWN_DEFAULTS.fontSize} min={6} max={96} unit="px" onSet={set('font-size', 'font size')} />
+        <NumberControl label="Font size" value={effective['font-size']} fallback={size} min={6} max={96} unit="px" onSet={set('font-size', 'font size')} />
       </Row>
       <Row label="Colour" source={src('font-color')} onReset={reset('font-color')}>
         <ColorControl label="Text" value={effective['font-color']} onSet={set('font-color', 'text colour')} />
@@ -327,6 +329,24 @@ function TextRows({ effective, src, reset, set, toggle, on, onChange }: { effect
         </span>
       </Row>
     </>
+  );
+}
+
+/** The Text tab of a line (a connection, a message, a loose arrow): how its label looks. */
+function LineText({ effective, inline, inherited, size, onChange }: Pick<StyleProps, 'effective' | 'inline' | 'inherited' | 'onChange'> & { size: number }) {
+  return (
+    <section className="p-style" aria-label="Text">
+      <TextRows
+        effective={effective}
+        size={size}
+        src={(k) => sourceOf(k, inline, inherited)}
+        reset={(k) => () => onChange({ [k]: undefined }, `reset ${k}`)}
+        set={(k, what = k) => (v) => onChange({ [k]: v }, v === undefined ? `cleared ${what}` : `set ${what}`)}
+        toggle={(k) => () => onChange({ [k]: toggleValue(k, effective[k], inherited.style[k], LINE_TOGGLE_DEFAULTS) }, `toggled ${k}`)}
+        on={(k) => (typeof effective[k] === 'boolean' ? effective[k] : LINE_TOGGLE_DEFAULTS[k])}
+        onChange={onChange}
+      />
+    </section>
   );
 }
 
@@ -579,6 +599,7 @@ export function ConnectionProperties({ conn, style, tagStyles, fromLabel, toLabe
         <FormatTabs
           tabs={[
             { id: 'style', content: connStyle },
+            { id: 'text', content: <LineText effective={style} inline={conn.style} inherited={inherited} size={DRAWN_DEFAULTS.connectionText} onChange={change} /> },
             { id: 'details', content: connDetails },
           ]}
         />
@@ -648,6 +669,10 @@ export function ArrowProperties({ arrow, onLook, onDelete, onClose }: { arrow: {
           </Row>
         </section>
               ),
+            },
+            {
+              id: 'text',
+              content: <LineText effective={style} inline={style} inherited={inheritedStyle(undefined, [], {})} size={DRAWN_DEFAULTS.arrowText} onChange={(c, what) => onLook({ style: c }, `${what} of the arrow`)} />,
             },
             {
               id: 'details',

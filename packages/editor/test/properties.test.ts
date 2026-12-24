@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildProject, type Element } from '@abstractify/core';
 import type { Snapshot, WriteResult } from '../src/api';
 import { EditorModel, type ModelState } from '../src/model';
-import { STYLE_PRESETS, connectionStyleOps, effectiveChange, elementStyleOps, hexOf, inheritedStyle, numberOf, parseTags, presetChange, shownDash, solidValue, sourceOf, toggleValue } from '../src/properties';
+import { STYLE_PRESETS, connectionStyleOps, effectiveChange, elementStyleOps, hexOf, inheritedStyle, numberOf, parseTags, presetChange, LINE_TOGGLE_DEFAULTS, shownDash, solidValue, sourceOf, toggleValue } from '../src/properties';
 
 const TEXT = `# the web tier
 web = rectangle "Web" { tags: [edge] }
@@ -222,5 +222,13 @@ describe('the line pattern', () => {
     expect(solidValue(0)).toBeUndefined();
     expect(solidValue(3)).toBe(0);
     expect(solidValue(undefined, true)).toBe(0);
+  });
+});
+
+describe('emphasis on a line', () => {
+  it('is off until it is set, unlike on a shape, whose name is bold', () => {
+    expect(toggleValue('bold', undefined, undefined, LINE_TOGGLE_DEFAULTS)).toBe(true);
+    expect(toggleValue('bold', true, undefined, LINE_TOGGLE_DEFAULTS)).toBeUndefined();
+    expect(toggleValue('bold', undefined, undefined)).toBe(false);
   });
 });

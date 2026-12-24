@@ -1743,6 +1743,12 @@ function textLook(style: Record<string, unknown>, onFill?: unknown): React.CSSPr
   };
 }
 
+/** A line's label: in the line's own colour, unless it has one of its own. A lit line's is lit with it. */
+export function lineLabelLook(style: Record<string, unknown>, lit = false): React.CSSProperties {
+  const { color, ...look } = textLook(style);
+  return { ...look, ...(lit ? {} : { color: color ?? (style.stroke !== undefined ? String(style.stroke) : undefined) }) };
+}
+
 /** Smaller text under or beside the label: it follows the label's font, size and picked colour. */
 function smallLook(style: Record<string, unknown>, size: number): React.CSSProperties {
   return {
@@ -2052,12 +2058,13 @@ function Arrows({ arrows, editing, rewire, start, pointer }: { arrows: Arrow[]; 
             ...(st.opacity !== undefined ? { opacity: Number(st.opacity) } : {}),
           };
           const dir = a.direction ?? 'forward';
+          const { color, ...words } = lineLabelLook(st);
           return (
             <g key={a.id} className={`abs-arrow${on ? ' selected' : ''}`} data-arrow={a.id}>
               <line className="arrow-line" x1={p.x} y1={p.y} x2={q.x} y2={q.y} style={line} {...(dir !== 'none' ? { markerEnd: 'url(#abs-arrowhead)' } : {})} {...(dir === 'both' ? { markerStart: 'url(#abs-arrowhead)' } : {})} />
               {on && <SelectedLine path={`M${p.x},${p.y} L${q.x},${q.y}`} />}
               {a.label && editing?.labeling !== a.id && (
-                <text className="arrow-label" x={(p.x + q.x) / 2} y={(p.y + q.y) / 2 - 6} textAnchor="middle">
+                <text className="arrow-label" style={{ ...words, ...(color ? { fill: color } : {}) }} x={(p.x + q.x) / 2} y={(p.y + q.y) / 2 - 6} textAnchor="middle">
                   {a.label.split('\n').map((l, i, all) => (
                     <tspan key={i} x={(p.x + q.x) / 2} dy={i ? '1.2em' : `${-1.2 * (all.length - 1)}em`}>
                       {l || ' '}
@@ -2110,6 +2117,7 @@ export function AbsEdge({ id, data, markerEnd, markerStart }: EdgeProps<Edge<Edg
   const width = Number(style['stroke-width'] ?? 1.4) + (state === 'lit' ? 0.8 : 0);
   const dash = style['stroke-dash'] !== undefined ? dashOf(style) : info?.look.dashed ? '6 4' : undefined;
   const ends = endLabels(points, info?.fromLabel, info?.toLabel);
+  const words = lineLabelLook(style, state === 'lit');
   return (
     <>
       <BaseEdge
@@ -2124,7 +2132,7 @@ export function AbsEdge({ id, data, markerEnd, markerStart }: EdgeProps<Edge<Edg
       {ends.length > 0 && (
         <EdgeLabelRenderer>
           {ends.map((l) => (
-            <div key={l.end} className={`edge-end-label state-${state}`} style={{ transform: `translate(-50%, -50%) translate(${l.x}px, ${l.y}px)` }}>
+            <div key={l.end} className={`edge-end-label state-${state}`} style={{ ...words, transform: `translate(-50%, -50%) translate(${l.x}px, ${l.y}px)` }}>
               {l.text}
             </div>
           ))}
@@ -2134,7 +2142,7 @@ export function AbsEdge({ id, data, markerEnd, markerStart }: EdgeProps<Edge<Edg
         <EdgeLabelRenderer>
           <div
             className={`edge-label state-${state}`}
-            style={{ transform: `translate(-50%, -50%) translate(${labelBox.x + labelBox.width / 2}px, ${labelBox.y + labelBox.height / 2}px)` }}
+            style={{ ...words, transform: `translate(-50%, -50%) translate(${labelBox.x + labelBox.width / 2}px, ${labelBox.y + labelBox.height / 2}px)` }}
             title={info?.type ? `${label} (${info.type})` : label}
             {...(editing
               ? {
