@@ -77,6 +77,8 @@ export interface ClassBox {
   /** Top of the field rows and of the method rows. */
   fieldsTop: number;
   methodsTop: number;
+  /** Height of one row. */
+  row: number;
   /** Where the line under the fields is drawn. */
   divider: number;
   height: number;
@@ -86,7 +88,8 @@ export interface ClassBox {
 
 /**
  * The layout of a class box. `measure` gives a text's width (the layout's
- * estimate, or the browser's); rows are 12px, the name 13px bold.
+ * estimate, or the browser's); rows are 12px, the name 13px bold, and all of
+ * it grows with a larger `fontSize`.
  */
 export function classBox(
   label: string,
@@ -94,9 +97,15 @@ export function classBox(
   fields: readonly Member[],
   methods: readonly Member[],
   measure: (text: string, small: boolean) => number,
+  fontSize = 13,
 ): ClassBox {
-  const head = NAME_H + (stereotype ? STEREO_H : 0) + (label.split('\n').length - 1) * 16;
-  const part = (rows: readonly Member[]) => (rows.length ? rows.length * CLASS_ROW + PAD * 2 : EMPTY_H);
+  const k = fontSize / 13;
+  const row = Math.round(CLASS_ROW * k);
+  // The space around the text stays; only the text itself grows.
+  const grow = (px: number) => Math.round(px * (k - 1));
+  const names = label.split('\n').length;
+  const head = NAME_H + (stereotype ? STEREO_H : 0) + (names - 1) * 16 + Math.max(0, grow(names * 16));
+  const part = (rows: readonly Member[]) => (rows.length ? rows.length * row + PAD * 2 : EMPTY_H);
   const fieldsTop = head + PAD;
   const divider = head + part(fields);
   const methodsTop = divider + PAD;
@@ -107,7 +116,7 @@ export function classBox(
     stereotype ? measure(`«${stereotype}»`, true) : 0,
     ...[...fields, ...methods].map((r) => measure(rowText(r), false) + 6),
   );
-  return { head, fieldsTop, methodsTop, divider, height, contentWidth: Math.ceil(widest + 24) };
+  return { head, fieldsTop, methodsTop, row, divider, height, contentWidth: Math.ceil(widest * k + 24) };
 }
 
 /** What a line means (ADR-0026). */

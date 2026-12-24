@@ -97,6 +97,8 @@ export async function pictureSvg(viewport: HTMLElement, area: Rect, background: 
       } else if (!out.hasAttribute(k)) out.setAttribute(k, value);
     }
     if (el.localName === 'text' || el.localName === 'tspan') for (const k of TEXT) if (el.localName === 'text' || s.getPropertyValue(k) !== parent?.getPropertyValue(k)) out.setAttribute(k, s.getPropertyValue(k));
+    // A part's own shadow (a sequence's block or frame); a whole svg's is set where it is placed.
+    if (parent && s.filter !== 'none') out.setAttribute('style', `filter:${s.filter}`);
     if (el.localName === 'image') pictures.push(out);
     for (const c of el.childNodes) {
       if (c.nodeType === Node.TEXT_NODE) out.append(c.textContent ?? '');

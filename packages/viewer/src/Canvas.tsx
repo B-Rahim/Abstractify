@@ -12,6 +12,7 @@ import {
   NodeResizeControl,
   ReactFlowProvider,
   ViewportPortal,
+  useInternalNode,
   useViewport,
   useReactFlow,
   type FinalConnectionState,
@@ -29,7 +30,7 @@ import { segmentHandles, slideSegment, snapSegment, type Pt } from './bends';
 import { cramped, GAP, handlesOf } from './selection';
 import { GRID, linksOf, snapBox, snapResize, type Box, type Gap, type Guide, type Link } from './snap';
 import { dropParent, key, type Anchor, type Arrow, type ConnectionInfo, type ElementInfo, type View, type ViewNode, type ViewerBundle } from './data';
-import { labelInsets, ShapeOutline, SILENT_SHAPES } from './shapes';
+import { FRAME_RADIUS, labelInsets, ShapeOutline, SILENT_SHAPES } from './shapes';
 import { IconGlyph, ImageGlyph, imageSrc, isImagePath } from './icons';
 
 interface CanvasActions {
@@ -1003,12 +1004,13 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
         {editing && <ToolBar tool={tool} onTool={setTool} grid={grid} onGrid={toggleGrid} onFit={() => ((userMoved.current = false), fitAll())} extra={tools} />}
         {onStatus && <StatusReport onStatus={onStatus} grid={grid} wrap={wrap} />}
         {(hints.guides.length > 0 || hints.gaps.length > 0) && <Guides guides={hints.guides} gaps={hints.gaps} />}
+        {selecting && !view.sequence && editing && <QuickArrows editing={editing} />}
         {/* Stays mounted while an end is dragged: the handle holds the pointer capture. */}
         {view.sequence && editing?.sequence && <SequenceTools view={view} tools={editing.sequence} pointer={pointer} selectEdge={editing.selectEdge} menu={editing.contextMenu} startLabel={editing.startLabel} />}
         {editing?.labeling && <LineLabel key={editing.labeling} view={shown} editing={editing} />}
         {selecting && !view.sequence && editing?.selectedEdge && !editing.labeling && !rewire && <SegmentHandles edge={shown.edges.find((e) => e.id === editing.selectedEdge)} pointer={pointer} grid={grid} onPreview={(id, pts) => setPreview(pts ? { ...view, edges: view.edges.map((e) => (e.id === id ? { ...e, points: pts } : e)) } : undefined)} onDone={(id, pts) => editing.bend(id, pts)} onLabel={editing.startLabel} />}
         {!view.sequence && editing?.selectedEdge && <EdgeEnds edge={shown.edges.find((e) => e.id === editing.selectedEdge)} start={startRewire} dragging={rewire?.edge === editing.selectedEdge ? rewire.end : undefined} />}
-        {view.sequence && <SequenceFrames frames={view.sequence.fragments} selected={selected} onSelect={editing ? (element) => editing.setSelection([element]) : undefined} onMenu={editing ? (element, screen) => editing.contextMenu({ kind: 'frame', element }, screen) : undefined} />}
+        {view.sequence && <SequenceFrames frames={view.sequence.fragments} infoOf={(element) => bundle.elements[key(view.diagram, element)]} selected={selected} onSelect={editing ? (element) => editing.setSelection([element]) : undefined} onMenu={editing ? (element, screen) => editing.contextMenu({ kind: 'frame', element }, screen) : undefined} />}
         {shown.arrows?.length ? <Arrows arrows={shown.arrows} editing={selecting ? editing : undefined} rewire={rewire?.kind === 'arrow' ? rewire : undefined} start={startRewire} pointer={pointer} /> : null}
         {rewire?.kind === 'edge' && (
           <ViewportPortal>
@@ -1124,7 +1126,9 @@ function AbsNode(props: NodeProps<Node<NodeData>>) {
 /**
  * A selected shape's marks (draw.io): one thin dashed rectangle just off it,
  * whatever the shape, and round handles when it is the only one selected.
- * The shape itself is drawn as ever. The same size on screen at any zoom.
+ * The shape itself is drawn as ever. The same size on screen at any zoom. They
+ * are in a layer above everything: a line or a shape over a selected one does
+ * not cover its handles, and the shape keeps its place in the draw order.
  */
 function SelectionMarks({ id, data, width, height }: { id: string; data: NodeData; width: number; height: number }) {
   const { node } = data;
@@ -1132,10 +1136,13 @@ function SelectionMarks({ id, data, width, height }: { id: string; data: NodeDat
   const { zoom } = useViewport();
   const { editing, viewId, resized, inSequence } = useContext(Editing);
   const resizable = !!editing && !!data.solo && node.role !== 'stub' && !inSequence && node.element !== viewId;
+  const at = useInternalNode(id)?.internals.positionAbsolute;
+  if (!at) return null;
   const gap = GAP / zoom;
   const ports = node.ports.map((p) => ({ x: (p.x - node.x + p.width / 2) * zoom, y: (p.y - node.y + p.height / 2) * zoom }));
   return (
-    <>
+    <ViewportPortal>
+      <div className="selection-layer" data-node={id} style={{ transform: `translate(${at.x}px, ${at.y}px)`, width, height }}>
       <svg className={`abs-selection${resizable && cramped(width * zoom, height * zoom) ? ' marks-out' : ''}`} width={width} height={height} overflow="visible" aria-hidden="true">
         <rect x={-gap} y={-gap} width={width + 2 * gap} height={height + 2 * gap} strokeWidth={1.25 / zoom} strokeDasharray={`${4 / zoom} ${3 / zoom}`} />
       </svg>
@@ -1148,7 +1155,7 @@ function SelectionMarks({ id, data, width, height }: { id: string; data: NodeDat
             minWidth={40}
             minHeight={24}
             autoScale={false}
-            className="abs-resize-handle"
+            className="abs-resize-handle nopan"
             style={{ left: h.x / zoom, top: h.y / zoom, transform: `scale(${1 / zoom})` }}
             onResizeEnd={(_, p) => {
               // Where snapping left it; else p, relative to the parent (which did not move during the resize).
@@ -1158,11 +1165,12 @@ function SelectionMarks({ id, data, width, height }: { id: string; data: NodeDat
             }}
           />
         ))}
-    </>
+      </div>
+    </ViewportPortal>
   );
 }
 
-function NodeBody({ id, data, width: liveW, height: liveH }: NodeProps<Node<NodeData>>) {
+export function NodeBody({ id, data, width: liveW, height: liveH }: NodeProps<Node<NodeData>>) {
   const { info, state, interactive } = data;
   // While resizing, React Flow's size leads; the view's is the last saved one.
   const node = liveW && liveH && (liveW !== data.node.width || liveH !== data.node.height) ? { ...data.node, width: liveW, height: liveH } : data.node;
@@ -1206,7 +1214,7 @@ function NodeBody({ id, data, width: liveW, height: liveH }: NodeProps<Node<Node
           title={`${p.label}: drag to connect through this port`}
         />
       ))}
-      {quick && (['top', 'right', 'bottom', 'left'] as const).map((side) => <QuickArrow key={side} side={side} nodeId={id} editing={editing!} />)}
+      {quick && (['top', 'right', 'bottom', 'left'] as const).map((side) => <QuickAnchor key={side} side={side} />)}
     </>
   );
   const label = (text: string, className: string, look?: React.CSSProperties) =>
@@ -1227,11 +1235,28 @@ function NodeBody({ id, data, width: liveW, height: liveH }: NodeProps<Node<Node
 
   if (node.role === 'frame') {
     return (
-      <div className={`${cls}${info?.shape === 'fragment' ? ' frame-fragment' : ''}`} style={frameStyle(style)}>
+      <div className={`${cls}${info?.shape === 'fragment' ? ' frame-fragment' : ''}`} style={frameStyle(style, !!info?.autoColor)}>
+        <svg className={`shape${style.shadow ? ' shadow' : ''}`} width={node.width} height={node.height} overflow="visible">
+          <ShapeOutline
+            shape="rectangle"
+            w={node.width}
+            h={node.height}
+            fill="var(--frame-bg)"
+            stroke="var(--frame-line)"
+            strokeWidth={Number(style['stroke-width'] ?? 1.2)}
+            dash={dashOf(style)}
+            radius={Number(style['border-radius'] ?? (info?.shape === 'fragment' ? 0 : FRAME_RADIUS))}
+          />
+        </svg>
         {handles}
         {collapse}
         <div className="frame-title">
-          {label(node.label, 'frame-label', textLook(style))}
+          {info?.icon && (
+            <svg className="frame-icon" width={18} height={18} aria-hidden="true">
+              {isImagePath(info.icon) ? <ImageGlyph src={data.image} w={18} h={18} color="var(--frame-line)" /> : <IconGlyph name={info.icon} size={18} color={String(style.stroke ?? 'var(--ink)')} />}
+            </svg>
+          )}
+          {label(node.label, 'frame-label', textLook(style, info?.autoColor ? undefined : style.fill))}
           {interactive && node.drillable && node.id !== viewId && (
             <button className="icon-btn" title="Open this level" onClick={(e) => (e.stopPropagation(), actions?.open(node.id))}>
               <OpenIcon />
@@ -1246,11 +1271,13 @@ function NodeBody({ id, data, width: liveW, height: liveH }: NodeProps<Node<Node
     );
   }
 
-  const stroke = String(style.stroke ?? 'var(--node-stroke)');
+  // Bare text and a fragment's frame have no fill of their own, and text no line, until they are given one.
+  const lined = style.stroke !== undefined || style['stroke-width'] !== undefined || style['stroke-dash'] !== undefined;
+  const stroke = String(style.stroke ?? (shape === 'text' && !lined ? 'transparent' : 'var(--node-stroke)'));
   // The fill is drawn as given, in both themes: a colour the user picked must look like it.
-  const fill = style.fill ? String(style.fill) : 'var(--node-fill)';
+  const fill = style.fill ? String(style.fill) : shape === 'text' || shape === 'fragment' ? 'transparent' : 'var(--node-fill)';
   const strokeWidth = Number(style['stroke-width'] ?? (node.role === 'block' ? 1.6 : 1.3));
-  const dash = style['stroke-dash'] !== undefined ? String(style['stroke-dash']) : undefined;
+  const dash = dashOf(style);
   const radius = style['border-radius'] !== undefined ? Number(style['border-radius']) : undefined;
   // The name under a figure: its further lines go below, and the figure keeps its size.
   const lines = node.label.split('\n').length - 1;
@@ -1282,10 +1309,10 @@ function NodeBody({ id, data, width: liveW, height: liveH }: NodeProps<Node<Node
     const pic = headShape === 'icon' ? Math.max(10, head - 16 * (lines + 1) - 6) : 0;
     const below = actorish || !!pic;
     return (
-      <div className={`${cls} shape-${headShape} lifeline`} style={{ ['--tint' as string]: fill }} title={info?.tooltip}>
+      <div className={`${cls} shape-${headShape} lifeline`} style={{ opacity: style.opacity !== undefined ? Number(style.opacity) : undefined, ['--tint' as string]: fill }} title={info?.tooltip}>
         {handles}
         <svg className="shape" width={node.width} height={node.height} overflow="visible">
-          <g transform={actorish ? `translate(${(node.width - 44) / 2},0)` : undefined}>
+          <g className={style.shadow ? 'shadow' : undefined} transform={actorish ? `translate(${(node.width - 44) / 2},0)` : undefined}>
             <ShapeOutline shape={headShape} w={actorish ? 44 : node.width} h={actorish ? head - lines * 16 : head} fill="var(--tint)" stroke={stroke} strokeWidth={strokeWidth} dash={dash} radius={radius} />
           </g>
           {pic > 0 &&
@@ -1294,6 +1321,8 @@ function NodeBody({ id, data, width: liveW, height: liveH }: NodeProps<Node<Node
             ) : (
               <IconGlyph name={info?.icon ?? ''} x={(node.width - pic) / 2} y={2} size={pic} color={String(style.stroke ?? 'var(--ink)')} />
             ))}
+          {/* Any other shape has a small one in the corner, as on every page. */}
+          {!pic && info?.icon && (isImagePath(info.icon) ? <ImageGlyph src={data.image} x={6} y={6} w={18} h={18} color={stroke} /> : <IconGlyph name={info.icon} x={6} y={6} size={18} color={stroke} />)}
           <path className="lifeline-line" d={`M${node.width / 2},${head} V${node.height}`} stroke={stroke} strokeWidth={1.2} strokeDasharray="6 4" fill="none" />
           {data.bars?.map((b, i) => <rect key={i} className="activation" x={b.x} y={b.y} width={b.width} height={b.height} fill="var(--node-bg)" stroke={stroke} strokeWidth={1.2} />)}
         </svg>
@@ -1332,6 +1361,7 @@ function NodeBody({ id, data, width: liveW, height: liveH }: NodeProps<Node<Node
         <ClassRows
           box={box}
           nodeId={node.id}
+          look={look}
           edit={canEdit ? editing?.editRows : undefined}
           request={canEdit && editing?.addRow?.node === node.id ? editing.addRow : undefined}
           bar={canEdit && state === 'selected' ? editing?.requestRow : undefined}
@@ -1340,7 +1370,7 @@ function NodeBody({ id, data, width: liveW, height: liveH }: NodeProps<Node<Node
       <div className={`node-text ${node.role === 'block' ? 'block-text' : ''}${box ? ' class-head' : ''}`} style={box ? { height: box.head, bottom: 'auto' } : textStyle} hidden={silent}>
         {box?.stereotype && <div className="class-stereo">«{box.stereotype}»</div>}
         {editing?.renaming === node.id ? <RenameBox initial={node.label} typed={editing.renameText} onDone={(v) => editing.rename(node.id, v)} /> : <div className="node-label" style={box?.stereotype === 'abstract' ? { fontStyle: 'italic', ...look } : look}>{node.label}</div>}
-        {sub && <div className="node-sub">{sub}</div>}
+        {sub && <div className="node-sub" style={smallLook(style, 11)}>{sub}</div>}
       </div>
       {interactive && node.role === 'block' && node.drillable && collapse}
       {interactive && node.role === 'block' && node.drillable && (
@@ -1364,9 +1394,11 @@ function NodeBody({ id, data, width: liveW, height: liveH }: NodeProps<Node<Node
  * next one (StarUML's Quick Edit, Visual Paradigm), an empty row is removed,
  * Alt+Up/Down moves it, Escape cancels. The + on a part adds a row at its end.
  */
-function ClassRows({ box, nodeId, edit, request, bar }: {
+function ClassRows({ box, nodeId, look, edit, request, bar }: {
   box: NonNullable<ElementInfo['classBox']>;
   nodeId: string;
+  /** How the class's text looks: the rows take its font and colour. Italic and underline stay the name's, as on a row they mean abstract and static. */
+  look: React.CSSProperties;
   edit?: ((nodeId: string, part: 'fields' | 'methods', rows: string[]) => void) | undefined;
   /** A new row asked for from outside (the menu, Ctrl+Enter). */
   request?: { part: 'fields' | 'methods'; seq: number } | undefined;
@@ -1400,21 +1432,23 @@ function ClassRows({ box, nodeId, edit, request, bar }: {
     // Enter on a filled row opens the next one; on an empty one it stops.
     setAt(then === 'next' && t ? { part: at.part, index: at.index + 1, fresh: true } : then === 'up' || then === 'down' ? (t ? { part: at.part, index, fresh: false } : undefined) : undefined);
   };
+  // A font or a colour that was picked is the whole row's; else the marks and types keep their own.
+  const own: React.CSSProperties = { ...(look.color ? { color: 'inherit' } : {}), ...(look.fontFamily ? { fontFamily: 'inherit' } : {}) };
   const rows = (part: 'fields' | 'methods') =>
     box[part].map((m, i) => {
-      const shift = at?.part === part && at.fresh && i >= at.index ? 18 : 0;
-      if (at && at.part === part && !at.fresh && at.index === i) return <RowBox key={`${part}${i}`} top={top(part) + i * 18} initial={m.text} onDone={save} />;
+      const shift = at?.part === part && at.fresh && i >= at.index ? box.row : 0;
+      if (at && at.part === part && !at.fresh && at.index === i) return <RowBox key={`${part}${i}`} top={top(part) + i * box.row} height={box.row} initial={m.text} onDone={save} />;
       return (
         <div
           key={`${part}${i}`}
           className={`class-row${m.abstract ? ' abstract' : ''}${m.static ? ' static' : ''}${edit ? ' editable nodrag' : ''}`}
-          style={{ top: top(part) + i * 18 + shift }}
+          style={{ top: top(part) + i * box.row + shift, height: box.row }}
           title={edit ? `${m.text}: double-click to edit` : m.text}
           onDoubleClick={edit ? (e) => (e.stopPropagation(), setAt({ part, index: i, fresh: false })) : undefined}
         >
-          <span className="class-vis">{m.visibility ?? ''}</span>
+          <span className="class-vis" style={own}>{m.visibility ?? ''}</span>
           <span className="class-name">{m.name}</span>
-          {m.type && <span className="class-type">: {m.type}</span>}
+          {m.type && <span className="class-type" style={own}>: {m.type}</span>}
         </div>
       );
     });
@@ -1432,10 +1466,10 @@ function ClassRows({ box, nodeId, edit, request, bar }: {
       </button>
     );
   return (
-    <div className="class-rows">
+    <div className="class-rows" style={{ color: look.color, fontFamily: look.fontFamily, ...(box.row !== 18 ? { fontSize: box.row / 1.5, lineHeight: `${box.row}px` } : {}) }}>
       {rows('fields')}
       {rows('methods')}
-      {at?.fresh && <RowBox key={`new-${at.part}-${at.index}`} top={top(at.part) + at.index * 18} initial="" placeholder={at.part === 'fields' ? '-name: Type' : '+name(): Type'} onDone={save} />}
+      {at?.fresh && <RowBox key={`new-${at.part}-${at.index}`} top={top(at.part) + at.index * box.row} height={box.row} initial="" placeholder={at.part === 'fields' ? '-name: Type' : '+name(): Type'} onDone={save} />}
       {add('fields', box.head + 0.5)}
       {add('methods', box.divider + 0.5)}
       {bar && !at && (
@@ -1454,7 +1488,7 @@ function ClassRows({ box, nodeId, edit, request, bar }: {
 }
 
 /** The input of a row being edited. */
-function RowBox({ top, initial, placeholder, onDone }: { top: number; initial: string; placeholder?: string; onDone: (text: string, then: 'next' | 'stop' | 'up' | 'down') => void }) {
+function RowBox({ top, height, initial, placeholder, onDone }: { top: number; height: number; initial: string; placeholder?: string; onDone: (text: string, then: 'next' | 'stop' | 'up' | 'down') => void }) {
   const ref = useRef<HTMLInputElement>(null);
   const done = useRef(false);
   useEffect(() => {
@@ -1470,7 +1504,7 @@ function RowBox({ top, initial, placeholder, onDone }: { top: number; initial: s
     <input
       ref={ref}
       className="class-row-input nodrag nopan"
-      style={{ top }}
+      style={{ top, height, fontSize: height / 1.5 }}
       defaultValue={initial}
       placeholder={placeholder}
       aria-label="Row"
@@ -1488,39 +1522,89 @@ function RowBox({ top, initial, placeholder, onDone }: { top: number; initial: s
 }
 
 /** In-place label editor: Enter or leaving the box saves, Escape cancels. */
+/** Where a quick-add arrow's connection starts: React Flow draws connections from handles inside the node. The arrow itself is in `QuickArrows`. */
+function QuickAnchor({ side }: { side: Anchor['side'] }) {
+  return <Handle id={quickHandleId(side)} type="source" position={SIDE_POS[side]} className={`abs-quick abs-quick-${side}`} />;
+}
+
 /**
- * One of draw.io's four blue arrows beside a hovered shape. Click: a copy of the
- * shape, connected, on that side. Drag: a connection (onto a shape) or a new
- * connected part (onto empty canvas). Rest on it: a shape picker.
+ * Quick-add arrows (draw.io's), beside the hovered shape. They are in a layer
+ * above everything, so no shape or line covers them, and the shape itself stays
+ * where it is in the draw order: hovering never brings it to the front.
  */
-function QuickArrow({ side, nodeId, editing }: { side: Anchor['side']; nodeId: string; editing: CanvasEditing }) {
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const rot = { right: 0, bottom: 90, left: 180, top: 270 }[side];
+function QuickArrows({ editing }: { editing: CanvasEditing }) {
+  const here = useRef<HTMLSpanElement>(null);
   // The same size on screen at any zoom (draw.io): small enough to miss at low zoom otherwise, and clear of the resize line.
   const { zoom } = useViewport();
+  const [id, setId] = useState<string>();
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => {
+    const root = here.current?.closest('.react-flow');
+    if (!root) return;
+    let leaving: ReturnType<typeof setTimeout> | undefined;
+    const leave = () => (clearTimeout(leaving), (leaving = setTimeout(() => setId(undefined), 120)));
+    const over = (e: Event) => {
+      const at = e.target as Element;
+      if (at.closest('.quick-arrows')) return clearTimeout(leaving);
+      // On a selected shape's handles the pointer is still at that shape.
+      const marked = at.closest<HTMLElement>('.selection-layer')?.dataset.node;
+      const node = marked ? root.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(marked)}"]`) : at.closest<HTMLElement>('.react-flow__node');
+      if (!node?.querySelector('.abs-quick')) return leave();
+      clearTimeout(leaving);
+      setId(node.dataset.id);
+    };
+    root.addEventListener('pointerover', over);
+    root.addEventListener('pointerleave', leave);
+    return () => (clearTimeout(leaving), root.removeEventListener('pointerover', over), root.removeEventListener('pointerleave', leave));
+  }, []);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const node = useInternalNode<Node<NodeData>>(id ?? '');
+  const mark = <span ref={here} hidden />;
+  if (!id || !node) return mark;
+  const { x, y } = node.internals.positionAbsolute;
+  const [w, h] = [node.measured.width ?? 0, node.measured.height ?? 0];
+  const { state, solo } = node.data;
+  // A selected shape's round handles sit on its sides: the arrows leave them their room.
+  const cls = `quick-arrows${state === 'selected' ? ' of-selected' : ''}${solo && cramped(w * zoom, h * zoom) ? ' marks-out' : ''}`;
+  /** A press on an arrow is a press on its anchor in the node, where React Flow starts a connection. */
+  const press = (side: Anchor['side'], e: React.MouseEvent | React.TouchEvent) => {
+    clearTimeout(timer.current);
+    e.stopPropagation();
+    const anchor = here.current?.closest('.react-flow')?.querySelector(`.react-flow__node[data-id="${CSS.escape(id)}"] .abs-quick-${side}`);
+    const n = e.nativeEvent;
+    if (n instanceof MouseEvent) anchor?.dispatchEvent(new MouseEvent(n.type, n));
+    else anchor?.dispatchEvent(new TouchEvent(n.type, { bubbles: true, cancelable: true, touches: [...n.touches], targetTouches: [...n.targetTouches], changedTouches: [...n.changedTouches] }));
+  };
   return (
-    <Handle
-      style={{ '--qz': zoom } as React.CSSProperties}
-      id={quickHandleId(side)}
-      type="source"
-      position={SIDE_POS[side]}
-      className={`abs-quick abs-quick-${side}`}
-      title="Click: add a copy, connected · Drag: connect · Rest here: pick a shape"
-      onPointerEnter={(e) => {
-        const r = e.currentTarget.getBoundingClientRect();
-        clearTimeout(timer.current);
-        timer.current = setTimeout(() => editing.quickHover({ node: nodeId, side, screen: { x: r.left + r.width / 2, y: r.top + r.height / 2 } }), 450);
-      }}
-      onPointerLeave={() => (clearTimeout(timer.current), editing.quickHover(undefined))}
-      onPointerDown={() => clearTimeout(timer.current)}
-    >
-      {/* The click is taken here, over the whole arrow: a drag from it is React Flow's connection. */}
-      <span className="quick-hit" onClick={(e) => (e.stopPropagation(), clearTimeout(timer.current), editing.quickAdd(nodeId, side))}>
-        <svg viewBox="0 0 20 20" aria-hidden="true">
-          <path d="M4 7.5h7V4l6 6-6 6v-3.5H4z" transform={`rotate(${rot} 10 10)`} />
-        </svg>
-      </span>
-    </Handle>
+    <>
+    {mark}
+    <ViewportPortal>
+      <div className={cls} style={{ transform: `translate(${x}px, ${y}px)`, width: w, height: h, '--qz': zoom } as React.CSSProperties}>
+        {(['top', 'right', 'bottom', 'left'] as const).map((side) => (
+          <div
+            key={side}
+            className={`quick-arrow quick-${side} nodrag nopan`}
+            title="Click: add a copy, connected · Drag: connect · Rest here: pick a shape"
+            onPointerEnter={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              clearTimeout(timer.current);
+              timer.current = setTimeout(() => editing.quickHover({ node: id, side, screen: { x: r.left + r.width / 2, y: r.top + r.height / 2 } }), 450);
+            }}
+            onPointerLeave={() => (clearTimeout(timer.current), editing.quickHover(undefined))}
+            onMouseDown={(e) => press(side, e)}
+            onTouchStart={(e) => press(side, e)}
+            onClick={(e) => (e.stopPropagation(), clearTimeout(timer.current), editing.quickAdd(id, side))}
+            onDoubleClick={(e) => e.stopPropagation()}
+            onContextMenu={(e) => (e.preventDefault(), e.stopPropagation(), editing.contextMenu({ kind: 'node', id }, { x: e.clientX, y: e.clientY }))}
+          >
+            <svg viewBox="0 0 20 20" aria-hidden="true">
+              <path d="M4 7.5h7V4l6 6-6 6v-3.5H4z" transform={`rotate(${{ right: 0, bottom: 90, left: 180, top: 270 }[side]} 10 10)`} />
+            </svg>
+          </div>
+        ))}
+      </div>
+    </ViewportPortal>
+    </>
   );
 }
 
@@ -1659,19 +1743,34 @@ function textLook(style: Record<string, unknown>, onFill?: unknown): React.CSSPr
   };
 }
 
-function frameStyle(style: Record<string, unknown>): React.CSSProperties {
-  const s: React.CSSProperties = {};
-  // A faint wash of the group's colour, so an open frame matches its collapsed block.
+/** Smaller text under or beside the label: it follows the label's font, size and picked colour. */
+function smallLook(style: Record<string, unknown>, size: number): React.CSSProperties {
+  return {
+    color: style['font-color'] ? String(style['font-color']) : undefined,
+    fontSize: style['font-size'] ? (Number(style['font-size']) * size) / 13 : undefined,
+    fontFamily: fontFamily(style.font),
+  };
+}
+
+/** A line's dash pattern; 0 is a solid line, written where it would be dashed otherwise. */
+function dashOf(style: Record<string, unknown>): string | undefined {
+  const d = style['stroke-dash'];
+  return d === undefined || Number(d) === 0 ? undefined : String(d);
+}
+
+/**
+ * An open container's colours. The ones a container gets by itself are a faint
+ * wash, so it matches its collapsed block without shouting; the ones the user
+ * picked are drawn as they are.
+ */
+function frameStyle(style: Record<string, unknown>, auto: boolean): React.CSSProperties {
+  const s: Record<string, string | number> = {};
   const tint = style.stroke ?? style.fill;
-  if (style.fill || tint) {
-    s.background = `light-dark(color-mix(in srgb, ${String(style.fill ?? tint)} 45%, transparent), color-mix(in srgb, ${String(tint)} 9%, transparent))`;
-  }
-  if (style.stroke) s.borderColor = `color-mix(in srgb, ${String(style.stroke)} 55%, transparent)`;
-  if (style['stroke-width']) s.borderWidth = Number(style['stroke-width']);
-  if (style['stroke-dash']) s.borderStyle = 'dashed';
+  if (style.fill && !auto) s['--frame-bg'] = String(style.fill);
+  else if (tint) s['--frame-bg'] = `light-dark(color-mix(in srgb, ${String(style.fill ?? tint)} 45%, transparent), color-mix(in srgb, ${String(tint)} 9%, transparent))`;
+  if (style.stroke) s['--frame-line'] = auto ? `color-mix(in srgb, ${String(style.stroke)} 55%, transparent)` : String(style.stroke);
   if (style.opacity !== undefined) s.opacity = Number(style.opacity);
-  if (style.shadow) s.boxShadow = '2px 3px 6px rgb(0 0 0 / 22%)';
-  return s;
+  return s as React.CSSProperties;
 }
 
 function Ports({ node, outside = false }: { node: ViewNode; outside?: boolean }) {
@@ -2001,7 +2100,7 @@ function SelectedLine({ path }: { path: string }) {
   return <path className="abs-line-selection" d={path} strokeWidth={1 / zoom} strokeDasharray={3 / zoom} />;
 }
 
-function AbsEdge({ id, data, markerEnd, markerStart }: EdgeProps<Edge<EdgeData>>) {
+export function AbsEdge({ id, data, markerEnd, markerStart }: EdgeProps<Edge<EdgeData>>) {
   const editing = useContext(Editing)?.editing;
   if (!data) return null;
   const { points, info, state, label, labelBox } = data;
@@ -2009,7 +2108,7 @@ function AbsEdge({ id, data, markerEnd, markerStart }: EdgeProps<Edge<EdgeData>>
   const style = info?.style ?? {};
   const stroke = state === 'lit' ? 'var(--accent)' : String(style.stroke ?? 'var(--edge)');
   const width = Number(style['stroke-width'] ?? 1.4) + (state === 'lit' ? 0.8 : 0);
-  const dash = style['stroke-dash'] !== undefined ? String(style['stroke-dash']) : info?.look.dashed ? '6 4' : undefined;
+  const dash = style['stroke-dash'] !== undefined ? dashOf(style) : info?.look.dashed ? '6 4' : undefined;
   const ends = endLabels(points, info?.fromLabel, info?.toLabel);
   return (
     <>
@@ -2188,40 +2287,90 @@ function SequenceTools({ view, tools, pointer, selectEdge, menu, startLabel }: {
  * A sequence's fragments (ADR-0027): a frame with its kind in a tab at the top
  * left, the guard of each part in brackets, parts split by a dashed line.
  */
-function SequenceFrames({ frames, selected, onSelect, onMenu }: { frames: NonNullable<View['sequence']>['fragments']; selected?: string | undefined; onSelect?: ((element: string) => void) | undefined; onMenu?: ((element: string, screen: { x: number; y: number }) => void) | undefined }) {
+type Fragment = NonNullable<View['sequence']>['fragments'][number];
+
+function SequenceFrames({ frames, infoOf, selected, onSelect, onMenu }: { frames: Fragment[]; infoOf: (element: string) => ElementInfo | undefined; selected?: string | undefined; onSelect?: ((element: string) => void) | undefined; onMenu?: ((element: string, screen: { x: number; y: number }) => void) | undefined }) {
+  const layer = { position: 'absolute', left: 0, top: 0, overflow: 'visible', pointerEvents: 'none' } as const;
   return (
     <ViewportPortal>
-      <svg className="seq-frames" style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible', pointerEvents: 'none' }}>
+      {/* A frame's fill lies under the messages and lifelines; its lines and words over them. */}
+      <svg className="seq-fills" style={layer}>
         {frames.map((f) => (
-          <g key={f.element} className={f.element === selected ? 'seq-selected' : undefined}>
-            <rect x={f.x} y={f.y} width={f.width} height={f.height} className="seq-frame" />
-            {/* The tab is what a click on a frame takes: it selects the frame; its menu switches it (loop, alt, opt…), copies or deletes it. */}
-            <path
-              d={`M${f.x},${f.y + f.tab.height} H${f.x + f.tab.width - 7} L${f.x + f.tab.width},${f.y + f.tab.height - 7} V${f.y} H${f.x} Z`}
-              className="seq-tab"
-              style={onMenu ? { pointerEvents: 'all', cursor: 'pointer' } : undefined}
-              onClick={onSelect ? (e) => (e.stopPropagation(), onSelect(f.element)) : undefined}
-              onContextMenu={onMenu ? (e) => (e.preventDefault(), e.stopPropagation(), onMenu(f.element, { x: e.clientX, y: e.clientY })) : undefined}
-            >
-              {onMenu && <title>Click to select this frame, right-click to change it</title>}
-            </path>
-            <text x={f.x + 7} y={f.y + 15} className="seq-kind">
-              {f.kind}
-            </text>
-            {f.parts.map((p, i) => (
-              <g key={i}>
-                {i > 0 && <line x1={f.x} y1={p.y} x2={f.x + f.width} y2={p.y} className="seq-divider" />}
-                {p.guard && (
-                  <text x={i === 0 ? f.x + f.tab.width + 8 : f.x + 8} y={i === 0 ? f.y + 15 : p.y + 15} className="seq-guard">
-                    [{p.guard}]
-                  </text>
-                )}
-              </g>
-            ))}
-          </g>
+          <SequenceFill key={f.element} frame={f} info={infoOf(f.element)} />
+        ))}
+      </svg>
+      <svg className="seq-frames" style={layer}>
+        {frames.map((f) => (
+          <SequenceFrame key={f.element} frame={f} info={infoOf(f.element)} selected={f.element === selected} onSelect={onSelect} onMenu={onMenu} />
         ))}
       </svg>
     </ViewportPortal>
+  );
+}
+
+/** What was picked for a frame: the colours a container gets by itself are not drawn on it. */
+const pickedStyle = (info: ElementInfo | undefined): Record<string, unknown> => {
+  if (!info?.autoColor) return info?.style ?? {};
+  const { fill: _, stroke: __, ...rest } = info.style;
+  return rest;
+};
+const radiusOf = (style: Record<string, unknown>) => (style['border-radius'] !== undefined ? Number(style['border-radius']) : undefined);
+
+export function SequenceFill({ frame: f, info }: { frame: Fragment; info: ElementInfo | undefined }) {
+  const style = pickedStyle(info);
+  if (!style.fill) return null;
+  return <rect x={f.x} y={f.y} width={f.width} height={f.height} rx={radiusOf(style)} fill={String(style.fill)} opacity={style.opacity !== undefined ? Number(style.opacity) : undefined} />;
+}
+
+export function SequenceFrame({ frame: f, info, selected, onSelect, onMenu }: { frame: Fragment; info: ElementInfo | undefined; selected?: boolean; onSelect?: ((element: string) => void) | undefined; onMenu?: ((element: string, screen: { x: number; y: number }) => void) | undefined }) {
+  const style = pickedStyle(info);
+  const line: React.CSSProperties = {
+    ...(style.stroke ? { stroke: String(style.stroke) } : {}),
+    ...(style['stroke-width'] !== undefined ? { strokeWidth: Number(style['stroke-width']) } : {}),
+    ...(dashOf(style) ? { strokeDasharray: dashOf(style) } : {}),
+  };
+  const text = textLook(style, style.fill);
+  // SVG text takes `fill` for its colour. On a filled frame the guards' halo, which hides the lines behind them, is the fill's.
+  const words: React.CSSProperties = { ...text, ...(text.color ? { fill: text.color } : {}) };
+  const halo: React.CSSProperties = style.fill ? { stroke: String(style.fill) } : {};
+  const base = f.tab.height / 2 + Number(style['font-size'] ?? 11.5) * 0.36;
+  // The tab's corner follows the frame's, when that is rounded.
+  const r = Math.min(radiusOf(style) ?? 0, f.tab.height - 1, f.tab.width - 8);
+  const icon = info?.icon;
+  const pic = icon ? 18 : 0;
+  const tabW = f.tab.width + pic;
+  // Selected, it keeps its own look under a dashed outline, as every shape does.
+  const out = GAP + Number(style['stroke-width'] ?? 0) / 2;
+  return (
+    <g className={style.shadow ? 'shadow' : undefined} opacity={style.opacity !== undefined ? Number(style.opacity) : undefined}>
+      <rect x={f.x} y={f.y} width={f.width} height={f.height} rx={radiusOf(style)} className="seq-frame" style={line} />
+      {/* The tab is what a click on a frame takes: it selects the frame; its menu switches it (loop, alt, opt…), copies or deletes it. */}
+      <path
+        d={`M${f.x},${f.y + f.tab.height} H${f.x + tabW - 7} L${f.x + tabW},${f.y + f.tab.height - 7} V${f.y} H${f.x + r}${r ? ` Q${f.x},${f.y} ${f.x},${f.y + r}` : ''} Z`}
+        className="seq-tab"
+        style={{ ...line, ...(style.fill ? { fill: String(style.fill) } : {}), ...(onMenu ? { pointerEvents: 'all', cursor: 'pointer' } : {}) }}
+        onClick={onSelect ? (e) => (e.stopPropagation(), onSelect(f.element)) : undefined}
+        onContextMenu={onMenu ? (e) => (e.preventDefault(), e.stopPropagation(), onMenu(f.element, { x: e.clientX, y: e.clientY })) : undefined}
+      >
+        {onMenu && <title>Click to select this frame, right-click to change it</title>}
+      </path>
+      {selected && <rect x={f.x - out} y={f.y - out} width={f.width + 2 * out} height={f.height + 2 * out} className="abs-line-selection" strokeWidth={1.25} strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />}
+      {icon && !isImagePath(icon) && <IconGlyph name={icon} x={f.x + 5} y={f.y + f.tab.height / 2 - 7} size={14} color={String(style.stroke ?? 'var(--ink)')} />}
+      {icon && isImagePath(icon) && <ImageGlyph src={imageSrc(undefined, icon)} x={f.x + 5} y={f.y + f.tab.height / 2 - 7} w={14} h={14} />}
+      <text x={f.x + 7 + pic} y={f.y + base} className="seq-kind" style={words}>
+        {f.kind}
+      </text>
+      {f.parts.map((p, i) => (
+        <g key={i}>
+          {i > 0 && <line x1={f.x} y1={p.y} x2={f.x + f.width} y2={p.y} className="seq-divider" style={style.stroke ? { stroke: String(style.stroke) } : undefined} />}
+          {p.guard && (
+            <text x={i === 0 ? f.x + tabW + 8 : f.x + 8} y={i === 0 ? f.y + base : p.y + base} className="seq-guard" style={{ ...words, ...halo }}>
+              [{p.guard}]
+            </text>
+          )}
+        </g>
+      ))}
+    </g>
   );
 }
 
@@ -2287,7 +2436,7 @@ export function PeekIcon() {
 }
 
 /** Marks of editing, not of the diagram: left out of a picture of it. */
-const NOT_IN_PICTURE = ['react-flow__handle', 'react-flow__resize-control', 'abs-selection', 'abs-line-selection', 'abs-handle', 'abs-point', 'abs-quick', 'quick-hit', 'edge-end', 'edge-seg', 'icon-btn', 'fold-btn', 'snap-guides', 'snap-gap', 'rewire-line', 'seq-tools', 'seq-preview', 'class-add', 'block-actions'];
+const NOT_IN_PICTURE = ['react-flow__handle', 'react-flow__resize-control', 'abs-selection', 'abs-line-selection', 'abs-handle', 'abs-point', 'abs-quick', 'quick-arrows', 'edge-end', 'edge-seg', 'icon-btn', 'fold-btn', 'snap-guides', 'snap-gap', 'rewire-line', 'seq-tools', 'seq-preview', 'class-add', 'block-actions'];
 
 /**
  * The whole view as a picture at 100 %, on the sheet's background: an SVG of

@@ -1,0 +1,111 @@
+import { ReactFlowProvider } from '@xyflow/react';
+import { ADVANCED_SHAPES, CORE_SHAPES, lineLook, MESSAGE_KINDS, RELATIONS, STYLE_KEYS } from '../../core/src/index';
+import { createElement as h, type ReactNode } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { AbsEdge, NodeBody, SequenceFill, SequenceFrame } from '../src/Canvas';
+import { styleApplies } from '../src/shapes';
+
+/**
+ * Every setting the properties panel offers must change what is drawn, on every
+ * shape, container, sequence part and line. Each is drawn with and without the
+ * setting, and the two compared: a new shape that ignores one fails here.
+ */
+
+const VALUES: Record<string, string | number | boolean> = {
+  fill: '#ff00ff', stroke: '#0000ff', 'stroke-width': 7, 'stroke-dash': 3, 'border-radius': 21, opacity: 0.4, shadow: true,
+  font: 'serif', 'font-size': 23, 'font-color': '#00aa00', bold: false, italic: true, underline: true,
+};
+const TEXT = ['font', 'font-size', 'font-color', 'bold', 'italic', 'underline'];
+const SHAPES = [...new Set([...Object.values(CORE_SHAPES), ...Object.values(ADVANCED_SHAPES), ...Object.keys(CORE_SHAPES), ...Object.keys(ADVANCED_SHAPES)].map(String))].filter((s) => /^[a-z][a-z0-9-]*$/.test(s));
+
+/** What is seen of some markup: colour variables put in where they are used (one that nothing uses is not seen), hidden text left out. */
+function seen(node: ReactNode): string {
+  let html = renderToStaticMarkup(h(ReactFlowProvider, null, node)).replace(/<div[^>]*\shidden=""[^>]*>.*?<\/div><\/div>/g, '');
+  for (const [, name, value] of [...html.matchAll(/(--[\w-]+):([^;"]+)/g)]) html = html.replaceAll(`${name}:${value}`, '').replaceAll(`var(${name})`, value!);
+  return html;
+}
+
+type Style = Record<string, unknown>;
+const part = (shape: string, style: Style, node: Style = {}, info: Style = {}) =>
+  seen(
+    h(NodeBody as never, {
+      id: 'n',
+      data: {
+        node: { id: 'n', element: 'n', role: 'element', label: 'Name', drillable: false, x: 0, y: 0, width: 140, height: 90, ports: [], ...node },
+        info: { path: 'n', label: 'Name', shape, style, children: [], ports: [], ...(shape === 'icon' ? { icon: 'database' } : {}), ...info },
+        state: 'normal',
+        interactive: false,
+      },
+    }),
+  );
+
+/** The keys that change nothing. */
+const ignored = (keys: readonly string[], draw: (style: Style) => string) => keys.filter((k) => draw({ [k]: VALUES[k] }) === draw({}));
+
+describe('every style setting is drawn', () => {
+  it('covers every style key but the line ends', () => {
+    expect([...Object.keys(VALUES), 'source-arrowhead', 'target-arrowhead'].sort()).toEqual([...STYLE_KEYS].sort());
+  });
+
+  it('knows the shapes', () => expect(SHAPES.length).toBeGreaterThan(45));
+
+  for (const shape of SHAPES) {
+    it(`on a ${shape}: what is offered works, what does not is not offered`, () => {
+      const dead = ignored(Object.keys(VALUES), (style) => part(shape, style));
+      expect(dead).toEqual(Object.keys(VALUES).filter((k) => !styleApplies(shape, k)));
+    });
+    it(`on a ${shape} in a sequence`, () => {
+      const keys = Object.keys(VALUES).filter((k) => TEXT.includes(k) || styleApplies(shape, k));
+      expect(ignored(keys, (style) => part(shape, style, { lifeline: { head: 40 }, height: 280 }))).toEqual([]);
+    });
+  }
+
+  for (const role of ['frame', 'block']) it(`on ${role === 'frame' ? 'an open' : 'a closed'} container`, () => expect(ignored(Object.keys(VALUES), (style) => part('rectangle', style, { role }))).toEqual([]));
+
+  it('on a sequence frame', () => {
+    const frame = { element: 'f', kind: 'alt', x: 0, y: 0, width: 200, height: 100, tab: { width: 40, height: 22 }, parts: [{ y: 0, guard: 'yes' }, { y: 50, guard: 'no' }] };
+    const draw = (style: Style) => seen(h('svg', null, h(SequenceFill, { frame, info: { style } as never }), h(SequenceFrame, { frame, info: { style } as never })));
+    expect(ignored(Object.keys(VALUES), draw)).toEqual([]);
+  });
+
+  it('on every kind of line', () => {
+    const kinds = [undefined, ...RELATIONS].map((relation) => ({ relation, message: undefined as never })).concat(MESSAGE_KINDS.map((message) => ({ relation: undefined, message: message as never })));
+    for (const { relation, message } of kinds) {
+      const draw = (style: Style) =>
+        seen(h(AbsEdge as never, { id: 'e', data: { points: [{ x: 0, y: 0 }, { x: 90, y: 0 }], state: 'normal', info: { style, look: lineLook('forward', relation, style as never, message) } } }));
+      expect(ignored(['stroke', 'stroke-width', 'stroke-dash'], draw), `${relation ?? message}`).toEqual([]);
+      // A dash of 0 is a solid line, also where the kind is dashed.
+      expect(draw({ 'stroke-dash': 0 })).not.toMatch(/dasharray/);
+    }
+  });
+});
+
+describe('what a setting reaches', () => {
+  it('an icon shows on every shape that is not one, on containers and in sequences', () => {
+    const icon = { icon: 'database' };
+    for (const shape of SHAPES.filter((s) => s !== 'icon')) {
+      expect(part(shape, {}, {}, icon), shape).not.toBe(part(shape, {}));
+      const lifeline = { lifeline: { head: 40 }, height: 280 };
+      expect(part(shape, {}, lifeline, icon), `${shape} in a sequence`).not.toBe(part(shape, {}, lifeline));
+    }
+    for (const role of ['frame', 'block']) expect(part('rectangle', {}, { role }, icon), role).not.toBe(part('rectangle', {}, { role }));
+  });
+
+  it('an open container shows a picked colour as it is, and its own only faintly', () => {
+    const style = { fill: '#ff00ff', stroke: '#0000ff' };
+    expect(part('rectangle', style, { role: 'frame' })).toMatch(/fill="#ff00ff" stroke="#0000ff"/);
+    expect(part('rectangle', style, { role: 'frame' }, { autoColor: true })).toMatch(/fill="light-dark\(color-mix/);
+  });
+
+  it('a class box: font, size and colour are those of its rows too', () => {
+    const member = { text: '-a: int', visibility: '-', name: 'a', type: 'int' };
+    const classBox = { fields: [member], methods: [], head: 30, fieldsTop: 35, methodsTop: 63, row: 18, divider: 58 };
+    const rows = (style: Style, row = 18) => part('class', style, {}, { classBox: { ...classBox, row } }).match(/<div class="class-rows".*?int<\/span>/)![0];
+    expect(rows({ 'font-color': '#00aa00' })).toContain('color:#00aa00');
+    expect(rows({ font: 'serif' })).toContain('Georgia');
+    expect(rows({}, 30)).toContain('font-size:20px');
+    // On a row, italic means abstract and underlined means static.
+    expect(rows({ italic: true, underline: true })).toBe(rows({}));
+  });
+});

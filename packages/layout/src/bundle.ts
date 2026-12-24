@@ -1,5 +1,5 @@
-import { CLASS_SHAPES, lineLook, walkElements, withDefinitions, type AttrValue, type Diagnostic, type LineLook, type Member, type Project, type StyleMap } from '@abstractify/core';
-import { classLayout } from './measure.js';
+import { CLASS_SHAPES, lineLook, walkElements, withDefinitions, type AttrValue, type Diagnostic, type Element, type LineLook, type Member, type Project, type StyleMap } from '@abstractify/core';
+import { classLayout, noteFontSize } from './measure.js';
 import { layoutDiagram, type Sidecar } from './index.js';
 import type { View } from './types.js';
 
@@ -35,6 +35,8 @@ export interface ElementInfo {
   tags: string[];
   /** Effective style: kind < tags < inline. */
   style: StyleMap;
+  /** Its fill and line colours were given to it, not picked: an open container shows them only faintly. */
+  autoColor?: boolean;
   metadata: Record<string, AttrValue>;
   instanceOf?: string;
   /** Set on a module's definition: the element named after the module, whose view is where the module is edited. */
@@ -48,6 +50,7 @@ export interface ElementInfo {
     fields: Member[];
     methods: Member[];
     head: number;
+    row: number;
     fieldsTop: number;
     methodsTop: number;
     divider: number;
@@ -108,6 +111,9 @@ export async function buildBundle(project: Project, sidecars: Record<string, Sid
   for (const written of diagrams) {
     const d = withDefinitions(written);
     bundle.diagrams.push({ file: d.file, title: d.title, ...(d.page ? { page: d.page } : {}) });
+    // Kind < tags < inline (ADR-0010).
+    const styleOf = (el: Element): StyleMap => Object.assign({}, project.kinds[el.kind]?.style, ...el.tags.map((t) => d.tagStyles[t]), el.style);
+    for (const el of walkElements(d.elements)) noteFontSize(el, styleOf(el)['font-size']);
     const { views, sidecar } = await layoutDiagram(d, sidecars[d.file]);
     outSidecars[d.file] = sidecar;
     for (const v of views) bundle.views[viewKey(d.file, v.id)] = v;
@@ -124,12 +130,11 @@ export async function buildBundle(project: Project, sidecars: Record<string, Sid
 
     for (const el of walkElements(d.elements)) {
       const kind = project.kinds[el.kind];
-      const style: StyleMap = { ...(kind?.style ?? {}) };
-      for (const t of el.tags) Object.assign(style, d.tagStyles[t] ?? {});
-      Object.assign(style, el.style);
+      const style = styleOf(el);
       // Modules and containers have no kind colour: give each one its own, the
       // same for every instance of a module. Anything set explicitly wins.
-      if (style.fill === undefined && style.stroke === undefined && (el.instanceOf || el.children.length)) {
+      const autoColor = style.fill === undefined && style.stroke === undefined && !!(el.instanceOf || el.children.length);
+      if (autoColor) {
         Object.assign(style, groupColor(el.instanceOf ?? (el.definition ? el.kind : `${d.file}#${el.path}`)));
       }
       const info: ElementInfo = {
@@ -147,6 +152,7 @@ export async function buildBundle(project: Project, sidecars: Record<string, Sid
         home: home.get(el.path) ?? '',
         source: { file: el.span.file, line: el.span.line },
       };
+      if (autoColor) info.autoColor = true;
       if (kind?.library) info.library = kind.library;
       if (el.definition) info.definition = true;
       if (CLASS_SHAPES.has(el.shape)) {

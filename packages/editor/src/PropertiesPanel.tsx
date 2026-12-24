@@ -1,11 +1,11 @@
-import { CLASS_SHAPES, MESSAGE_KINDS, RELATIONS, type Connection, type EditOp, type EditResult, type Element, type Scalar, type StyleMap } from '@abstractify/core';
+import { CLASS_SHAPES, lineLook, MESSAGE_KINDS, RELATIONS, type Connection, type EditOp, type EditResult, type Element, type Scalar, type StyleMap } from '@abstractify/core';
 import { RelationGlyph, relationLabel } from './relations';
-import { defaultRadius } from '@abstractify/viewer/shapes';
+import { defaultRadius, FRAME_RADIUS, styleApplies } from '@abstractify/viewer/shapes';
 import { ICONS } from '@abstractify/viewer/icons';
 import type { ElementInfo } from '@abstractify/viewer/data';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { type KindChoice } from './edits';
-import { DASHES, FONTS, STYLE_PRESETS, connectionStyleOps, effectiveChange, elementStyleOps, hexOf, inheritedStyle, numberOf, presetChange, sourceOf, toggleValue, TOGGLE_DEFAULTS, type StyleChange, type StyleSource } from './properties';
+import { DASHES, FONTS, STYLE_PRESETS, connectionStyleOps, effectiveChange, elementStyleOps, hexOf, inheritedStyle, numberOf, presetChange, shownDash, solidValue, sourceOf, toggleValue, TOGGLE_DEFAULTS, type StyleChange, type StyleSource } from './properties';
 
 /**
  * The editable part of the properties panel (docs/design.md "Editor", draw.io's
@@ -153,6 +153,7 @@ function NumberControl({ value, onSet, label, min, max, unit, scale = 1, fallbac
  * What the canvas draws when a style is not set (packages/viewer: Canvas.tsx,
  * styles.css; corner radius from shapes.tsx), shown in the number fields in place of "auto".
  */
+const TEXT_STYLE = ['font', 'font-size', 'font-color', 'bold', 'italic', 'underline'];
 const DRAWN_DEFAULTS = {
   elementLine: (role: string | undefined) => (role === 'block' ? 1.6 : role === 'frame' ? 1.2 : 1.3),
   opacity: 1,
@@ -171,6 +172,8 @@ interface StyleProps {
   count: number;
   /** What the canvas draws for the line width and corner radius when they are not set. */
   drawn: { line: number; radius: number };
+  /** Whether a key changes how what is selected is drawn: only those are offered. */
+  applies: (key: string) => boolean;
 }
 
 export type FormatTab = 'style' | 'text' | 'details';
@@ -218,13 +221,13 @@ function FormatTabs({ tabs }: { tabs: { id: FormatTab; content: ReactNode }[] })
 }
 
 /** draw.io's Style tab (swatches, fill and line) or its Text tab (`part`). */
-function ElementStyle({ effective, inline, inherited, onChange, count, part, drawn }: StyleProps & { part: 'style' | 'text' }) {
+function ElementStyle({ effective, inline, inherited, onChange, count, part, drawn, applies }: StyleProps & { part: 'style' | 'text' }) {
   const src = (k: string) => sourceOf(k, inline, inherited);
   const reset = (k: string) => () => onChange({ [k]: undefined }, `reset ${k}`);
   const set = (k: string, what = k) => (v: Scalar | undefined) => onChange({ [k]: v }, v === undefined ? `cleared ${what}` : `set ${what}`);
   const toggle = (k: string) => () => onChange({ [k]: toggleValue(k, effective[k], inherited.style[k]) }, `toggled ${k}`);
   const on = (k: string) => (typeof effective[k] === 'boolean' ? effective[k] : TOGGLE_DEFAULTS[k]);
-  const dash = DASHES.find((d) => d.value === effective['stroke-dash']);
+  const dash = DASHES.find((d) => d.value === shownDash(effective['stroke-dash']));
   const many = count > 1 && <p className="p-count-note">Applies to all {count} selected elements.</p>;
   if (part === 'text')
     return (
@@ -249,17 +252,21 @@ function ElementStyle({ effective, inline, inherited, onChange, count, part, dra
           />
         ))}
       </div>
-      <Row label="Fill" source={src('fill')} onReset={reset('fill')}>
-        <ColorControl label="Fill" value={effective.fill} onSet={set('fill')} />
-      </Row>
+      {applies('fill') && (
+        <Row label="Fill" source={src('fill')} onReset={reset('fill')}>
+          <ColorControl label="Fill" value={effective.fill} onSet={set('fill')} />
+        </Row>
+      )}
       <Row label="Line" source={src('stroke')} onReset={reset('stroke')}>
         <ColorControl label="Line" value={effective.stroke} onSet={set('stroke', 'line colour')} />
       </Row>
-      <Row label="Line width" source={src('stroke-width')} onReset={reset('stroke-width')}>
-        <NumberControl label="Line width" value={effective['stroke-width']} fallback={drawn.line} min={0} max={20} unit="px" onSet={set('stroke-width', 'line width')} />
-      </Row>
-      <Row label="Pattern" source={src('stroke-dash')} onReset={reset('stroke-dash')}>
-        <select className="p-input" aria-label="Line pattern" value={dash ? String(dash.value ?? '') : 'custom'} onChange={(e) => set('stroke-dash', 'line pattern')(e.target.value ? Number(e.target.value) : undefined)}>
+      {applies('stroke-width') && (
+        <Row label="Line width" source={src('stroke-width')} onReset={reset('stroke-width')}>
+          <NumberControl label="Line width" value={effective['stroke-width']} fallback={drawn.line} min={0} max={20} unit="px" onSet={set('stroke-width', 'line width')} />
+        </Row>
+      )}
+      {applies('stroke-dash') && <Row label="Pattern" source={src('stroke-dash')} onReset={reset('stroke-dash')}>
+        <select className="p-input" aria-label="Line pattern" value={dash ? String(dash.value ?? '') : 'custom'} onChange={(e) => set('stroke-dash', 'line pattern')(e.target.value ? Number(e.target.value) : solidValue(inherited.style['stroke-dash']))}>
           {DASHES.map((d) => (
             <option key={d.label} value={d.value ?? ''}>
               {d.label}
@@ -267,10 +274,12 @@ function ElementStyle({ effective, inline, inherited, onChange, count, part, dra
           ))}
           {!dash && <option value="custom">Dash {String(effective['stroke-dash'])}</option>}
         </select>
-      </Row>
-      <Row label="Rounded" source={src('border-radius')} onReset={reset('border-radius')}>
-        <NumberControl label="Corner radius" value={effective['border-radius']} fallback={drawn.radius} min={0} max={100} unit="px" onSet={set('border-radius', 'corner radius')} />
-      </Row>
+      </Row>}
+      {applies('border-radius') && (
+        <Row label="Rounded" source={src('border-radius')} onReset={reset('border-radius')}>
+          <NumberControl label="Corner radius" value={effective['border-radius']} fallback={drawn.radius} min={0} max={100} unit="px" onSet={set('border-radius', 'corner radius')} />
+        </Row>
+      )}
       <Row label="Opacity" source={src('opacity')} onReset={reset('opacity')}>
         <NumberControl label="Opacity" value={effective.opacity} fallback={DRAWN_DEFAULTS.opacity} min={0} max={100} unit="%" scale={100} onSet={set('opacity')} />
       </Row>
@@ -330,6 +339,7 @@ export function ElementProperties({
   tagStyles,
   choices,
   stylePaths,
+  shapes,
   node,
   edit,
   onRenamed,
@@ -343,6 +353,8 @@ export function ElementProperties({
   choices: KindChoice[];
   /** Elements a style change applies to: the selection (this element first). */
   stylePaths: string[];
+  /** How each of them is drawn: a setting shows when it changes any of them. */
+  shapes: { shape: string; role?: string | undefined; named?: boolean }[];
   /** The element as drawn in this view, for the line width and corner radius drawn when unset. */
   node?: { role: string; height: number } | undefined;
   /** One DSL edit of this diagram: one undo step. */
@@ -363,6 +375,8 @@ export function ElementProperties({
     edit([{ op: 'setAttribute', path, key, ...(list.length ? { value: list } : {}) }], `${list.length ? 'set' : 'cleared'} the ${what} of ${info.label}`);
   };
 
+  // A container, open or closed, is drawn as a box whatever its shape; a sequence's participant always shows its name.
+  const applies = (key: string) => shapes.some((s) => (s.named && TEXT_STYLE.includes(key)) || styleApplies(s.role === 'frame' || s.role === 'block' ? 'rectangle' : s.shape, key));
   const styleChange = (part: 'style' | 'text') => (
     <ElementStyle
       part={part}
@@ -370,7 +384,11 @@ export function ElementProperties({
       inline={el.style}
       inherited={inherited}
       count={stylePaths.length}
-      drawn={{ line: DRAWN_DEFAULTS.elementLine(node?.role), radius: defaultRadius(info.shape, node?.height ?? 60) }}
+      drawn={{
+        line: info.shape === 'fragment' && !node ? DRAWN_DEFAULTS.elementLine('frame') : DRAWN_DEFAULTS.elementLine(node?.role),
+        radius: node?.role === 'frame' && info.shape !== 'fragment' ? FRAME_RADIUS : node?.role === 'block' ? 0 : defaultRadius(info.shape, node?.height ?? 60),
+      }}
+      applies={applies}
       onChange={(change, what) => {
         const ops = stylePaths.flatMap((p) => elementStyleOps([p], p === path ? effectiveChange(change, el.style) : change));
         if (ops.length) edit(ops, stylePaths.length > 1 ? `${what} of ${stylePaths.length} elements` : `${what} of ${info.label}`);
@@ -430,7 +448,7 @@ export function ElementProperties({
       <FormatTabs
         tabs={[
           { id: 'style', content: styleChange('style') },
-          { id: 'text', content: styleChange('text') },
+          ...(applies('font') ? [{ id: 'text' as const, content: styleChange('text') }] : []),
           { id: 'details', content: details },
         ]}
       />
@@ -450,7 +468,8 @@ export function ConnectionProperties({ conn, style, tagStyles, fromLabel, toLabe
     if (ops.length) edit(ops, `${what} of the connection`);
   };
   const attr = (key: string, what: string) => (t: string) => edit([{ op: 'setConnectionAttribute', id, key, ...(t.trim() ? { value: key === 'description' ? t : t.trim() } : {}) }], `${t.trim() ? 'set' : 'cleared'} the ${what} of the connection`);
-  const dash = DASHES.find((d) => d.value === style['stroke-dash']);
+  const dashedByKind = lineLook(conn.direction, conn.relation, style, conn.message).dashed;
+  const dash = DASHES.find((d) => d.value === shownDash(style['stroke-dash'], dashedByKind));
   const arrow = conn.direction === 'both' ? '↔' : conn.direction === 'none' ? '—' : '→';
   const connDetails = (
         <section aria-label="Properties">
@@ -532,7 +551,7 @@ export function ConnectionProperties({ conn, style, tagStyles, fromLabel, toLabe
             <NumberControl label="Line width" value={style['stroke-width']} fallback={DRAWN_DEFAULTS.connectionLine} min={0} max={20} unit="px" onSet={(v) => change({ 'stroke-width': v }, 'set the line width')} />
           </Row>
           <Row label="Pattern" source={src('stroke-dash')} onReset={() => change({ 'stroke-dash': undefined }, 'reset the line pattern')}>
-            <select className="p-input" aria-label="Line pattern" value={dash ? String(dash.value ?? '') : 'custom'} onChange={(e) => change({ 'stroke-dash': e.target.value ? Number(e.target.value) : undefined }, 'set the line pattern')}>
+            <select className="p-input" aria-label="Line pattern" value={dash ? String(dash.value ?? '') : 'custom'} onChange={(e) => change({ 'stroke-dash': e.target.value ? Number(e.target.value) : solidValue(inherited.style['stroke-dash'], dashedByKind) }, 'set the line pattern')}>
               {DASHES.map((d) => (
                 <option key={d.label} value={d.value ?? ''}>
                   {d.label}

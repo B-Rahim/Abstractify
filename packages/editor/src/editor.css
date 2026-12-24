@@ -130,7 +130,7 @@
 .editing .react-flow__node:hover .abs-point, .react-flow__node .abs-point.connectingto, .react-flow__node .abs-point.connectingfrom { opacity: 1; }
 .react-flow__node .abs-point.connectingto::before, .react-flow__node .abs-point.connectingto::after { width: 13px; height: 2.4px; }
 /* A selected shape shows its handles instead (draw.io); its arrows still connect it. A frame or a module with ports has no arrows: its points stay. */
-.editing:not(.aiming) .react-flow__node:has(.abs-selection):has(.abs-quick) .abs-point { opacity: 0; pointer-events: none; }
+.editing:not(.aiming) .react-flow__node:has(.state-selected):has(.abs-quick) .abs-point { opacity: 0; pointer-events: none; }
 /* While a connection is being drawn, every shape shows its points (they are the targets). */
 /* While an end is dragged: only the shape under the pointer shows its points (draw.io). */
 .editing.aiming .abs-node.drop-over .abs-point { opacity: 0.85; }
@@ -141,7 +141,7 @@
 .editing.aiming .abs-node.drop-float { outline: 1.5px dashed var(--mark); outline-offset: 2px; }
 /* Resize handles on the selected shape: draw.io's round dots, 11 px in a larger area to grab. Placed and sized by the canvas (selection.ts). */
 /* Above the shape's drawing (which would take the inner half of a grab and move the shape) and big enough to hit. */
-.abs-resize-handle { z-index: 20; width: 18px !important; height: 18px !important; background: none !important; border: 0 !important; }
+.abs-resize-handle { z-index: 20; pointer-events: all; width: 18px !important; height: 18px !important; background: none !important; border: 0 !important; }
 .abs-resize-handle::before, .edge-end::before { content: ''; position: absolute; inset: 3.5px; box-sizing: border-box; border-radius: 50%; background: var(--mark); border: 1px solid #fff; }
 /* Ends of the selected edge: drag to another point or shape. */
 .edge-end { position: absolute; left: 0; top: 0; transform-origin: 0 0; width: 18px; height: 18px; cursor: move; pointer-events: all; z-index: 100000; /* above every node (parts are 100 + their place in the draw order, Canvas.tsx) */ }
@@ -175,27 +175,25 @@
 .editing .abs-port-point::after { display: none; }
 .editing.aiming .abs-port-point.drop-at::before, .react-flow__node .abs-port-point.connectingto::before { width: 17px; height: 17px; }
 
-/* Quick-add arrows (draw.io's): beside a hovered shape, in the Select tool. */
-.react-flow__handle.abs-quick { display: grid; place-items: center; min-width: 0; min-height: 0; border: 0 !important; border-radius: 3px; background: transparent !important; color: var(--mark); fill: currentColor; opacity: 0; pointer-events: none; cursor: pointer; z-index: 6; transition: opacity 0.1s; }
-.react-flow__handle.abs-quick .quick-hit { position: absolute; inset: 0; display: grid; place-items: inherit; justify-items: inherit; align-items: inherit; }
-.react-flow__handle.abs-quick svg { display: block; width: calc(18px / var(--qz, 1)); height: calc(18px / var(--qz, 1)); opacity: 0.35; }
-.react-flow__node:has(.abs-selection) .abs-quick svg { opacity: 0.85; } /* a selected shape hides its points: its arrows are the way to connect it */
-.react-flow__handle.abs-quick:hover svg { opacity: 1; }
-/* Each touches the shape's edge, so the pointer never leaves the shape on its way there; sizes are divided by the zoom (--qz). */
-.react-flow__handle.abs-quick-right, .react-flow__handle.abs-quick-left { width: calc(30px / var(--qz, 1)) !important; height: calc(24px / var(--qz, 1)) !important; top: 50% !important; transform: translate(0, -50%) !important; }
-.react-flow__handle.abs-quick-top, .react-flow__handle.abs-quick-bottom { width: calc(24px / var(--qz, 1)) !important; height: calc(30px / var(--qz, 1)) !important; left: 50% !important; transform: translate(-50%, 0) !important; }
-.react-flow__handle.abs-quick-right { right: calc(-30px / var(--qz, 1)) !important; left: auto !important; justify-items: end; }
-.react-flow__handle.abs-quick-left { left: calc(-30px / var(--qz, 1)) !important; right: auto !important; justify-items: start; }
-.react-flow__handle.abs-quick-top { top: calc(-30px / var(--qz, 1)) !important; bottom: auto !important; align-items: start; }
-.react-flow__handle.abs-quick-bottom { bottom: calc(-30px / var(--qz, 1)) !important; top: auto !important; align-items: end; }
-/* Handles outside a small shape: the arrows stand clear of them. */
-.react-flow__node:has(.marks-out) .abs-quick-right .quick-hit { translate: calc(10px / var(--qz, 1)) 0; }
-.react-flow__node:has(.marks-out) .abs-quick-left .quick-hit { translate: calc(-10px / var(--qz, 1)) 0; }
-.react-flow__node:has(.marks-out) .abs-quick-top .quick-hit { translate: 0 calc(-10px / var(--qz, 1)); }
-.react-flow__node:has(.marks-out) .abs-quick-bottom .quick-hit { translate: 0 calc(10px / var(--qz, 1)); }
-.editing.tool-select:not(.aiming) .react-flow__node:hover .abs-quick { opacity: 1; pointer-events: all; }
-/* React Flow lifts a part's edges above it (z = theirs + the part's), so they would cover its arrows: the hovered part rises above them. */
-.editing.tool-select:not(.aiming) .react-flow__node:has(.abs-quick):hover { z-index: 200000 !important; }
+/* Quick-add arrows (draw.io's): beside a hovered shape, in the Select tool. In a layer above every shape and line, so the shape itself never has to rise. */
+.react-flow__handle.abs-quick { min-width: 0; min-height: 0; width: 1px !important; height: 1px !important; border: 0 !important; background: transparent !important; opacity: 0; pointer-events: none; }
+.quick-arrows { position: absolute; left: 0; top: 0; z-index: 200000; pointer-events: none; display: none; --size: calc(18px / var(--qz, 1)); --start: 0px; }
+.editing.tool-select:not(.aiming) .quick-arrows { display: block; }
+.quick-arrow { position: absolute; display: grid; color: var(--mark); fill: currentColor; cursor: pointer; pointer-events: all; }
+.quick-arrow svg { display: block; width: var(--size); height: var(--size); opacity: 0.35; }
+.quick-arrows.of-selected svg { opacity: 0.85; } /* a selected shape hides its points: its arrows are the way to connect it */
+.quick-arrow:hover svg { opacity: 1; }
+/* Each reaches from the shape's edge to 30px off it, sized on screen (--qz is the zoom). On a selected shape it starts past the round handles (--start). */
+.quick-arrows.of-selected { --start: calc(12px / var(--qz, 1)); }
+.quick-arrows.marks-out { --start: calc(22px / var(--qz, 1)); }
+.quick-arrow { --long: calc(30px / var(--qz, 1) - var(--start)); --wide: calc(24px / var(--qz, 1)); }
+.marks-out > .quick-arrow { --long: var(--size); }
+.quick-right, .quick-left { width: var(--long); height: var(--wide); top: calc(50% - var(--wide) / 2); align-items: center; }
+.quick-top, .quick-bottom { width: var(--wide); height: var(--long); left: calc(50% - var(--wide) / 2); justify-items: center; }
+.quick-right { left: calc(100% + var(--start)); justify-items: end; }
+.quick-left { right: calc(100% + var(--start)); justify-items: start; }
+.quick-top { bottom: calc(100% + var(--start)); align-items: start; }
+.quick-bottom { top: calc(100% + var(--start)); align-items: end; }
 
 /* Smart guides while dragging. */
 .snap-guides line { stroke: var(--mark); stroke-dasharray: none; }

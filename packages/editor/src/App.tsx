@@ -1650,6 +1650,10 @@ export function App({ ws }: { ws: Workspace }) {
                     tagStyles={diagramModel.tagStyles}
                     choices={choices}
                     stylePaths={stylePaths}
+                    shapes={stylePaths.map((p) => {
+                      const n = view?.nodes.find((x) => x.element === p);
+                      return { shape: elementOf(p)?.shape ?? 'rectangle', role: n?.role, named: !!n?.lifeline };
+                    })}
                     node={nodeOf(current.selected)}
                     edit={editDiagram}
                     onRenamed={follow}

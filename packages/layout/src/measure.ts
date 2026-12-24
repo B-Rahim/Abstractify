@@ -113,7 +113,7 @@ function shapeSize(el: Element): { width: number; height: number } {
     case 'interface': {
       // Sized to its rows (ADR-0026); an empty class is a name over two thin parts, as in PlantUML.
       const box = classLayout(el);
-      return { width: clamp(Math.max(label + 48, box.contentWidth), 140, 560), height: box.height };
+      return { width: clamp(Math.max((label * (fontSizeOf(el) ?? 13)) / 13 + 48, box.contentWidth), 140, 560), height: box.height };
     }
     case 'actor':
       // The name is under the figure, on one line.
@@ -160,12 +160,20 @@ export function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, Math.round(v)));
 }
 
+const fontSizes = new WeakMap<Element, number>();
+/** Records the font size an element is drawn at when it is not the usual one: it may come from its kind or tags, which only the bundle resolves. */
+export function noteFontSize(el: Element, size: unknown): void {
+  if (Number(size) > 0) fontSizes.set(el, Number(size));
+  else fontSizes.delete(el);
+}
+export const fontSizeOf = (el: Element): number | undefined => fontSizes.get(el);
+
 /** A class box's rows and geometry, from the element (ADR-0026). */
 export function classLayout(el: Element): ClassBox & { stereotype?: string; fields: Member[]; methods: Member[] } {
   const fields = (el.fields ?? []).map(parseMember);
   const methods = (el.methods ?? []).map(parseMember);
   const stereotype = el.stereotype ?? (el.shape === 'interface' ? 'interface' : undefined);
-  const box = classBox(el.label, stereotype, fields, methods, textWidth);
+  const box = classBox(el.label, stereotype, fields, methods, textWidth, fontSizeOf(el));
   return { ...box, ...(stereotype ? { stereotype } : {}), fields, methods };
 }
 
