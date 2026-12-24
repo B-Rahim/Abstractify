@@ -279,6 +279,9 @@ kbd { border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; }
 /* Frames and guards draw over the lifelines and their bars; a frame's fill under everything. */
 .seq-frames { z-index: 1001; }
 .seq-fills { z-index: 0; }
+.seq-group { stroke-width: 1.2; }
+.seq-group-name { font: 600 13px system-ui, sans-serif; fill: var(--ink, currentColor); }
+.seq-group-grip { fill: transparent; pointer-events: all; cursor: pointer; }
 .seq-divider { stroke: var(--node-stroke); stroke-width: 1.1; stroke-dasharray: 5 4; }
 /* Drawing a sequence by hand (ADR-0027). */
 .seq-tools { z-index: 1002; }

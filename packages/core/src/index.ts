@@ -1,6 +1,6 @@
 export * from './diagnostics.js';
 export * from './model.js';
-export { isImagePath, ADVANCED_SHAPES, CORE_SHAPES, FRAGMENT_KINDS, MESSAGE_KINDS, ORDERED_KINDS, PAGE_TYPES, type PageType, SHAPE_CATEGORIES, STYLE_KEYS, type PaletteItem } from './kinds.js';
+export { isImagePath, ADVANCED_SHAPES, CORE_SHAPES, FRAGMENT_KINDS, MESSAGE_KINDS, NOTE_SIDES, ORDERED_KINDS, PAGE_TYPES, type PageType, SHAPE_CATEGORIES, STYLE_KEYS, type PaletteItem } from './kinds.js';
 export { parseFile, type ParsedFile } from './parse.js';
 export { formatText, type FormatResult } from './format.js';
 export { buildProject, type ProjectInput, type SourceFile } from './build.js';

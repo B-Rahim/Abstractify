@@ -262,9 +262,8 @@ export function roundLoop(e: GraphEdge): boolean {
   return e.source === e.target && e.source.role === 'element' && !SQUARE.has(e.source.element?.shape ?? 'rectangle');
 }
 
-/** The box a line's label takes, at the size it is drawn. */
-export function edgeLabelSize(c: Connection): { width: number; height: number } {
-  const label = c.label ?? '';
+/** The box a line's label takes, at the size it is drawn; `label` is what it says when that is more than its own words. */
+export function edgeLabelSize(c: Connection, label = c.label ?? ''): { width: number; height: number } {
   const k = (fontSizeOf(c) ?? 11) / 11;
   return { width: Math.ceil(textWidth(label, true) * k) + 10, height: Math.round((14 + (lineCount(label) - 1) * 14) * k) + 2 };
 }

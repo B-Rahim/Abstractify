@@ -260,6 +260,8 @@ type EdgeData = {
   labelBox?: { x: number; y: number; width: number; height: number };
   info?: ConnectionInfo;
   state: 'normal' | 'dim' | 'lit' | 'selected';
+  /** A sequence's message: the lifelines it passes do not run through its words. */
+  overLines?: boolean;
 };
 
 /** What a menu bar asks of the canvas (draw.io's View menu, File > Export). */
@@ -677,7 +679,9 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
         const head = (h: string) => (h === 'none' ? undefined : h === 'arrow' ? marker : `abs-head-${h}`);
         const sel = editing?.selectedEdge === e.id;
         const data: EdgeData = { points: e.points, state: sel ? 'selected' : state };
-        if (e.label) data.label = e.label;
+        const label = e.text ?? e.label;
+        if (label) data.label = label;
+        if (view.sequence) data.overLines = true;
         if (e.labelBox) data.labelBox = e.labelBox;
         if (info) data.info = info;
         const edge: Edge<EdgeData> = { id: e.id, source: e.source, target: e.target, type: 'abs', data, zIndex: sel ? 60 : 50, selectable: false, focusable: false };
@@ -1012,7 +1016,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
         {editing?.labeling && <LineLabel key={editing.labeling} view={shown} editing={editing} />}
         {selecting && !view.sequence && editing?.selectedEdge && !editing.labeling && !rewire && <SegmentHandles edge={shown.edges.find((e) => e.id === editing.selectedEdge)} pointer={pointer} grid={grid} onPreview={(id, pts) => setPreview(pts ? { ...view, edges: view.edges.map((e) => (e.id === id ? { ...e, points: pts } : e)) } : undefined)} onDone={(id, pts) => editing.bend(id, pts)} onLabel={editing.startLabel} />}
         {!view.sequence && editing?.selectedEdge && <EdgeEnds edge={shown.edges.find((e) => e.id === editing.selectedEdge)} start={startRewire} dragging={rewire?.edge === editing.selectedEdge ? rewire.end : undefined} />}
-        {view.sequence && <SequenceFrames frames={view.sequence.fragments} infoOf={(element) => bundle.elements[key(view.diagram, element)]} selected={selected} onSelect={editing ? (element) => editing.setSelection([element]) : undefined} onMenu={editing ? (element, screen) => editing.contextMenu({ kind: 'frame', element }, screen) : undefined} />}
+        {view.sequence && <SequenceFrames frames={view.sequence.fragments} groups={view.sequence.groups} editing={editing} infoOf={(element) => bundle.elements[key(view.diagram, element)]} selected={selected} onSelect={editing ? (element) => editing.setSelection([element]) : undefined} onMenu={editing ? (element, screen) => editing.contextMenu({ kind: 'frame', element }, screen) : undefined} />}
         {shown.arrows?.length ? <Arrows arrows={shown.arrows} editing={selecting ? editing : undefined} rewire={rewire?.kind === 'arrow' ? rewire : undefined} start={startRewire} pointer={pointer} /> : null}
         {rewire?.kind === 'edge' && (
           <ViewportPortal>
@@ -1043,6 +1047,7 @@ function contentBox(v: View): Box {
     ...v.edges.flatMap((e) => [...e.points.map((p) => ({ ...p, width: 0, height: 0 })), ...(e.labelBox ? [e.labelBox] : [])]),
     ...(v.arrows ?? []).flatMap((a) => [a.source, a.target].map((p) => ({ x: p.x, y: p.y, width: 0, height: 0 }))),
     ...(v.sequence?.fragments ?? []),
+    ...(v.sequence?.groups ?? []),
   ];
   const x = Math.min(...boxes.map((b) => b.x));
   const y = Math.min(...boxes.map((b) => b.y));
@@ -1326,6 +1331,8 @@ export function NodeBody({ id, data, width: liveW, height: liveH }: NodeProps<No
           {/* Any other shape has a small one in the corner, as on every page. */}
           {!pic && info?.icon && (isImagePath(info.icon) ? <ImageGlyph src={data.image} x={6} y={6} w={18} h={18} color={stroke} /> : <IconGlyph name={info.icon} x={6} y={6} size={18} color={stroke} />)}
           <path className="lifeline-line" d={`M${node.width / 2},${head} V${node.height}`} stroke={stroke} strokeWidth={1.2} strokeDasharray="6 4" fill="none" />
+          {/* Where a message ends it. */}
+          {node.lifeline.crosses?.map((y) => <path key={y} className="lifeline-end" d={`M${node.width / 2 - 7},${y - 7} l14,14 m0,-14 l-14,14`} stroke={stroke} strokeWidth={2} fill="none" />)}
           {data.bars?.map((b, i) => <rect key={i} className="activation" x={b.x} y={b.y} width={b.width} height={b.height} fill="var(--node-bg)" stroke={stroke} strokeWidth={1.2} />)}
         </svg>
         <div className="node-text" style={{ height: head, bottom: 'auto', paddingTop: below ? head - 16 * (lines + 1) : hi.top, paddingLeft: 4, paddingRight: 4, justifyContent: below ? 'flex-start' : 'center' }}>
@@ -2144,7 +2151,7 @@ export function AbsEdge({ id, data, markerEnd, markerStart }: EdgeProps<Edge<Edg
         <EdgeLabelRenderer>
           <div
             className={`edge-label state-${state}`}
-            style={{ ...words, transform: `translate(-50%, -50%) translate(${labelBox.x + labelBox.width / 2}px, ${labelBox.y + labelBox.height / 2}px)` }}
+            style={{ ...words, ...(data.overLines ? { zIndex: 1000 } : {}), transform: `translate(-50%, -50%) translate(${labelBox.x + labelBox.width / 2}px, ${labelBox.y + labelBox.height / 2}px)` }}
             title={info?.type ? `${label} (${info.type})` : label}
             {...(editing
               ? {
@@ -2185,6 +2192,18 @@ function endLabels(pts: { x: number; y: number }[], from: string | undefined, to
   };
   place('from', from, pts[0]!, pts[1]!);
   place('to', to, pts[pts.length - 1]!, pts[pts.length - 2]!);
+  return out;
+}
+
+/** The stretches from `top` to `bottom` that none of the boxes cover: a note over a lifeline is itself under the pointer there. */
+export function clearOf(top: number, bottom: number, boxes: { y: number; height: number }[]): [number, number][] {
+  const out: [number, number][] = [];
+  let y = top;
+  for (const b of [...boxes].sort((a, c) => a.y - c.y)) {
+    if (b.y > y) out.push([y, Math.min(b.y, bottom)]);
+    y = Math.max(y, b.y + b.height);
+  }
+  if (y < bottom) out.push([y, bottom]);
   return out;
 }
 
@@ -2243,13 +2262,9 @@ function SequenceTools({ view, tools, pointer, selectEdge, menu, startLabel }: {
         {lanes.map((n) => {
           const head = n.lifeline!.head;
           return (
-            <rect
+            <g
               key={n.id}
               className="seq-lane nodrag nopan"
-              x={n.x + n.width / 2 - 12}
-              y={n.y + head}
-              width={24}
-              height={n.height - head}
               onPointerDown={(e) => {
                 if (e.button !== 0) return;
                 e.stopPropagation();
@@ -2258,7 +2273,10 @@ function SequenceTools({ view, tools, pointer, selectEdge, menu, startLabel }: {
               }}
             >
               <title>Drag to another lifeline: a message here. Down this one: a self-message. To empty space: a new participant.</title>
-            </rect>
+              {clearOf(n.y + head, n.y + n.height, view.nodes.filter((o) => !o.lifeline && o.x < n.x + n.width / 2 + 12 && o.x + o.width > n.x + n.width / 2 - 12)).map(([from, to]) => (
+                <rect key={from} x={n.x + n.width / 2 - 12} y={from} width={24} height={to - from} />
+              ))}
+            </g>
           );
         })}
         {view.edges.map((e) => {
@@ -2299,12 +2317,17 @@ function SequenceTools({ view, tools, pointer, selectEdge, menu, startLabel }: {
  */
 type Fragment = NonNullable<View['sequence']>['fragments'][number];
 
-function SequenceFrames({ frames, infoOf, selected, onSelect, onMenu }: { frames: Fragment[]; infoOf: (element: string) => ElementInfo | undefined; selected?: string | undefined; onSelect?: ((element: string) => void) | undefined; onMenu?: ((element: string, screen: { x: number; y: number }) => void) | undefined }) {
+type Group = NonNullable<View['sequence']>['groups'][number];
+
+function SequenceFrames({ frames, groups, editing, infoOf, selected, onSelect, onMenu }: { frames: Fragment[]; groups: Group[]; editing: CanvasEditing | undefined; infoOf: (element: string) => ElementInfo | undefined; selected?: string | undefined; onSelect?: ((element: string) => void) | undefined; onMenu?: ((element: string, screen: { x: number; y: number }) => void) | undefined }) {
   const layer = { position: 'absolute', left: 0, top: 0, overflow: 'visible', pointerEvents: 'none' } as const;
   return (
     <ViewportPortal>
       {/* A frame's fill lies under the messages and lifelines; its lines and words over them. */}
       <svg className="seq-fills" style={layer}>
+        {groups.map((g) => (
+          <SequenceGroup key={g.element} group={g} info={infoOf(g.element)} selected={g.element === selected} renaming={g.element === editing?.renaming} onSelect={onSelect} onMenu={onMenu} onRename={editing?.startRename} />
+        ))}
         {frames.map((f) => (
           <SequenceFill key={f.element} frame={f} info={infoOf(f.element)} />
         ))}
@@ -2314,7 +2337,62 @@ function SequenceFrames({ frames, infoOf, selected, onSelect, onMenu }: { frames
           <SequenceFrame key={f.element} frame={f} info={infoOf(f.element)} selected={f.element === selected} onSelect={onSelect} onMenu={onMenu} />
         ))}
       </svg>
+      {groups
+        .filter((g) => editing && g.element === editing.renaming)
+        .map((g) => (
+          <div key={g.element} className="line-label" style={{ transform: `translate(${g.x + g.width / 2}px, ${g.y + 13}px) translate(-50%, -50%)`, width: Math.max(140, g.width - 16) }}>
+            <RenameBox initial={g.label} typed={editing!.renameText} onDone={(v) => editing!.rename(g.element, v)} />
+          </div>
+        ))}
     </ViewportPortal>
+  );
+}
+
+/**
+ * A group of a sequence (ADR-0027): a box around the columns of participants
+ * that belong together, its name on top. It looks like any container, and its
+ * name is what a click takes.
+ */
+export function SequenceGroup({ group: g, info, selected, renaming, onSelect, onMenu, onRename }: { group: Group; info: ElementInfo | undefined; selected?: boolean; renaming?: boolean; onSelect?: ((element: string) => void) | undefined; onMenu?: ((element: string, screen: { x: number; y: number }) => void) | undefined; onRename?: ((element: string) => void) | undefined }) {
+  const style = info?.style ?? {};
+  const own = frameStyle(style, !!info?.autoColor) as Record<string, string | number>;
+  const text = textLook(style, info?.autoColor ? undefined : style.fill);
+  const out = GAP + Number(style['stroke-width'] ?? 0) / 2;
+  const icon = info?.icon;
+  return (
+    <g className={style.shadow ? 'shadow' : undefined} opacity={own.opacity}>
+      <rect
+        x={g.x}
+        y={g.y}
+        width={g.width}
+        height={g.height}
+        rx={radiusOf(style) ?? FRAME_RADIUS}
+        className="seq-group"
+        style={{ fill: String(own['--frame-bg'] ?? 'var(--frame-bg)'), stroke: String(own['--frame-line'] ?? 'var(--frame-line)'), ...(style['stroke-width'] !== undefined ? { strokeWidth: Number(style['stroke-width']) } : {}), ...(dashOf(style) ? { strokeDasharray: dashOf(style) } : {}) }}
+      />
+      {selected && <rect x={g.x - out} y={g.y - out} width={g.width + 2 * out} height={g.height + 2 * out} className="abs-line-selection" strokeWidth={1.25} strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />}
+      {icon && !isImagePath(icon) && <IconGlyph name={icon} x={g.x + 7} y={g.y + 6} size={14} color={String(style.stroke ?? 'var(--ink)')} />}
+      {icon && isImagePath(icon) && <ImageGlyph src={imageSrc(undefined, icon)} x={g.x + 7} y={g.y + 6} w={14} h={14} />}
+      {!renaming && (
+        <text x={g.x + g.width / 2} y={g.y + 17} textAnchor="middle" className="seq-group-name" style={{ ...text, ...(text.color ? { fill: text.color } : {}) }}>
+          {g.label.replace(/\n/g, ' ')}
+        </text>
+      )}
+      {onSelect && (
+        <rect
+          x={g.x}
+          y={g.y}
+          width={g.width}
+          height={24}
+          className="seq-group-grip nodrag nopan"
+          onClick={(e) => (e.stopPropagation(), onSelect(g.element))}
+          onDoubleClick={(e) => (e.stopPropagation(), onRename?.(g.element))}
+          onContextMenu={onMenu ? (e) => (e.preventDefault(), e.stopPropagation(), onMenu(g.element, { x: e.clientX, y: e.clientY })) : undefined}
+        >
+          <title>Click to select this group, double-click to rename it, right-click for more</title>
+        </rect>
+      )}
+    </g>
   );
 }
 

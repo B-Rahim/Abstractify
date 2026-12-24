@@ -69,3 +69,15 @@ As in sequencediagram.org and Visual Paradigm:
 ## Selecting a frame (2026-12-23)
 
 A click on a frame's tab selects the frame. It can then be cut, copied, duplicated and deleted like any part, by key or from its menu; the messages in it go with it. A copy goes at the end of the sequence.
+
+## Numbers, groups, wide notes, and participants that come and go (2026-12-24)
+
+What Mermaid, PlantUML and D2 have and this lacked, again with no grammar change:
+
+- **Numbers:** `numbered: true` on the sequence shows every message as `1. sign in`, counted in the order written, through fragments. The numbers are worked out, never written, so an insert changes one line of text. In the editor: right-click the canvas, or the checkbox in Properties with nothing selected.
+- **Groups:** a `container` in the sequence with participants inside, that no message reaches itself, is a box around their columns with its name on top. Groups nest. A container that is talked to, or is empty, stays a participant. Select participants and "Put in a group", drop a Container shape on a participant, or drag a head into or out of a box; a box that loses its last participant goes. "Ungroup" takes the box away; it is off when messages are written inside the container, which would go with it.
+- **Notes:** a note linked to several participants spans them. With one, `side:` is `left`, `right` (the default) or `over`.
+- **`message: create`** (dashed, open head) sets the target's head in that row, when it is the target's first message; later ones are ordinary lines. **`message: destroy`** ends the target: a cross, and its lifeline and bars stop there, unless a later message still reaches it (another case of an `alt`). A message to itself ends itself.
+- **A message keeps its place when its ends are renamed or moved** into another body. Outside sequences a connection moves to the body that holds both its ends; here its place is its time, so it stays and only the names in it change.
+
+Rejected: a new `group` kind (`container` already means a box around parts), and `activate`/`create participant` statements (a line of their own for what the message already says).

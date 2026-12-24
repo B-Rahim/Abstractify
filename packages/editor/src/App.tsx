@@ -1,5 +1,5 @@
 import type { Connection, Diagnostic, EditOp, Element, Endpoint, Project, ThroughPorts } from '@abstractify/core';
-import { CLASS_SHAPES, CORE_SHAPES, NEW_PORT, RELATIONS, withDefinitions } from '@abstractify/core';
+import { CLASS_SHAPES, CORE_SHAPES, findElement, NEW_PORT, RELATIONS, withDefinitions } from '@abstractify/core';
 import { RelationGlyph, relationLabel } from './relations';
 import type { ElementInfo } from '@abstractify/viewer/data';
 import type { Arrange, OrderChange } from '@abstractify/layout';
@@ -32,6 +32,7 @@ import { IconGlyph, ICONS, setImageResolver } from '@abstractify/viewer/icons';
 // Pictures of the project (`icon: "images/plan.png"`) come from the server.
 setImageResolver(imageUrl);
 import { ArrowProperties, ConnectionProperties, DiagramProperties, ElementProperties } from './PropertiesPanel';
+import { columnAt, groupOps, groupParent, moveColumn, noteLinks, ungroupOps } from './sequence';
 import type { AnchorSet } from './model';
 import type { Workspace } from './workspace';
 
@@ -319,6 +320,17 @@ export function App({ ws }: { ws: Workspace }) {
     [create],
   );
 
+  /** A box around participants of the open sequence, named at once (ADR-0027). */
+  const putInGroup = useCallback(
+    (parent: string, paths: string[]) => {
+      if (!view) return;
+      const { id, path } = freshPath(parent, 'Group');
+      const r = ws.edit(file, groupOps(view, parent, id, 'Group', paths), { status: 'put them in a group' });
+      if (r.ok) (fresh.current.add(path), follow(path), setRenameText(undefined), setRenaming(path));
+    },
+    [view, freshPath, ws, file, follow],
+  );
+
   /**
    * A shape dropped on a sequence goes where a sequence has room for it, not
    * where it was let go: any shape is a participant and takes the column under
@@ -353,19 +365,25 @@ export function App({ ws }: { ws: Workspace }) {
         if (r.ok && r.created.connections[0]) setLabeling({ id: r.created.connections[0] });
         return;
       }
-      // A participant: in the column where it was dropped, written among the other participants.
+      // A container goes around the participant under it: more are dragged into it.
+      if (kind === 'container' && lanes.length) {
+        const lane = nearestLane()!;
+        const parent = groupParent(seqPath, [lane.id]);
+        if (parent) return putInGroup(parent, [lane.id]);
+      }
+      // A participant: in the column where it was dropped, written among the other participants (of the group there).
       const label = paletteName ?? choices.find((c) => c.name === kind)?.label ?? kind;
       const name = kind === 'rectangle' ? 'Participant' : kind === 'cylinder' ? 'Database' : label;
-      const { id, path } = freshPath(seqPath, name);
-      const before = lanes.find((n) => center(n) > at.x);
-      const r = ws.edit(file, [{ op: 'addElement', parent: seqPath, id, kind, label: name }, ...(icon ? [{ op: 'setAttribute' as const, path, key: 'icon', value: icon }] : []), ...(lanes.length ? [{ op: 'moveParticipant' as const, path, ...(before ? { before: before.id } : {}) }] : [])], { status: `added ${name}` });
+      const column = columnAt(view, seqPath, at.x);
+      const { id, path } = freshPath(column.parent, name);
+      const r = ws.edit(file, [{ op: 'addElement', parent: column.parent, id, kind, label: name }, ...(icon ? [{ op: 'setAttribute' as const, path, key: 'icon', value: icon }] : []), ...(lanes.length ? [{ op: 'moveParticipant' as const, path, ...(column.before ? { before: column.before } : {}) }] : [])], { status: `added ${name}` });
       if (r.ok) {
         fresh.current.add(path);
         follow(path);
         setRenaming(path);
       }
     },
-    [view, current.view, freshPath, ws, file, follow, choices],
+    [view, current.view, freshPath, ws, file, follow, choices, putInGroup],
   );
 
   /** The shape picker of a quick-add arrow, while the pointer rests on the arrow or the picker. */
@@ -508,11 +526,11 @@ export function App({ ws }: { ws: Workspace }) {
           // A participant dragged sideways takes the column where it was dropped (ADR-0027).
           const m = moves[0];
           const n = m && view.nodes.find((x) => x.id === m.id && x.lifeline);
-          if (!m || !n) return;
-          const center = m.x + n.width / 2;
-          const others = view.nodes.filter((x) => x.lifeline && x.id !== n.id).sort((a, b) => a.x - b.x);
-          const before = others.find((x) => x.x + x.width / 2 > center);
-          ws.edit(file, [{ op: 'moveParticipant', path: n.id, ...(before ? { before: before.id } : {}) }], { status: `moved ${n.label}` });
+          if (!m || !n || !diagramModel) return;
+          // Over a group's box it goes into the group, and out of it beside the box.
+          const to = moveColumn(diagramModel, view, current.view, n.id, m.x + n.width / 2);
+          const r = ws.edit(file, to.ops, { status: `moved ${n.label}` });
+          if (r.ok && to.path !== n.id && current.selected === n.id) follow(to.path);
           return;
         }
         const path = into && elementAt(into.node);
@@ -690,12 +708,13 @@ export function App({ ws }: { ws: Workspace }) {
       renameText,
       startRename: (id) => {
         const n = view?.nodes.find((x) => x.id === id);
-        if (n?.element && n.role !== 'stub') (setRenameText(undefined), setRenaming(id));
+        if ((n?.element && n.role !== 'stub') || view?.sequence?.groups.some((g) => g.element === id)) (setRenameText(undefined), setRenaming(id));
       },
       rename(id, label) {
         setRenaming(undefined);
         setRenameText(undefined);
-        const path = elementAt(id);
+        // A sequence's group is a box, not a node of the view.
+        const path = elementAt(id) ?? view?.sequence?.groups.find((g) => g.element === id)?.element;
         if (!path || label === undefined) return;
         const name = label.trim();
         const ops: EditOp[] = [];
@@ -787,8 +806,11 @@ export function App({ ws }: { ws: Workspace }) {
   /** What the left panel offers shapes for: a sequence wherever one is open, also inside a general page. */
   const shapesFor: PageKind = view?.sequence ? 'sequence' : (bundle.diagrams.find((d) => d.file === current.file)?.page ?? 'general');
 
-  /** The frame of a sequence (loop, alt…) with this id: drawn around messages, it is not a node (ADR-0027). */
-  const frameOf = useCallback((id: string) => view?.sequence?.fragments.find((f) => f.element === id)?.element, [view]);
+  /** The frame (loop, alt…) or group of a sequence with this id: drawn around messages or columns, it is not a node (ADR-0027). */
+  const frameOf = useCallback((id: string) => [...(view?.sequence?.fragments ?? []), ...(view?.sequence?.groups ?? [])].find((f) => f.element === id)?.element, [view]);
+  /** Whether the open sequence numbers its messages. */
+  const numbered = !!(view?.sequence && diagramModel && findElement(diagramModel.elements, current.view)?.numbered);
+  const setNumbered = useCallback((on: boolean) => ws.edit(file, [{ op: 'setAttribute', path: current.view, key: 'numbered', ...(on ? { value: true } : {}) }], { status: on ? 'numbered the messages' : 'removed the numbers' }), [ws, file, current.view]);
   const arrange = useCallback((how: Arrange) => editing && editableSelection.length > 1 && ws.arrange(file, current.view, editableSelection, how), [editing, editableSelection, ws, file, current.view]);
   const reorder = useCallback((how: OrderChange) => editing && editableSelection.length > 0 && ws.reorder(file, current.view, editableSelection, how), [editing, editableSelection, ws, file, current.view]);
   const selectAll = useCallback(() => editing?.setSelection((view?.nodes ?? []).filter((n) => n.element && n.role !== 'stub' && n.element !== current.view).map((n) => n.id)), [editing, view, current.view]);
@@ -1111,6 +1133,7 @@ export function App({ ws }: { ws: Workspace }) {
       const info = bundle.connections[key(current.file, t.id)];
       const spot = (x: { owner: string; before?: string }) => ({ owner: x.owner, ...(x.before ? { before: x.before } : {}) });
       const kind = info?.message ?? 'call';
+      const to = elementOf(info?.to)?.label.replace(/\n/g, ' ') ?? 'the participant';
       const setKind = (k: string) => ws.edit(file, [{ op: 'setConnectionAttribute', id: t.id, key: 'message', ...(k === 'call' ? {} : { value: k }) }], { status: `made the message a ${k}` });
       const wrap = (k: string, label: string) => {
         if (!here) return;
@@ -1126,12 +1149,18 @@ export function App({ ws }: { ws: Workspace }) {
         { label: 'Call (solid line)', disabled: kind === 'call', run: () => setKind('call') },
         { label: 'Return (dashed)', disabled: kind === 'return', run: () => setKind('return') },
         { label: 'Async (open head)', disabled: kind === 'async', run: () => setKind('async') },
+        // Only the first message a participant is in can bring it in.
+        { label: `Creates ${to}`, disabled: kind === 'create' || !info || info.from === info.to || view.edges.find((e) => e.source === info.to || e.target === info.to)?.id !== t.id, run: () => setKind('create') },
+        { label: `Ends ${to}`, disabled: kind === 'destroy', run: () => setKind('destroy') },
         'separator',
         { label: 'Put in a loop', run: () => wrap('loop', 'repeat') },
         { label: 'Put in alt (if / else)', run: () => wrap('alt', 'condition') },
         { label: 'Put in opt (optional)', run: () => wrap('opt', 'condition') },
         ...(here && info
           ? [{ label: 'Add a note here', run: () => ws.edit(file, [{ op: 'addNote', id: freshPath(here.owner, 'note').id, label: 'Note', on: info.from, at: spot(here) }], { status: 'added a note' }) }]
+          : []),
+        ...(here && info && info.from !== info.to
+          ? [{ label: 'Add a note over both', run: () => ws.edit(file, [{ op: 'addNote', id: freshPath(here.owner, 'note').id, label: 'Note', on: [info.from, info.to], at: spot(here) }], { status: 'added a note' }) }]
           : []),
         { label: 'Move up', shortcut: 'Ctrl+Shift+↑', disabled: i < 1, run: () => slots[i - 1] && ws.edit(file, [{ op: 'moveMessage', id: t.id, at: spot(slots[i - 1]!) }], { status: 'moved the message up' }) },
         { label: 'Move down', shortcut: 'Ctrl+Shift+↓', disabled: !slots[i + 2], run: () => slots[i + 2] && ws.edit(file, [{ op: 'moveMessage', id: t.id, at: spot(slots[i + 2]!) }], { status: 'moved the message down' }) },
@@ -1154,6 +1183,20 @@ export function App({ ws }: { ws: Workspace }) {
     if (t.kind === 'frame') {
       // A sequence's frame: switch it to another (loop, alt, opt…); what it holds stays.
       const info = elementOf(t.element);
+      if (view?.sequence?.groups.some((g) => g.element === t.element)) {
+        // A group of participants: named, taken away, or deleted with what it holds.
+        const apart = diagramModel && ungroupOps(diagramModel, t.element);
+        return [
+          { label: 'Edit label', shortcut: 'F2', run: () => editing?.startRename(t.element) },
+          { label: 'Ungroup', disabled: !apart, run: () => apart && ws.edit(file, apart, { status: `took the group ${info?.label ?? ''} apart` }).ok && select(undefined) },
+          'separator',
+          { label: 'Cut', shortcut: 'Ctrl+X', run: () => toClipboard(cutSelection()) },
+          { label: 'Copy', shortcut: 'Ctrl+C', run: () => toClipboard(copySelection()) },
+          { label: 'Duplicate', shortcut: 'Ctrl+D', run: duplicate },
+          'separator',
+          del,
+        ];
+      }
       return [
         ...FRAMES.map((f) => ({ label: `Make it ${f.label}`, disabled: f.kind === info?.kind, run: () => ws.edit(file, [{ op: 'setKind', path: t.element, kind: f.kind }], { status: `made the frame ${f.kind}` }) })),
         'separator',
@@ -1175,14 +1218,15 @@ export function App({ ws }: { ws: Workspace }) {
         { label: 'Paste here', shortcut: 'Ctrl+V', run: () => pasteFromMenu(t.at) },
         'separator',
         { label: 'Select all', shortcut: 'Ctrl+A', run: selectAll },
+        ...(view?.sequence ? ['separator' as const, { label: 'Number the messages', checked: numbered, run: () => setNumbered(!numbered) }] : []),
       ];
     }
     const one = editableSelection.length === 1 ? nodeOf(editableSelection[0]) : undefined;
     const container = !!one && (one.role === 'block' || (one.role === 'frame' && one.drillable)) && one.element !== current.view;
     const items: MenuItem[] = [];
+    const info = elementOf(one?.element);
     if (one) {
       items.push({ label: 'Edit label', shortcut: 'F2', run: () => editing?.startRename(one.id) });
-      const info = elementOf(one.element);
       if (info?.instanceOf) items.push({ label: 'Open module', shortcut: 'Enter', run: () => open(one.id) });
       else if (one.drillable) items.push({ label: 'Open this level', shortcut: 'Enter', run: () => open(one.id) });
       if (info && CLASS_SHAPES.has(info.shape)) {
@@ -1192,6 +1236,23 @@ export function App({ ws }: { ws: Workspace }) {
       if (info && !info.instanceOf && !info.definition) items.push({ label: 'Make module', run: () => makeModule(info.path, info.label) });
       if (container) items.push({ label: one.role === 'frame' ? 'Collapse' : 'Expand here', run: () => editing?.toggleCollapse(one.id) });
       items.push('separator');
+    }
+    if (view?.sequence) {
+      const lanes = view.nodes.filter((n) => n.lifeline).sort((a, b) => a.x - b.x);
+      const picked = editableSelection.filter((id) => lanes.some((n) => n.id === id));
+      const parent = picked.length === editableSelection.length ? groupParent(current.view, picked) : undefined;
+      if (parent) items.push({ label: 'Put in a group', run: () => putInGroup(parent, picked) }, 'separator');
+      if (one && info?.kind === 'note' && diagramModel) {
+        // Where a note stands: beside a participant, over it, or over several.
+        const on = noteLinks(diagramModel, view, one.id);
+        const side = on.length > 1 ? 'over' : (findElement(diagramModel.elements, one.id)?.side ?? 'right');
+        const put = (to: string[], where: string, status: string) => to.length && ws.edit(file, [{ op: 'placeNote', path: one.id, on: to, side: where }], { status });
+        items.push(
+          ...(['left', 'right', 'over'] as const).map((s): MenuItem => ({ label: { left: 'On the left', right: 'On the right', over: 'Over the line' }[s], checked: side === s, disabled: !on.length || on.length > 1, run: () => void put(on, s, `moved the note ${s === 'over' ? 'over the line' : `to the ${s}`}`) })),
+          { label: 'Linked to', items: lanes.map((n): MenuItem => ({ label: n.label.replace(/\n/g, ' '), checked: on.includes(n.id), disabled: on.length === 1 && on[0] === n.id, run: () => void put(on.includes(n.id) ? on.filter((p) => p !== n.id) : [...on, n.id], side, 'changed what the note is linked to') })) },
+          'separator',
+        );
+      }
     }
     items.push(
       { label: 'Cut', shortcut: 'Ctrl+X', run: () => toClipboard(cutSelection()) },
@@ -1218,7 +1279,7 @@ export function App({ ws }: { ws: Workspace }) {
     }
     items.push(del);
     return items;
-  }, [menu, remove, ws, travel, selectAll, editableSelection, nodeOf, current.view, editing, open, reorder, arrange, view, file, elementOf, makeModule, cutSelection, copySelection, duplicate, pasteFromMenu, requestRow, bundle, current.file, freshPath]);
+  }, [menu, remove, ws, travel, selectAll, editableSelection, nodeOf, current.view, editing, open, reorder, arrange, view, file, elementOf, makeModule, cutSelection, copySelection, duplicate, pasteFromMenu, requestRow, bundle, current.file, freshPath, diagramModel, numbered, setNumbered, putInGroup, select]);
 
   /** The module the canvas shows, when it shows one's definition: edits there change every instance. */
   const shownModule = useMemo(() => {
@@ -1671,7 +1732,7 @@ export function App({ ws }: { ws: Workspace }) {
               }
             />
           ) : editing && diagramModel ? (
-            <DiagramProperties title={diagramModel.title} file={current.file} edit={editDiagram} />
+            <DiagramProperties title={diagramModel.title} file={current.file} edit={editDiagram} {...(view?.sequence ? { numbered, setNumbered } : {})} />
           ) : (
             <div className="details empty-props">
               <div className="d-kind">Diagram</div>

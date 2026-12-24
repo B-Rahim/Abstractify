@@ -144,8 +144,8 @@ export function lineLook(
   message?: string,
 ): LineLook {
   let look: LineLook;
-  // A sequence's message (ADR-0027): a return is dashed, an async message has an open head.
-  const kind = message === 'return' ? 'return' : message === 'async' ? 'async' : relation;
+  // A sequence's message (ADR-0027): a return is dashed, and so is one that creates its target (UML); an async message has an open head.
+  const kind = message === 'return' || message === 'create' ? 'return' : message === 'async' ? 'async' : relation;
   switch (kind) {
     case 'return':
       look = { source: 'none', target: 'open', dashed: true };

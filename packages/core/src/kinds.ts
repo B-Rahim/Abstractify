@@ -83,7 +83,9 @@ export const FRAGMENT_KINDS: ReadonlySet<string> = new Set(['alt', 'opt', 'loop'
 /** Bodies whose order is time: the formatter keeps their statements in place (ADR-0027). */
 export const ORDERED_KINDS: ReadonlySet<string> = new Set(['sequence', 'case', ...FRAGMENT_KINDS]);
 /** What a message is (ADR-0027). */
-export const MESSAGE_KINDS = ['call', 'return', 'async'] as const;
+export const MESSAGE_KINDS = ['call', 'return', 'async', 'create', 'destroy'] as const;
+/** Where a note sits by the participant it is linked to; over several, it spans them (ADR-0027). */
+export const NOTE_SIDES = ['left', 'right', 'over'] as const;
 
 /** Page types (`page:` at the top of a file); a page without one is a general page. */
 export const PAGE_TYPES = ['sequence', 'class'] as const;
@@ -154,7 +156,7 @@ export function coreKinds(): Record<string, KindInfo> {
 }
 
 /** Built-in attribute keys. Anything else belongs in `metadata { }` (ADR-0009). */
-export const ELEMENT_KEYS = ['description', 'tech', 'link', 'tooltip', 'collapsed', 'tags', 'style', 'metadata', 'fields', 'methods', 'stereotype', 'icon'];
+export const ELEMENT_KEYS = ['description', 'tech', 'link', 'tooltip', 'collapsed', 'tags', 'style', 'metadata', 'fields', 'methods', 'stereotype', 'icon', 'numbered', 'side'];
 export const CONNECTION_KEYS = ['type', 'relation', 'message', 'from-label', 'to-label', 'description', 'link', 'tooltip', 'tags', 'style', 'metadata'];
 export const PORT_KEYS = ['description'];
 export const KIND_KEYS = ['shape', 'icon', 'style', 'description'];
