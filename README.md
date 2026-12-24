@@ -131,9 +131,4 @@ pnpm typecheck
 
 Tests run against the TypeScript sources (the `source` export condition), so no build is needed before testing, except for the one that exports a page, which uses the built viewer.
 
-`pnpm executable` builds the standalone program for the system you are on, in `packages/cli/out/`, and `pnpm --filter @abstractify/cli run executable:try` tries it. On Windows, `pnpm --filter @abstractify/cli run installer` then makes the installer ([ADR-0038](docs/adr/0038-windows-installer.md)); it needs [Inno Setup 6](https://jrsoftware.org/isinfo.php). `installer:try` installs and uninstalls it for real. A version tag makes GitHub test, build and publish it for Windows and Linux ([ADR-0035](docs/adr/0035-standalone-executable.md)); pushes without a tag build nothing:
-
-```powershell
-git tag v0.3.0
-git push origin main v0.3.0
-```
+`pnpm executable` builds the standalone program for the system you are on, in `packages/cli/out/`, and `pnpm --filter @abstractify/cli run executable:try` tries it. On Windows, `pnpm --filter @abstractify/cli run installer` then makes the installer ([ADR-0038](docs/adr/0038-windows-installer.md)); it needs [Inno Setup 6](https://jrsoftware.org/isinfo.php). `installer:try` installs and uninstalls it for real.
