@@ -22,13 +22,14 @@ const program = new Command()
 
 program
   .command('edit')
-  .description('open a project in the browser editor (Ctrl+C to stop)')
+  .description('open a project in the editor (Ctrl+C to stop)')
   .argument('[dir]', 'project folder (holds abstractify.yml)', '.')
   .option('-p, --port <port>', 'port (default: the first free one from 4100)')
-  .option('--no-open', 'do not open the browser')
-  .action(async (dir: string, opts: { port?: string; open: boolean }) => {
+  .option('--browser', 'open a normal browser tab instead of a window of its own')
+  .option('--no-open', 'do not open anything')
+  .action(async (dir: string, opts: { port?: string; open: boolean; browser?: boolean }) => {
     try {
-      await edit(dir, { port: opts.port === undefined ? undefined : Number(opts.port), open: opts.open, recent: new Recent(join(homeDir(), 'recent.json')) });
+      await edit(dir, { port: opts.port === undefined ? undefined : Number(opts.port), open: opts.open, browser: opts.browser, recent: new Recent(join(homeDir(), 'recent.json')) });
     } catch (e) {
       fail(e);
     }
@@ -36,10 +37,11 @@ program
 
 program
   .command('start')
-  .description('open Abstractify to choose or create a project, as its icon does; it stops by itself after the last browser tab is closed')
+  .description('open Abstractify to choose or create a project, as its icon does; it stops by itself after the last window is closed')
   .argument('[dir]', 'project folder to open at once')
-  .option('--no-open', 'do not open the browser')
-  .action(async (dir: string | undefined, opts: { open: boolean }) => {
+  .option('--browser', 'open a normal browser tab instead of a window of its own')
+  .option('--no-open', 'do not open anything')
+  .action(async (dir: string | undefined, opts: { open: boolean; browser?: boolean }) => {
     try {
       await start(dir, opts);
     } catch (e) {
@@ -51,8 +53,9 @@ program
   .command('view')
   .description('open a project in the read-only viewer')
   .argument('[dir]', 'project folder', '.')
-  .option('--no-open', 'write the page without opening the browser')
-  .action(async (dir: string, opts: { open: boolean }) => {
+  .option('--browser', 'open a normal browser tab instead of a window of its own')
+  .option('--no-open', 'write the page without opening it')
+  .action(async (dir: string, opts: { open: boolean; browser?: boolean }) => {
     try {
       process.exitCode = await view(dir, opts);
     } catch (e) {

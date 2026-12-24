@@ -207,4 +207,8 @@ export const showFolder = () => post<{ ok: true }>('/api/show', {});
 export const browseFolder = (start: string) => post<{ ok: true; folder: string | null }>('/api/browse', { start });
 
 /** Shows a project in this tab. */
+/** Whether this page has a window of its own, without the browser's tabs and address bar. */
+export const inOwnWindow = () => matchMedia('(display-mode: standalone)').matches;
+/** This page once more, in a normal tab: from a window of its own, the browser puts a new page there. */
+export const showInBrowser = () => void window.open(location.href, '_blank', 'noopener');
 export const showProject = (id: string) => location.assign(`/?p=${id}`);

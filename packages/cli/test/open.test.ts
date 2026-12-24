@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
-import { browserCommand, edit, view } from '../src/open.js';
+import { browserCommand } from '../src/app-window.js';
+import { edit, view } from '../src/open.js';
 
 // The viewer page is a build product; tests run without building.
 vi.mock('../src/assets.js', async (original) => ({

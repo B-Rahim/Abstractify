@@ -2,7 +2,7 @@ import type { View, ViewerBundle } from '@abstractify/layout';
 import { Canvas } from '@abstractify/viewer/canvas';
 import { key } from '@abstractify/viewer/data';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { browseFolder, createProject, loadPreview, loadRecent, openProject, projectId, showProject, unpackProject, type RecentProject } from './api';
+import { browseFolder, createProject, inOwnWindow, loadPreview, loadRecent, openProject, projectId, showInBrowser, showProject, unpackProject, type RecentProject } from './api';
 import type { MenuItem } from './ContextMenu';
 import { slug } from './edits';
 import { PageChoice, PageIcon } from './Pages';
@@ -39,8 +39,8 @@ export interface CurrentProject {
 }
 
 /**
- * New project, Open project, Recent projects, Save and Show in folder for the
- * File menu, and the window that is open.
+ * New project, Open project, Recent projects, Save, Show in folder and Open in browser
+ * for the File menu, and the window that is open.
  */
 export function useProjectMenu(current?: CurrentProject, first?: 'open' | 'new'): { items: MenuItem[]; dialog: ReactNode; ask: (which: 'open' | 'new') => void } {
   const [asking, ask] = useState<'open' | 'new' | { file: string; project: SharedProject } | undefined>(first);
@@ -95,6 +95,8 @@ export function useProjectMenu(current?: CurrentProject, first?: 'open' | 'new')
     },
     { label: 'Save', shortcut: 'Ctrl+S', disabled: !current, run: () => current?.onSave() },
     { label: 'Show in folder', disabled: !current, run: () => current?.onShow() },
+    // Only where there is no browser around the page already.
+    ...(inOwnWindow() ? [{ label: 'Open in browser', run: () => void Promise.resolve(current?.save()).then(showInBrowser) }] : []),
   ];
   const close = () => (ask(undefined), setError(undefined));
   const dialog =

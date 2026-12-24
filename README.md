@@ -72,7 +72,7 @@ The whole language is in the [guide](packages/cli/guide.md), written so that an 
 
 ## Download
 
-Each [release](https://github.com/B-Rahim/Abstractify/releases) has the program for Windows and Linux (x64). It needs nothing else installed. On Windows, run the file ending in `-setup.exe` and start Abstractify from the Start menu: it opens in your browser, where you open or create a project. It stops by itself a few minutes after you close its last tab. The installer needs no administrator, and can add **Open with Abstractify** to the right-click menu of folders (on Windows 11 under **Show more options**).
+Each [release](https://github.com/B-Rahim/Abstractify/releases) has the program for Windows and Linux (x64). It needs nothing else installed. On Windows, run the file ending in `-setup.exe` and start Abstractify from the Start menu: it opens in a window of its own, where you open or create a project. The window comes from Brave, Chrome or Edge; without one of them, Abstractify opens as a tab in your browser. It stops by itself a few minutes after you close its last window. The installer needs no administrator, and can add **Open with Abstractify** to the right-click menu of folders (on Windows 11 under **Show more options**).
 
 It also adds the `abstract` command to new terminals:
 
@@ -97,13 +97,13 @@ npm install -g ./packages/cli
 abstract edit corpus/irrigation
 ```
 
-`npm install -g` links the `abstract` command to this folder, so it works from anywhere; after changing the code, run `pnpm build` again. The editor opens in your browser. Edit `corpus/irrigation/system.abs` in any editor and the canvas follows. The editor saves layouts next to the diagram (`system.layout.json`).
+`npm install -g` links the `abstract` command to this folder, so it works from anywhere; after changing the code, run `pnpm build` again. The editor opens in a window of its own. Edit `corpus/irrigation/system.abs` in any editor and the canvas follows. The editor saves layouts next to the diagram (`system.layout.json`).
 
 | Command | What it does |
 |---|---|
-| `abstract edit [dir] [--port n] [--no-open]` | open the editor in the browser, on the first free port from 4100 |
+| `abstract edit [dir] [--port n] [--browser] [--no-open]` | open the editor in a window of its own, or with `--browser` in a normal tab, on the first free port from 4100 |
 | `abstract` | open Abstractify to choose or create a project, as its icon does |
-| `abstract view [dir] [--no-open]` | open the read-only viewer in the browser; the project is not changed |
+| `abstract view [dir] [--browser] [--no-open]` | open the read-only viewer the same way; the project is not changed |
 | `abstract check [dir]` | validate, with errors written for agents (exit code 1 on errors) |
 | `abstract fmt [dir] [--check]` | rewrite files in canonical form |
 | `abstract export [dir] [-o file] [--include-project]` | write one self-contained HTML viewer; with the project in it, Abstractify can open the file and edit a copy |

@@ -7,26 +7,14 @@ import { join, resolve } from 'node:path';
 import { isSea } from 'node:sea';
 import { pathToFileURL } from 'node:url';
 import { formatDiagnostic } from '@abstractify/core';
+import { openBrowser, openWindow, type Opener } from './app-window.js';
 import { viewerTemplate } from './assets.js';
 import { bundleProject, console_, renderHtml, type Output } from './commands.js';
 import { findProject, homeDir, projectId, Recent } from './projects.js';
 import { serve, type ServeOptions } from './serve.js';
 
-export type Opener = (url: string, io: Output) => void;
-
-/** The program that opens a URL in the default browser. */
-export function browserCommand(url: string, platform: NodeJS.Platform = process.platform): [string, string[]] {
-  // Not `cmd /c start`: cmd would interpret `&` and `%` in the address.
-  if (platform === 'win32') return ['rundll32', ['url.dll,FileProtocolHandler', url]];
-  return [platform === 'darwin' ? 'open' : 'xdg-open', [url]];
-}
-
-export const openBrowser: Opener = (url, io) => {
-  const [cmd, args] = browserCommand(url);
-  const child = spawn(cmd, args, { stdio: 'ignore', detached: true });
-  child.on('error', () => io.err(`could not open the browser; open ${url} yourself`));
-  child.unref();
-};
+/** A window of its own, or with `--browser` a normal tab. */
+const opener = (opts: { browser?: boolean }): Opener => (opts.browser ? openBrowser : openWindow);
 
 function projectDir(dir: string): string {
   const root = resolve(dir);
@@ -52,8 +40,8 @@ async function serveOnFree(dir: string | undefined, port: number | undefined, op
 }
 const portOf = (server: Server) => (server.address() as { port: number }).port;
 
-/** `abstract edit`: the project in the browser editor. */
-export async function edit(dir: string, opts: { port?: number; open?: boolean; editorDir?: string; recent?: Recent }, io: Output = console_, open: Opener = openBrowser): Promise<Server> {
+/** `abstract edit`: the project in the editor. */
+export async function edit(dir: string, opts: { port?: number; open?: boolean; browser?: boolean; editorDir?: string; recent?: Recent }, io: Output = console_, open: Opener = opener(opts)): Promise<Server> {
   const root = projectDir(dir);
   const server = await serveOnFree(root, opts.port, { editorDir: opts.editorDir, recent: opts.recent }, io);
   opts.recent?.add(root);
@@ -61,16 +49,16 @@ export async function edit(dir: string, opts: { port?: number; open?: boolean; e
   return server;
 }
 
-/** How long the program stays after its last browser tab closed: a tab the browser put to sleep may still come back. */
+/** How long the program stays after its last window or tab closed: one the browser put to sleep may still come back. */
 const IDLE_MS = 5 * 60_000;
 
 /**
  * `abstract start`: the program as an app, what its icon runs. It opens the
  * window that opens or creates a project (or `dir` itself) and stops by itself
- * some time after the last tab is closed. A second start uses the first one,
+ * some time after the last window is closed. A second start uses the first one,
  * found through a small file in `home`, and answers nothing.
  */
-export async function start(dir: string | undefined, opts: { home?: string; open?: boolean; editorDir?: string; idleMs?: number; port?: number } = {}, io: Output = console_, open: Opener = openBrowser): Promise<Server | undefined> {
+export async function start(dir: string | undefined, opts: { home?: string; open?: boolean; browser?: boolean; editorDir?: string; idleMs?: number; port?: number } = {}, io: Output = console_, open: Opener = opener(opts)): Promise<Server | undefined> {
   if (opts.open === false) open = () => undefined;
   const home = opts.home ?? homeDir();
   const recent = new Recent(join(home, 'recent.json'));
@@ -134,10 +122,10 @@ export function startApart(): void {
 }
 
 /**
- * `abstract view`: the read-only viewer in the browser. The page goes to the
+ * `abstract view`: the read-only viewer. The page goes to the
  * temp folder, one per project, and the project itself is left untouched.
  */
-export async function view(dir: string, opts: { open?: boolean }, io: Output = console_, open: Opener = openBrowser): Promise<number> {
+export async function view(dir: string, opts: { open?: boolean; browser?: boolean }, io: Output = console_, open: Opener = opener(opts)): Promise<number> {
   const root = projectDir(dir);
   const { project, bundle } = await bundleProject(root, { write: false });
   for (const d of project.diagnostics) io.err(formatDiagnostic(d));
