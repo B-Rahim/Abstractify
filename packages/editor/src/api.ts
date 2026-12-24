@@ -57,7 +57,7 @@ export async function loadSnapshot(): Promise<Snapshot> {
   const res = await fetch('/api/project', { headers: headers() });
   if (res.status === 403) throw new Error('The server was restarted: reload the page.');
   if (res.status === 404) throw new Error('This project is not there any more: its folder was moved, renamed or deleted.');
-  if (!res.ok) throw new Error(`Could not load the project (${res.status}). Is \`abstractify serve\` still running?`);
+  if (!res.ok) throw new Error(`Could not load the project (${res.status}). Is \`abstract serve\` still running?`);
   return (await res.json()) as Snapshot;
 }
 

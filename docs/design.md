@@ -230,11 +230,11 @@ A single self-contained HTML file, read-only, rendered by the same components as
 ### CLI and agents
 
 - `abstract edit` and `abstract view` (added 2026-12-22): open the editor or the read-only viewer, in a window of its own or with `--browser` in a normal tab ([ADR-0039](./adr/0039-app-window.md)). `abstract` is the short name of the command; `abstractify` does the same.
-- `abstractify check`: validation, with errors written for agents.
-- `abstractify fmt`: canonical formatting.
-- `abstractify export`: the self-contained HTML viewer.
-- `abstractify serve`: the local server hosting the browser editor, with file watching, versioned writes and a session token ([ADR-0012](./adr/0012-local-cli-plus-browser-ui.md)).
-- `abstractify guide`: prints the agent-oriented DSL guide, which can also be pasted into an agent's instructions.
+- `abstract check`: validation, with errors written for agents.
+- `abstract fmt`: canonical formatting.
+- `abstract export`: the self-contained HTML viewer.
+- `abstract serve`: the local server hosting the browser editor, with file watching, versioned writes and a session token ([ADR-0012](./adr/0012-local-cli-plus-browser-ui.md)).
+- `abstract guide`: prints the agent-oriented DSL guide, which can also be pasted into an agent's instructions.
 
 ### Tech stack and architecture
 

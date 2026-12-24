@@ -57,7 +57,7 @@ export function StatusBar({ store, canvas, selected, live, status, save, note, e
       <span className="s-grid">{grid ? `Grid ${grid}` : 'Grid off'}</span>
       {selected > 0 && <span>{selected} selected</span>}
       <span className="s-gap" />
-      <span className={`s-last${live ? '' : ' offline'}`} role="status" title={`${live ? 'Following changes on disk' : 'Not connected to `abstractify serve`'}: ${status}`}>
+      <span className={`s-last${live ? '' : ' offline'}`} role="status" title={`${live ? 'Following changes on disk' : 'Not connected to `abstract serve`'}: ${status}`}>
         <span className="status-text">{live || /reload/.test(status) ? (status === 'loaded' ? '' : status) : 'offline'}</span>
       </span>
       <ProblemsButton errors={errors} onClick={onProblems} />

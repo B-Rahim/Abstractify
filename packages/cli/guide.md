@@ -1,6 +1,15 @@
 # Abstractify DSL guide for agents
 
-Abstractify describes architecture and block diagrams as text. Write `.abs` files, run `abstractify check`, fix what it reports, then run `abstractify fmt`. Layout is automatic: never write positions.
+Abstractify describes architecture and block diagrams as text. Write `.abs` files, run `abstract check`, fix what it reports, then run `abstract fmt`. Layout is automatic: never write positions.
+
+The command is `abstract`. On Windows, `abstractify` may open the app's window instead.
+
+| Command | What it does |
+|---|---|
+| `abstract check [dir]` | lists the problems; `ok:` when there are none |
+| `abstract fmt [dir]` | rewrites the files in the standard form |
+| `abstract view [dir]` | opens the result, for a person to look at |
+| `abstract export [dir] -o file.html` | writes the result as one HTML file to share |
 
 ## A project
 
@@ -39,6 +48,19 @@ backend = container "Cloud backend" {
 **Core shapes:** rectangle, rounded, circle, oval, diamond, hexagon, cylinder, parallelogram, document, cloud, person, package, queue, `icon` (a picture with its name under it), and `container` (a neutral frame).
 
 **Advanced shapes** (draw.io's Advanced palette): manual-input, loop-limit, off-page, delay, display, tape, arrow-left, arrow-right, arrow-up, arrow-down, double-arrow, double-arrow-v, cross, corner, tee, or, sum, sort, collate, switch.
+
+There is no `service`, `database` or `api` kind. Use the shape that fits:
+
+| For | Kind |
+|---|---|
+| service, API, controller, component of a program | `rectangle` or `rounded`; `container` when it has parts |
+| database, table, cache, file storage | `cylinder` |
+| message queue, topic, event stream | `queue` |
+| user, role | `person` |
+| system outside this one | `cloud`, or any shape with `tags: [external]` |
+| decision | `diamond` |
+| file, report | `document` |
+| class, interface | `class`, `interface` |
 
 Nothing domain-specific is built in. Give elements a meaning with tags and style the tags (see Styles by tag). A project that wants its own kinds can write a library in any of its files and enable it in `abstractify.yml`:
 
@@ -183,9 +205,49 @@ The effective style is the kind's style, then the tag styles, then inline `style
 - Use tags for meaning (`tags: [sensor]`) and `tech:` for the technology, not the label.
 - Label connections with what flows ("ADC", "writes", "AXI-Stream"). Use `type:` for the protocol.
 
+## Document a code base
+
+Work from the top down, and read the code before drawing a part of it.
+
+1. **Find the edges.** Start files, routes, scheduled jobs, message consumers, configuration and deployment files show what runs, who calls it and what it stores.
+2. **Draw the overview** in the root file: users, the programs that run, databases, queues and outside systems, 5 to 12 blocks. Run `check`.
+3. **Go into one block at a time.** Put its parts inside it and set `collapsed: true`, so a reader opens it when needed. Follow the folders or modules of the code, then the main classes. Stop where the code is easier to read than a picture; leave out helpers, tests and generated code.
+4. **Add pages for what a structure can't show:** a `page: sequence` file for each of the few most important flows, and a `page: class` file for the main data types. Elements are local to their file, so declare them again there, with the same labels.
+5. **Check it against the code.** Every block and line must come from something you read. If you are not sure, leave it out and tell the user. Run `check` until it prints `ok:`, then `fmt`.
+
+Say where a block comes from in its `description`, with the path from the top of the repository. Label a line with what goes over it, and draw it between the parts that really talk, also when they are deep inside: a closed container shows it at its border.
+
+```
+title: "Shop back end"
+
+customer = person "Customer"
+shop = container "Shop API" {
+  description: "The web server. src/main.ts"
+  tech: "Node.js"
+  collapsed: true
+  routes = rectangle "Routes" { description: "src/routes/" }
+  orders = container "Orders" {
+    description: "Places and cancels orders. src/orders/"
+    collapsed: true
+    service = rectangle "OrderService" { description: "src/orders/service.ts" }
+    store = rectangle "OrderRepository" { description: "src/orders/repository.ts" }
+    service -> store "save, find"
+  }
+  routes -> orders.service "place order"
+}
+db = cylinder "Shop database" { tech: "PostgreSQL" }
+events = queue "Order events" { tech: "RabbitMQ" }
+mail = rectangle "Mail worker" { description: "src/workers/mail.ts" }
+
+customer -> shop.routes "orders" { type: "HTTPS" }
+shop.orders.store -> db "reads, writes"
+shop.orders.service -> events "order placed"
+events -> mail "order placed"
+```
+
 ## Errors
 
-`abstractify check` prints one problem per entry:
+`abstract check` prints one problem per entry:
 
 ```
 system.abs:12:9: error[unknown-kind]: unknown kind `sensr`. Did you mean `sensor`?
