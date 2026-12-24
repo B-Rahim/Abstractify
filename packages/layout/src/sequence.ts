@@ -84,18 +84,17 @@ export function layoutSequence(diagram: Diagram, seqPath: string): View {
   };
   /** A fragment's parts: its cases, and what is written beside them, which is a part of its own so that no step is lost. */
   const partsOf = (el: Element): Part[] => {
-    const guardOf = (e: Element) => (e.label === e.id ? undefined : e.label);
     const cases = el.children.filter((c) => c.kind === 'case');
     const loose = itemsOf({ ...el, children: el.children.filter((c) => c.kind !== 'case') }).sort((a, b) => a.at - b.at);
-    if (!cases.length) return [{ owner: el.path, guard: guardOf(el), steps: loose.map((i) => i.step) }];
+    if (!cases.length) return [{ owner: el.path, guard: el.guard, steps: loose.map((i) => i.step) }];
     const parts: Part[] = [];
     let from = -Infinity;
     for (const c of [...cases, undefined]) {
       const to = c?.span.offset ?? Infinity;
       const steps = loose.filter((i) => i.at > from && i.at < to).map((i) => i.step);
       // Before the first case it is under the fragment's own words.
-      if (steps.length) parts.push({ owner: el.path, guard: from === -Infinity ? guardOf(el) : undefined, ...(c ? { next: c.path } : {}), steps });
-      if (c) parts.push({ owner: c.path, guard: guardOf(c), steps: stepsOf(c) });
+      if (steps.length) parts.push({ owner: el.path, guard: from === -Infinity ? el.guard : undefined, ...(c ? { next: c.path } : {}), steps });
+      if (c) parts.push({ owner: c.path, guard: c.guard, steps: stepsOf(c) });
       from = to;
     }
     return parts;

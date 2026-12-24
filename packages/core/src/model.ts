@@ -35,6 +35,8 @@ export interface Element {
   icon?: string;
   /** On a `sequence`: its messages are numbered (ADR-0027). */
   numbered?: boolean;
+  /** On a `case` or a fragment of a sequence: its label as written, if it has one. `label` falls back to the id. */
+  guard?: string;
   /** On a `note` in a sequence: `left`, `right` (default) or `over` its participant. */
   side?: string;
   /** Set when the element is an instance of a module. */
