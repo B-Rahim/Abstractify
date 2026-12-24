@@ -33,6 +33,11 @@ describe('sequence diagrams', () => {
     expect(v.sequence!.slots.some((s) => s.owner === 's.x' && s.before === 's.x.c')).toBe(true);
   });
 
+  it('shows a label that is the same word as the id, and none when there is none', async () => {
+    const v = await flow('  x = alt {\n    keep = case "keep" { a -> b "one" }\n    other = case { a -> b "two" }\n  }\n  maybe = opt "maybe" { a -> b "three" }\n  again = loop { a -> b "four" }');
+    expect(v.sequence!.fragments.map((f) => f.parts.map((p) => p.guard))).toEqual([['keep', undefined], ['maybe'], [undefined]]);
+  });
+
   it('draws messages written in a participant or in a case outside a fragment', async () => {
     const v = await flow('  c = rectangle "C" { c -> a "one" }\n  k = case "stray" { a -> b "two" }\n  a -> b "three"');
     expect(v.edges.map((e) => e.text)).toEqual(['1. one', '2. two', '3. three']);

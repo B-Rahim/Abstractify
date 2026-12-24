@@ -1,7 +1,7 @@
 import type { AstNode } from 'langium';
 import * as ast from './generated/ast.js';
 import { didYouMean, type Diagnostic, type SourceSpan } from './diagnostics.js';
-import { CONNECTION_KEYS, coreKinds, ELEMENT_KEYS, KIND_KEYS, MESSAGE_KINDS, NOTE_SIDES, PAGE_TYPES, PORT_KEYS, STYLE_KEYS, type PageType } from './kinds.js';
+import { CONNECTION_KEYS, coreKinds, ELEMENT_KEYS, FRAGMENT_KINDS, KIND_KEYS, MESSAGE_KINDS, NOTE_SIDES, PAGE_TYPES, PORT_KEYS, STYLE_KEYS, type PageType } from './kinds.js';
 import { CLASS_SHAPES, RELATIONS } from './members.js';
 import type { AttrValue, Connection, Diagram, Element, Endpoint, KindInfo, Port, Project, StyleMap } from './model.js';
 import { parseFile, spanOf, type ParsedFile } from './parse.js';
@@ -271,6 +271,7 @@ class Builder {
     }
     // A sequence is one block in its parent's view; opening it shows the sequence (ADR-0027).
     if (node.kind === 'sequence') el.collapsed = true;
+    if (node.label !== undefined && (node.kind === 'case' || FRAGMENT_KINDS.has(node.kind))) el.guard = node.label;
 
     const scope: Scope = { element: el, children: el.children };
 
