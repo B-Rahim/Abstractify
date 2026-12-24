@@ -1,0 +1,85 @@
+title: "System"
+
+customer = person "Customer"
+
+app = rounded "Mobile app" { icon: "device-mobile", tech: "React Native", tags: [client] }
+
+cloud = container "Cloud" {
+  description: "Takes orders, plans the flights and watches them"
+
+  api = rounded "Orders API" { icon: "api", tech: "Go", tags: [service] }
+
+  planner = container "Flight planner" {
+    icon: "map-pin"
+    collapsed: true
+
+    zones = cylinder "No-fly zones"  { tech: "PostGIS", tags: [store] }
+    wind  = rounded  "Wind forecast" { icon: "wind", tags: [service] }
+    route = rounded  "Route search"  { icon: "topology-star-3", tech: "A*", tags: [service] }
+    check = diamond  "Safe to fly?"  { tags: [decision] }
+
+    zones -> route "areas"
+    wind -> route "wind map"
+    route -> check "route"
+  }
+
+  db     = cylinder "Orders"        { icon: "postgresql", tech: "PostgreSQL", tags: [store] }
+  events = queue    "Flight events" { icon: "kafka", tech: "Kafka", tags: [store] }
+
+  api -> db "saves"
+  api -> planner "delivery"
+  events -> api "status"
+}
+
+link = RadioLink "Radio link"
+
+drone = container "Drone" {
+  description: "Carries one parcel of up to 2 kg"
+
+  fc = hexagon "Flight controller" {
+    icon: "cpu"
+    tech: "STM32H7"
+    description: "Keeps the drone level and follows the route"
+    tags: [controller]
+    metadata { owner: "Avionics", loop: "400 Hz" }
+  }
+
+  gps    = rounded "GPS"            { icon: "satellite", tags: [sensor] }
+  camera = rounded "Landing camera" { icon: "camera", tags: [sensor] }
+
+  power = container "Power" {
+    icon: "battery-2"
+    collapsed: true
+
+    batt = rectangle "Battery"         { icon: "battery-2", tech: "6S LiPo", tags: [power] }
+    bms  = rectangle "Battery monitor" { icon: "gauge", tags: [controller] }
+    reg  = rectangle "5 V regulator"   { icon: "bolt", tags: [power] }
+
+    batt -> bms "cells"
+    batt -> reg "22 V"
+  }
+
+  motors = rounded "Motors" { icon: "engine", tech: "4 × BLDC", tags: [actuator] }
+
+  gps -> fc "position"
+  camera -> fc "marker"
+  power.reg -> fc "5 V"
+  fc -> motors "PWM"
+}
+
+customer -> app "orders"
+app -> cloud.api "HTTPS"
+cloud.planner -> link.net "flight plan"
+link.net -> cloud.events "telemetry" { style { stroke-dash: 4 } }
+link.uart <-> drone.fc "UART"
+
+styles {
+  tag client { fill: "#efe7fd", stroke: "#7c4ddb" }
+  tag service { fill: "#e3edff", stroke: "#2f6fe4" }
+  tag store { fill: "#dff5f2", stroke: "#0f9488" }
+  tag controller { fill: "#e2f5e7", stroke: "#22964a" }
+  tag sensor { fill: "#dff3fa", stroke: "#0e8fb8" }
+  tag actuator { fill: "#ffe8d9", stroke: "#d9691e" }
+  tag power { fill: "#fff4d6", stroke: "#c98a00" }
+  tag decision { fill: "#fff4d6", stroke: "#c98a00" }
+}

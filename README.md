@@ -1,8 +1,74 @@
 # Abstractify
 
-Diagrams as code with drill-down, for engineers of every discipline. Write architecture and block diagrams in a small declarative DSL. Agents can write it, `check` explains every mistake, and readers open a single HTML file to drill into each block and follow its connections.
+**Draw it, or write it: the same diagram, as deep as your system goes.**
 
-Status: Milestone 1 in progress (DSL, CLI, layout, viewer). The editor comes in Milestone 2. See [docs/design.md](docs/design.md).
+Abstractify is a diagram editor for engineers of every discipline. Draw blocks and arrows as in draw.io, and every change is kept as short, readable text. Or write the text, by hand or with an AI agent, and get the drawing. Open any block to see what is inside it, and share the whole project as one HTML file that opens in any browser.
+
+![The editor: a drone delivery system, with the shapes on the left, the project's hierarchy below them and the selected block's style on the right](docs/images/editor.png)
+
+## What it does
+
+### Goes as deep as your system
+
+A block can hold a whole diagram. Show its contents in place, fold it away, or open it as a level of its own: what it connects to outside stays visible around it. The bar above the canvas shows where you are and leads into the next level.
+
+![Inside the Cloud block, with the menu that leads into the Flight planner](docs/images/levels.png)
+
+### Text and drawing, always in step
+
+Edit either side and the other follows. The text diffs and reviews like code, and where you put things is kept in a separate file, so moving a block never touches it. `abstract check` explains each mistake with its line and a way to fix it, which is what lets agents write diagrams that work.
+
+![The Cloud level above the text that describes it](docs/images/text.png)
+
+### One file to share
+
+Export the project as a single HTML file. Whoever opens it needs nothing installed, not even a connection: they search, open blocks, follow a part's connections, read its details, or present it step by step.
+
+![The shared page: the flight controller selected, its connections lit up and everything else dimmed](docs/images/reader.png)
+
+### Sequence diagrams
+
+Messages, replies, loops and alternatives, laid out for you in the order they happen. Participants can be any shape.
+
+![A sequence diagram: a customer orders a parcel, a flight is planned and the drone reports its position in a loop](docs/images/sequence.png)
+
+### Class diagrams
+
+Fields and methods with their visibility, every UML relation with its own arrow, and multiplicities.
+
+![A class diagram with an association, a composition, an aggregation and an inheritance](docs/images/classes.png)
+
+### Shapes and icons for any field
+
+Basic, flowchart and UML shapes, searchable icons, and technology logos. Your own pictures too.
+
+![The icon library open beside the diagram](docs/images/icons.png)
+
+### And also
+
+- **Reusable modules** with ports: define a part once, place it many times.
+- **Styles by tag**: colour every sensor or every service in one line.
+- **Automatic layout** that keeps what you placed by hand.
+- **Familiar editing**: snapping, alignment, undo, copy and paste, right-click menus.
+- **Export** as PNG, SVG or HTML.
+- **Light and dark**, for the window and the canvas separately.
+
+## The text
+
+```
+customer = person "Customer"
+
+cloud = container "Cloud" {
+  api = rounded  "Orders API" { icon: "api", tech: "Go" }
+  db  = cylinder "Orders"     { icon: "postgresql", tech: "PostgreSQL" }
+
+  api -> db "saves"
+}
+
+customer -> cloud.api "orders"
+```
+
+The whole language is in the [guide](packages/cli/guide.md), written so that an agent can work from it alone (`abstract guide` prints it). The project in the pictures is in [docs/showcase](docs/showcase).
 
 ## Download
 
@@ -54,7 +120,7 @@ abstract edit corpus/irrigation
 | `packages/editor` | browser editor served by `abstractify serve`; shares the viewer's canvas |
 | `packages/cli` | the `abstract` command (`abstractify` works too) |
 | `corpus/` | benchmark systems in Abstractify, D2 and Mermaid; also the regression suite |
-| `docs/` | design, ADRs, research notes; vocabulary in [GLOSSARY.md](GLOSSARY.md) |
+| `docs/` | design, ADRs, research notes, the project and script behind the pictures above (`showcase/`); vocabulary in [GLOSSARY.md](GLOSSARY.md) |
 
 ## Development
 

@@ -1,0 +1,16 @@
+title: "Modules"
+
+# Defined once, placed wherever a radio is needed.
+module RadioLink "Radio link" {
+  description: "Two-way link between the ground and one drone"
+
+  port net  "Network"
+  port uart "UART"
+
+  gateway = rounded "Ground station" { icon: "antenna", tech: "LTE and 868 MHz" }
+  modem   = rounded "Drone modem"    { icon: "radio", tech: "Nordic nRF9160" }
+
+  net <-> gateway
+  gateway <-> modem "encrypted"
+  modem <-> uart
+}
