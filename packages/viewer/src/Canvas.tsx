@@ -116,12 +116,12 @@ export interface CanvasEditing {
   setSelection(nodeIds: string[]): void;
   toggleCollapse(nodeId: string): void;
   /**
-   * A shape was picked at a quick-add arrow, or the arrow dragged to empty canvas (`at`): add a
-   * part beside the node, of the node's kind or the one picked, connected from it.
+   * A shape was picked at a quick-add arrow: add a part of that kind beside the
+   * node, or where the arrow was dropped (`at`), connected from the node.
    */
   quickAdd(nodeId: string, side: Anchor['side'], opts?: { kind?: string; at?: { x: number; y: number } }): void;
-  /** A quick-add arrow was clicked: show the shape picker there (draw.io). */
-  quickMenu(target: { node: string; side: Anchor['side']; screen: { x: number; y: number } }): void;
+  /** A quick-add arrow was clicked, or dropped on empty canvas (`at`): show the shape picker there. */
+  quickMenu(target: { node: string; side: Anchor['side']; screen: { x: number; y: number }; at?: { x: number; y: number } }): void;
   /** Right-click: on a node, a connection, a loose arrow, or empty canvas (`at` in view coordinates, inside `parent`). */
   contextMenu(target: ContextTarget, screen: { x: number; y: number }): void;
   /** Where the pointer is on the canvas (view coordinates), or undefined once it left: where Paste puts things. */
@@ -941,8 +941,11 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
             toPort = t?.port;
           }
           const quick = quickSideOf(state.fromHandle?.id);
-          // From a quick-add arrow onto empty canvas: a new part there, connected (draw.io).
-          if (!to && quick) return editing.quickAdd(state.fromNode.id, quick, { at: pointer(clientOf(e)) });
+          // From a quick-add arrow onto empty canvas: the shape picker there (Lucidchart).
+          if (!to && quick) {
+            const c = clientOf(e);
+            return editing.quickMenu({ node: state.fromNode.id, side: quick, screen: { x: c.clientX, y: c.clientY }, at: pointer(c) });
+          }
           // Back onto the same node only from one of its points to another: a loop. Let go over its body, nothing was meant.
           const self = to === state.fromNode.id;
           if (self && (quick || (!toAnchor && !toPort) || state.toHandle?.id === state.fromHandle?.id || sameHandle(state.fromHandle?.id, toAnchor, toPort))) return;

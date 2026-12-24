@@ -386,8 +386,8 @@ export function App({ ws }: { ws: Workspace }) {
     [view, current.view, freshPath, ws, file, follow, choices, putInGroup],
   );
 
-  /** The shape picker of a quick-add arrow, from a click on the arrow until something is picked or it is closed. */
-  const [quick, setQuick] = useState<{ node: string; side: 'top' | 'right' | 'bottom' | 'left'; screen: { x: number; y: number } }>();
+  /** The shape picker of a quick-add arrow, from a click on the arrow, or its drop on empty canvas, until something is picked or it is closed. */
+  const [quick, setQuick] = useState<{ node: string; side: 'top' | 'right' | 'bottom' | 'left'; screen: { x: number; y: number }; at?: { x: number; y: number } }>();
   const closeQuick = useCallback(() => setQuick(undefined), []);
 
   /**
@@ -407,7 +407,9 @@ export function App({ ws }: { ws: Workspace }) {
       const label = opts.label ?? choices.find((c) => c.name === kind)?.label ?? (kind === info.kind ? info.kindLabel : kind);
       const parent = parentOf(from);
       const { id, path } = freshPath(parent, label);
-      const spot = opts.at ? { x: Math.round(opts.at.x - n.width / 2), y: Math.round(opts.at.y - n.height / 2) } : quickSpot(view.nodes, n, side);
+      // Dropped: centred there, by its own size if it is of the same kind, or by a new shape's usual one.
+      const [w, h] = kind === info.kind ? [n.width, n.height] : kind === 'container' ? [200, 140] : [140, 50];
+      const spot = opts.at ? { x: Math.round(opts.at.x - w / 2), y: Math.round(opts.at.y - h / 2) } : quickSpot(view.nodes, n, side);
       const facing = ({ left: 'right', right: 'left', top: 'bottom', bottom: 'top' } as const)[side];
       // A subclass points up to its parent: the line runs from the new class (ADR-0026).
       const [a, b] = opts.reverse ? [path, from] : [from, path];
@@ -1567,8 +1569,8 @@ export function App({ ws }: { ws: Workspace }) {
                 shapes={shapeChoices(choices, 'Basic')}
                 same={elementOf(nodeOf(quick.node)?.element)}
                 at={quick}
-                onPick={(kind) => quickAdd(quick.node, quick.side, { kind })}
-                onRelate={(o) => quickAdd(quick.node, quick.side, o)}
+                onPick={(kind) => quickAdd(quick.node, quick.side, { kind, ...(quick.at ? { at: quick.at } : {}) })}
+                onRelate={(o) => quickAdd(quick.node, quick.side, { ...o, ...(quick.at ? { at: quick.at } : {}) })}
                 onClose={closeQuick}
               />
             )}
