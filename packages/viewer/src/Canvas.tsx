@@ -834,6 +834,8 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
         edgeTypes={edgeTypes}
         nodesDraggable={selecting}
         elevateNodesOnSelect={false}
+        // Every height is ours (zOf): otherwise a line to a part in a container is raised by that part's, over its own label.
+        zIndexMode="manual"
         nodesConnectable={selecting}
         connectionMode={ConnectionMode.Loose}
         connectionRadius={8}

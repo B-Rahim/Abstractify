@@ -1,0 +1,1781 @@
+{
+ "version": 2,
+ "views": {
+  "": {
+   "hash": "0bcc970c",
+   "view": {
+    "id": "",
+    "diagram": "system.abs",
+    "title": "",
+    "width": 1000,
+    "height": 954,
+    "nodes": [
+     {
+      "id": "customer",
+      "role": "element",
+      "label": "Customer",
+      "drillable": false,
+      "x": 0,
+      "y": 143,
+      "width": 96,
+      "height": 92,
+      "ports": [],
+      "element": "customer"
+     },
+     {
+      "id": "app",
+      "role": "element",
+      "label": "Mobile app",
+      "drillable": false,
+      "x": 220,
+      "y": 166,
+      "width": 125,
+      "height": 69,
+      "ports": [],
+      "element": "app"
+     },
+     {
+      "id": "cloud",
+      "role": "frame",
+      "label": "Cloud",
+      "drillable": true,
+      "x": 480,
+      "y": -6,
+      "width": 490,
+      "height": 426,
+      "ports": [],
+      "element": "cloud"
+     },
+     {
+      "id": "cloud.api",
+      "role": "element",
+      "label": "Orders API",
+      "drillable": false,
+      "x": 530,
+      "y": 166,
+      "width": 125,
+      "height": 69,
+      "ports": [],
+      "element": "cloud.api",
+      "parent": "cloud"
+     },
+     {
+      "id": "cloud.planner",
+      "role": "block",
+      "label": "Flight planner",
+      "drillable": true,
+      "x": 800,
+      "y": 166,
+      "width": 130,
+      "height": 70,
+      "ports": [],
+      "element": "cloud.planner",
+      "parent": "cloud"
+     },
+     {
+      "id": "cloud.db",
+      "role": "element",
+      "label": "Orders",
+      "drillable": false,
+      "x": 533,
+      "y": 40,
+      "width": 120,
+      "height": 85,
+      "ports": [],
+      "element": "cloud.db",
+      "parent": "cloud"
+     },
+     {
+      "id": "cloud.events",
+      "role": "element",
+      "label": "Flight events",
+      "drillable": false,
+      "x": 533,
+      "y": 320,
+      "width": 120,
+      "height": 69,
+      "ports": [],
+      "element": "cloud.events",
+      "parent": "cloud"
+     },
+     {
+      "id": "link",
+      "role": "block",
+      "label": "Radio link",
+      "drillable": true,
+      "x": 805,
+      "y": 540,
+      "width": 120,
+      "height": 98,
+      "ports": [
+       {
+        "id": "net",
+        "label": "Network",
+        "explicit": true,
+        "side": "bottom",
+        "x": 838,
+        "y": 638,
+        "width": 10,
+        "height": 10
+       },
+       {
+        "id": "uart",
+        "label": "UART",
+        "explicit": true,
+        "side": "bottom",
+        "x": 890,
+        "y": 638,
+        "width": 10,
+        "height": 10
+       }
+      ],
+      "element": "link"
+     },
+     {
+      "id": "drone",
+      "role": "frame",
+      "label": "Drone",
+      "drillable": true,
+      "x": 0,
+      "y": 480,
+      "width": 620,
+      "height": 420,
+      "ports": [],
+      "element": "drone"
+     },
+     {
+      "id": "drone.fc",
+      "role": "element",
+      "label": "Flight controller",
+      "drillable": false,
+      "x": 390,
+      "y": 653,
+      "width": 162,
+      "height": 71,
+      "ports": [],
+      "element": "drone.fc",
+      "parent": "drone"
+     },
+     {
+      "id": "drone.gps",
+      "role": "element",
+      "label": "GPS",
+      "drillable": false,
+      "x": 40,
+      "y": 548,
+      "width": 125,
+      "height": 54,
+      "ports": [],
+      "element": "drone.gps",
+      "parent": "drone"
+     },
+     {
+      "id": "drone.camera",
+      "role": "element",
+      "label": "Landing camera",
+      "drillable": false,
+      "x": 38,
+      "y": 662,
+      "width": 130,
+      "height": 54,
+      "ports": [],
+      "element": "drone.camera",
+      "parent": "drone"
+     },
+     {
+      "id": "drone.power",
+      "role": "block",
+      "label": "Power",
+      "drillable": true,
+      "x": 43,
+      "y": 770,
+      "width": 120,
+      "height": 98,
+      "ports": [
+       {
+        "id": "in:drone.power.reg",
+        "label": "5 V regulator",
+        "explicit": false,
+        "side": "bottom",
+        "x": 98,
+        "y": 868,
+        "width": 10,
+        "height": 10,
+        "inner": "drone.power.reg"
+       }
+      ],
+      "element": "drone.power",
+      "parent": "drone"
+     },
+     {
+      "id": "drone.motors",
+      "role": "element",
+      "label": "Motors",
+      "drillable": false,
+      "x": 409,
+      "y": 790,
+      "width": 125,
+      "height": 69,
+      "ports": [],
+      "element": "drone.motors",
+      "parent": "drone"
+     }
+    ],
+    "edges": [
+     {
+      "id": "cloud.api->cloud.db",
+      "connection": "cloud.api->cloud.db",
+      "source": "cloud.api",
+      "target": "cloud.db",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 593,
+        "y": 166
+       },
+       {
+        "x": 593,
+        "y": 125
+       }
+      ],
+      "label": "saves",
+      "sourceAnchor": {
+       "side": "top",
+       "at": 0.5
+      },
+      "targetAnchor": {
+       "side": "bottom",
+       "at": 0.5
+      },
+      "labelBox": {
+       "x": 573,
+       "y": 138,
+       "width": 41,
+       "height": 16
+      }
+     },
+     {
+      "id": "cloud.api->cloud.planner",
+      "connection": "cloud.api->cloud.planner",
+      "source": "cloud.api",
+      "target": "cloud.planner",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 655,
+        "y": 201
+       },
+       {
+        "x": 800,
+        "y": 201
+       }
+      ],
+      "label": "delivery",
+      "sourceAnchor": {
+       "side": "right",
+       "at": 0.5
+      },
+      "targetAnchor": {
+       "side": "left",
+       "at": 0.5
+      },
+      "labelBox": {
+       "x": 701,
+       "y": 193,
+       "width": 54,
+       "height": 16
+      }
+     },
+     {
+      "id": "cloud.events->cloud.api",
+      "connection": "cloud.events->cloud.api",
+      "source": "cloud.events",
+      "target": "cloud.api",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 593,
+        "y": 320
+       },
+       {
+        "x": 593,
+        "y": 235
+       }
+      ],
+      "label": "status",
+      "sourceAnchor": {
+       "side": "top",
+       "at": 0.5
+      },
+      "targetAnchor": {
+       "side": "bottom",
+       "at": 0.5
+      },
+      "labelBox": {
+       "x": 570,
+       "y": 270,
+       "width": 47,
+       "height": 16
+      }
+     },
+     {
+      "id": "drone.gps->drone.fc",
+      "connection": "drone.gps->drone.fc",
+      "source": "drone.gps",
+      "target": "drone.fc",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 165,
+        "y": 575
+       },
+       {
+        "x": 447,
+        "y": 575
+       },
+       {
+        "x": 447,
+        "y": 653
+       }
+      ],
+      "label": "position",
+      "sourceAnchor": {
+       "side": "right",
+       "at": 0.5
+      },
+      "targetAnchor": {
+       "side": "top",
+       "at": 0.35
+      },
+      "labelBox": {
+       "x": 279,
+       "y": 567,
+       "width": 54,
+       "height": 16
+      }
+     },
+     {
+      "id": "drone.camera->drone.fc",
+      "connection": "drone.camera->drone.fc",
+      "source": "drone.camera",
+      "target": "drone.fc",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 168,
+        "y": 689
+       },
+       {
+        "x": 390,
+        "y": 689
+       }
+      ],
+      "label": "marker",
+      "sourceAnchor": {
+       "side": "right",
+       "at": 0.5
+      },
+      "targetAnchor": {
+       "side": "left",
+       "at": 0.5
+      },
+      "labelBox": {
+       "x": 256,
+       "y": 681,
+       "width": 47,
+       "height": 16
+      }
+     },
+     {
+      "id": "drone.power.reg->drone.fc",
+      "connection": "drone.power.reg->drone.fc",
+      "source": "drone.power",
+      "target": "drone.fc",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 103,
+        "y": 868
+       },
+       {
+        "x": 103,
+        "y": 880
+       },
+       {
+        "x": 397,
+        "y": 880
+       },
+       {
+        "x": 397,
+        "y": 736
+       },
+       {
+        "x": 431,
+        "y": 736
+       },
+       {
+        "x": 431,
+        "y": 724
+       }
+      ],
+      "sourcePort": "in:drone.power.reg",
+      "label": "5 V",
+      "targetAnchor": {
+       "side": "bottom",
+       "at": 0.25
+      },
+      "labelBox": {
+       "x": 237,
+       "y": 872,
+       "width": 27,
+       "height": 16
+      }
+     },
+     {
+      "id": "drone.fc->drone.motors",
+      "connection": "drone.fc->drone.motors",
+      "source": "drone.fc",
+      "target": "drone.motors",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 471,
+        "y": 724
+       },
+       {
+        "x": 471,
+        "y": 790
+       }
+      ],
+      "label": "PWM",
+      "sourceAnchor": {
+       "side": "bottom",
+       "at": 0.5
+      },
+      "targetAnchor": {
+       "side": "top",
+       "at": 0.5
+      },
+      "labelBox": {
+       "x": 456,
+       "y": 749,
+       "width": 31,
+       "height": 16
+      }
+     },
+     {
+      "id": "customer->app",
+      "connection": "customer->app",
+      "source": "customer",
+      "target": "app",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 96,
+        "y": 200
+       },
+       {
+        "x": 220,
+        "y": 200
+       }
+      ],
+      "label": "orders",
+      "sourceAnchor": {
+       "side": "right",
+       "at": 0.62
+      },
+      "targetAnchor": {
+       "side": "left",
+       "at": 0.5
+      },
+      "labelBox": {
+       "x": 135,
+       "y": 192,
+       "width": 47,
+       "height": 16
+      }
+     },
+     {
+      "id": "app->cloud.api",
+      "connection": "app->cloud.api",
+      "source": "app",
+      "target": "cloud.api",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 345,
+        "y": 201
+       },
+       {
+        "x": 530,
+        "y": 201
+       }
+      ],
+      "label": "HTTPS",
+      "sourceAnchor": {
+       "side": "right",
+       "at": 0.5
+      },
+      "targetAnchor": {
+       "side": "left",
+       "at": 0.5
+      },
+      "labelBox": {
+       "x": 416,
+       "y": 193,
+       "width": 44,
+       "height": 16
+      }
+     },
+     {
+      "id": "cloud.planner->link.net",
+      "connection": "cloud.planner->link.net",
+      "source": "cloud.planner",
+      "target": "link",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 930,
+        "y": 201
+       },
+       {
+        "x": 942,
+        "y": 201
+       },
+       {
+        "x": 942,
+        "y": 650
+       },
+       {
+        "x": 843,
+        "y": 650
+       },
+       {
+        "x": 843,
+        "y": 638
+       }
+      ],
+      "targetPort": "net",
+      "label": "flight plan",
+      "sourceAnchor": {
+       "side": "right",
+       "at": 0.5
+      },
+      "labelBox": {
+       "x": 909,
+       "y": 418,
+       "width": 67,
+       "height": 16
+      }
+     },
+     {
+      "id": "link.net->cloud.events",
+      "connection": "link.net->cloud.events",
+      "source": "link",
+      "target": "cloud.events",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 843,
+        "y": 638
+       },
+       {
+        "x": 843,
+        "y": 650
+       },
+       {
+        "x": 793,
+        "y": 650
+       },
+       {
+        "x": 793,
+        "y": 355
+       },
+       {
+        "x": 653,
+        "y": 355
+       }
+      ],
+      "sourcePort": "net",
+      "label": "telemetry",
+      "targetAnchor": {
+       "side": "right",
+       "at": 0.5
+      },
+      "labelBox": {
+       "x": 762,
+       "y": 495,
+       "width": 63,
+       "height": 16
+      }
+     },
+     {
+      "id": "link.uart<->drone.fc",
+      "connection": "link.uart<->drone.fc",
+      "source": "link",
+      "target": "drone.fc",
+      "direction": "both",
+      "points": [
+       {
+        "x": 895,
+        "y": 638
+       },
+       {
+        "x": 895,
+        "y": 669.5
+       },
+       {
+        "x": 564,
+        "y": 669.5
+       },
+       {
+        "x": 564,
+        "y": 689
+       },
+       {
+        "x": 552,
+        "y": 689
+       }
+      ],
+      "sourcePort": "uart",
+      "label": "UART",
+      "targetAnchor": {
+       "side": "right",
+       "at": 0.5
+      },
+      "labelBox": {
+       "x": 711,
+       "y": 662,
+       "width": 38,
+       "height": 16
+      }
+     }
+    ],
+    "x": -24,
+    "y": -30
+   },
+   "pinned": [
+    "customer",
+    "app",
+    "cloud",
+    "cloud.events",
+    "cloud.api",
+    "cloud.db",
+    "cloud.planner",
+    "link",
+    "drone",
+    "drone.gps",
+    "drone.camera",
+    "drone.power",
+    "drone.fc",
+    "drone.motors"
+   ],
+   "sized": [
+    "cloud",
+    "drone"
+   ]
+  },
+  "cloud": {
+   "hash": "60b308f6",
+   "view": {
+    "id": "cloud",
+    "diagram": "system.abs",
+    "title": "Cloud",
+    "width": 984,
+    "height": 488,
+    "nodes": [
+     {
+      "id": "cloud",
+      "role": "frame",
+      "label": "Cloud",
+      "drillable": true,
+      "x": 190,
+      "y": 0,
+      "width": 540,
+      "height": 440,
+      "ports": [],
+      "element": "cloud"
+     },
+     {
+      "id": "cloud.api",
+      "role": "element",
+      "label": "Orders API",
+      "drillable": false,
+      "x": 260,
+      "y": 176,
+      "width": 125,
+      "height": 69,
+      "ports": [],
+      "element": "cloud.api",
+      "parent": "cloud"
+     },
+     {
+      "id": "cloud.planner",
+      "role": "block",
+      "label": "Flight planner",
+      "drillable": true,
+      "x": 540,
+      "y": 176,
+      "width": 130,
+      "height": 70,
+      "ports": [],
+      "element": "cloud.planner",
+      "parent": "cloud"
+     },
+     {
+      "id": "cloud.db",
+      "role": "element",
+      "label": "Orders",
+      "drillable": false,
+      "x": 263,
+      "y": 50,
+      "width": 120,
+      "height": 85,
+      "ports": [],
+      "element": "cloud.db",
+      "parent": "cloud"
+     },
+     {
+      "id": "cloud.events",
+      "role": "element",
+      "label": "Flight events",
+      "drillable": false,
+      "x": 263,
+      "y": 330,
+      "width": 120,
+      "height": 69,
+      "ports": [],
+      "element": "cloud.events",
+      "parent": "cloud"
+     },
+     {
+      "id": "stub:app",
+      "role": "stub",
+      "label": "Mobile app",
+      "drillable": false,
+      "x": 0,
+      "y": 197,
+      "width": 82,
+      "height": 28,
+      "ports": [],
+      "element": "app"
+     },
+     {
+      "id": "stub:link.net",
+      "role": "stub",
+      "label": "Radio link · Network",
+      "drillable": false,
+      "x": 800,
+      "y": 350,
+      "width": 136,
+      "height": 28,
+      "ports": [],
+      "element": "link"
+     }
+    ],
+    "edges": [
+     {
+      "id": "cloud.api->cloud.db",
+      "connection": "cloud.api->cloud.db",
+      "source": "cloud.api",
+      "target": "cloud.db",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 323,
+        "y": 176
+       },
+       {
+        "x": 323,
+        "y": 135
+       }
+      ],
+      "label": "saves",
+      "sourceAnchor": {
+       "side": "top",
+       "at": 0.5
+      },
+      "targetAnchor": {
+       "side": "bottom",
+       "at": 0.5
+      },
+      "labelBox": {
+       "x": 303,
+       "y": 148,
+       "width": 41,
+       "height": 16
+      }
+     },
+     {
+      "id": "cloud.api->cloud.planner",
+      "connection": "cloud.api->cloud.planner",
+      "source": "cloud.api",
+      "target": "cloud.planner",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 385,
+        "y": 211
+       },
+       {
+        "x": 540,
+        "y": 211
+       }
+      ],
+      "label": "delivery",
+      "sourceAnchor": {
+       "side": "right",
+       "at": 0.5
+      },
+      "targetAnchor": {
+       "side": "left",
+       "at": 0.5
+      },
+      "labelBox": {
+       "x": 436,
+       "y": 203,
+       "width": 54,
+       "height": 16
+      }
+     },
+     {
+      "id": "cloud.events->cloud.api",
+      "connection": "cloud.events->cloud.api",
+      "source": "cloud.events",
+      "target": "cloud.api",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 323,
+        "y": 330
+       },
+       {
+        "x": 323,
+        "y": 245
+       }
+      ],
+      "label": "status",
+      "sourceAnchor": {
+       "side": "top",
+       "at": 0.5
+      },
+      "targetAnchor": {
+       "side": "bottom",
+       "at": 0.5
+      },
+      "labelBox": {
+       "x": 300,
+       "y": 280,
+       "width": 47,
+       "height": 16
+      }
+     },
+     {
+      "id": "app->cloud.api",
+      "connection": "app->cloud.api",
+      "source": "stub:app",
+      "target": "cloud.api",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 82,
+        "y": 211
+       },
+       {
+        "x": 260,
+        "y": 211
+       }
+      ],
+      "label": "HTTPS",
+      "sourceAnchor": {
+       "side": "right",
+       "at": 0.5
+      },
+      "targetAnchor": {
+       "side": "left",
+       "at": 0.5
+      },
+      "labelBox": {
+       "x": 149,
+       "y": 203,
+       "width": 44,
+       "height": 16
+      }
+     },
+     {
+      "id": "cloud.planner->link.net",
+      "connection": "cloud.planner->link.net",
+      "source": "cloud.planner",
+      "target": "stub:link.net",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 670,
+        "y": 211
+       },
+       {
+        "x": 682,
+        "y": 211
+       },
+       {
+        "x": 682,
+        "y": 338
+       },
+       {
+        "x": 868,
+        "y": 338
+       },
+       {
+        "x": 868,
+        "y": 350
+       }
+      ],
+      "label": "flight plan",
+      "sourceAnchor": {
+       "side": "right",
+       "at": 0.5
+      },
+      "targetAnchor": {
+       "side": "top",
+       "at": 0.5
+      },
+      "labelBox": {
+       "x": 742,
+       "y": 330,
+       "width": 67,
+       "height": 16
+      }
+     },
+     {
+      "id": "link.net->cloud.events",
+      "connection": "link.net->cloud.events",
+      "source": "stub:link.net",
+      "target": "cloud.events",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 800,
+        "y": 364
+       },
+       {
+        "x": 383,
+        "y": 364
+       }
+      ],
+      "label": "telemetry",
+      "sourceAnchor": {
+       "side": "left",
+       "at": 0.5
+      },
+      "targetAnchor": {
+       "side": "right",
+       "at": 0.5
+      },
+      "labelBox": {
+       "x": 560,
+       "y": 356,
+       "width": 63,
+       "height": 16
+      }
+     }
+    ],
+    "x": -24,
+    "y": -24
+   },
+   "pinned": [
+    "stub:app",
+    "cloud",
+    "cloud.db",
+    "cloud.api",
+    "cloud.events",
+    "cloud.planner",
+    "stub:link.net"
+   ],
+   "sized": [
+    "cloud"
+   ]
+  },
+  "cloud.planner": {
+   "hash": "35a6b615",
+   "view": {
+    "id": "cloud.planner",
+    "diagram": "system.abs",
+    "title": "Flight planner",
+    "width": 357,
+    "height": 822,
+    "nodes": [
+     {
+      "id": "cloud.planner",
+      "role": "frame",
+      "label": "Flight planner",
+      "drillable": true,
+      "x": 24,
+      "y": 208,
+      "width": 309,
+      "height": 418,
+      "ports": [],
+      "element": "cloud.planner"
+     },
+     {
+      "id": "cloud.planner.zones",
+      "role": "element",
+      "label": "No-fly zones",
+      "drillable": false,
+      "x": 191,
+      "y": 254,
+      "width": 120,
+      "height": 85,
+      "ports": [],
+      "element": "cloud.planner.zones",
+      "parent": "cloud.planner"
+     },
+     {
+      "id": "cloud.planner.wind",
+      "role": "element",
+      "label": "Wind forecast",
+      "drillable": false,
+      "x": 46,
+      "y": 285,
+      "width": 125,
+      "height": 54,
+      "ports": [],
+      "element": "cloud.planner.wind",
+      "parent": "cloud.planner"
+     },
+     {
+      "id": "cloud.planner.route",
+      "role": "element",
+      "label": "Route search",
+      "drillable": false,
+      "x": 67,
+      "y": 395,
+      "width": 125,
+      "height": 69,
+      "ports": [],
+      "element": "cloud.planner.route",
+      "parent": "cloud.planner"
+     },
+     {
+      "id": "cloud.planner.check",
+      "role": "element",
+      "label": "Safe to fly?",
+      "drillable": false,
+      "x": 56,
+      "y": 520,
+      "width": 146,
+      "height": 84,
+      "ports": [],
+      "element": "cloud.planner.check",
+      "parent": "cloud.planner"
+     },
+     {
+      "id": "stub:cloud.api",
+      "role": "stub",
+      "label": "Orders API",
+      "drillable": false,
+      "x": 134,
+      "y": 24,
+      "width": 90,
+      "height": 40,
+      "ports": [],
+      "element": "cloud.api",
+      "context": "Cloud"
+     },
+     {
+      "id": "stub:link.net",
+      "role": "stub",
+      "label": "Radio link · Network",
+      "drillable": false,
+      "x": 111,
+      "y": 770,
+      "width": 136,
+      "height": 28,
+      "ports": [],
+      "element": "link"
+     }
+    ],
+    "edges": [
+     {
+      "id": "cloud.planner.zones->cloud.planner.route",
+      "connection": "cloud.planner.zones->cloud.planner.route",
+      "source": "cloud.planner.zones",
+      "target": "cloud.planner.route",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 251,
+        "y": 339
+       },
+       {
+        "x": 251,
+        "y": 385
+       },
+       {
+        "x": 150,
+        "y": 385
+       },
+       {
+        "x": 150,
+        "y": 395
+       }
+      ],
+      "label": "areas",
+      "labelBox": {
+       "x": 254,
+       "y": 359,
+       "width": 41,
+       "height": 16
+      }
+     },
+     {
+      "id": "cloud.planner.wind->cloud.planner.route",
+      "connection": "cloud.planner.wind->cloud.planner.route",
+      "source": "cloud.planner.wind",
+      "target": "cloud.planner.route",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 109,
+        "y": 339
+       },
+       {
+        "x": 109,
+        "y": 395
+       }
+      ],
+      "label": "wind map",
+      "labelBox": {
+       "x": 53,
+       "y": 359,
+       "width": 54,
+       "height": 16
+      }
+     },
+     {
+      "id": "cloud.planner.route->cloud.planner.check",
+      "connection": "cloud.planner.route->cloud.planner.check",
+      "source": "cloud.planner.route",
+      "target": "cloud.planner.check",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 129,
+        "y": 464
+       },
+       {
+        "x": 129,
+        "y": 520
+       }
+      ],
+      "label": "route",
+      "labelBox": {
+       "x": 86,
+       "y": 484,
+       "width": 41,
+       "height": 16
+      }
+     },
+     {
+      "id": "cloud.api->cloud.planner",
+      "connection": "cloud.api->cloud.planner",
+      "source": "stub:cloud.api",
+      "target": "cloud.planner",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 179,
+        "y": 64
+       },
+       {
+        "x": 179,
+        "y": 208
+       }
+      ],
+      "label": "delivery",
+      "labelBox": {
+       "x": 123,
+       "y": 128,
+       "width": 54,
+       "height": 16
+      }
+     },
+     {
+      "id": "cloud.planner->link.net",
+      "connection": "cloud.planner->link.net",
+      "source": "cloud.planner",
+      "target": "stub:link.net",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 179,
+        "y": 626
+       },
+       {
+        "x": 179,
+        "y": 770
+       }
+      ],
+      "label": "flight plan",
+      "labelBox": {
+       "x": 110,
+       "y": 690,
+       "width": 67,
+       "height": 16
+      }
+     }
+    ]
+   }
+  },
+  "link": {
+   "hash": "0f2d2411",
+   "view": {
+    "id": "link",
+    "diagram": "system.abs",
+    "title": "Radio link",
+    "width": 224,
+    "height": 384,
+    "nodes": [
+     {
+      "id": "link",
+      "role": "frame",
+      "label": "Radio link",
+      "drillable": true,
+      "x": 24,
+      "y": 48,
+      "width": 176,
+      "height": 288,
+      "ports": [
+       {
+        "id": "net",
+        "label": "Network",
+        "explicit": true,
+        "side": "top",
+        "x": 108,
+        "y": 38,
+        "width": 10,
+        "height": 10
+       },
+       {
+        "id": "uart",
+        "label": "UART",
+        "explicit": true,
+        "side": "bottom",
+        "x": 108,
+        "y": 336,
+        "width": 10,
+        "height": 10
+       }
+      ],
+      "element": "link"
+     },
+     {
+      "id": "link.gateway",
+      "role": "element",
+      "label": "Ground station",
+      "drillable": false,
+      "x": 48,
+      "y": 107,
+      "width": 130,
+      "height": 69,
+      "ports": [],
+      "element": "link.gateway",
+      "parent": "link"
+     },
+     {
+      "id": "link.modem",
+      "role": "element",
+      "label": "Drone modem",
+      "drillable": false,
+      "x": 51,
+      "y": 232,
+      "width": 125,
+      "height": 69,
+      "ports": [],
+      "element": "link.modem",
+      "parent": "link"
+     }
+    ],
+    "edges": [
+     {
+      "id": "link.net<->link.gateway",
+      "connection": "link.net<->link.gateway",
+      "source": "link",
+      "target": "link.gateway",
+      "direction": "both",
+      "points": [
+       {
+        "x": 113,
+        "y": 38
+       },
+       {
+        "x": 113,
+        "y": 107
+       }
+      ],
+      "sourcePort": "net"
+     },
+     {
+      "id": "link.gateway<->link.modem",
+      "connection": "link.gateway<->link.modem",
+      "source": "link.gateway",
+      "target": "link.modem",
+      "direction": "both",
+      "points": [
+       {
+        "x": 113,
+        "y": 176
+       },
+       {
+        "x": 113,
+        "y": 232
+       }
+      ],
+      "label": "encrypted",
+      "labelBox": {
+       "x": 46,
+       "y": 196,
+       "width": 65,
+       "height": 16
+      }
+     },
+     {
+      "id": "link.modem<->link.uart",
+      "connection": "link.modem<->link.uart",
+      "source": "link.modem",
+      "target": "link",
+      "direction": "both",
+      "points": [
+       {
+        "x": 113,
+        "y": 301
+       },
+       {
+        "x": 113,
+        "y": 346
+       }
+      ],
+      "targetPort": "uart"
+     }
+    ]
+   }
+  },
+  "drone": {
+   "hash": "0afa7551",
+   "view": {
+    "id": "drone",
+    "diagram": "system.abs",
+    "title": "Drone",
+    "width": 508,
+    "height": 663,
+    "nodes": [
+     {
+      "id": "drone",
+      "role": "frame",
+      "label": "Drone",
+      "drillable": true,
+      "x": 24,
+      "y": 201,
+      "width": 460,
+      "height": 438,
+      "ports": [],
+      "element": "drone"
+     },
+     {
+      "id": "drone.fc",
+      "role": "element",
+      "label": "Flight controller",
+      "drillable": false,
+      "x": 111,
+      "y": 421,
+      "width": 162,
+      "height": 71,
+      "ports": [],
+      "element": "drone.fc",
+      "parent": "drone"
+     },
+     {
+      "id": "drone.gps",
+      "role": "element",
+      "label": "GPS",
+      "drillable": false,
+      "x": 187,
+      "y": 291,
+      "width": 125,
+      "height": 54,
+      "ports": [],
+      "element": "drone.gps",
+      "parent": "drone"
+     },
+     {
+      "id": "drone.camera",
+      "role": "element",
+      "label": "Landing camera",
+      "drillable": false,
+      "x": 332,
+      "y": 291,
+      "width": 130,
+      "height": 54,
+      "ports": [],
+      "element": "drone.camera",
+      "parent": "drone"
+     },
+     {
+      "id": "drone.power",
+      "role": "block",
+      "label": "Power",
+      "drillable": true,
+      "x": 46,
+      "y": 247,
+      "width": 120,
+      "height": 98,
+      "ports": [
+       {
+        "id": "in:drone.power.reg",
+        "label": "5 V regulator",
+        "explicit": false,
+        "side": "bottom",
+        "x": 101,
+        "y": 345,
+        "width": 10,
+        "height": 10,
+        "inner": "drone.power.reg"
+       }
+      ],
+      "element": "drone.power",
+      "parent": "drone"
+     },
+     {
+      "id": "drone.motors",
+      "role": "element",
+      "label": "Motors",
+      "drillable": false,
+      "x": 130,
+      "y": 548,
+      "width": 125,
+      "height": 69,
+      "ports": [],
+      "element": "drone.motors",
+      "parent": "drone"
+     },
+     {
+      "id": "stub:link.uart",
+      "role": "stub",
+      "label": "Radio link · UART",
+      "drillable": false,
+      "x": 117,
+      "y": 24,
+      "width": 119,
+      "height": 28,
+      "ports": [],
+      "element": "link"
+     }
+    ],
+    "edges": [
+     {
+      "id": "drone.gps->drone.fc",
+      "connection": "drone.gps->drone.fc",
+      "source": "drone.gps",
+      "target": "drone.fc",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 250,
+        "y": 345
+       },
+       {
+        "x": 250,
+        "y": 401
+       },
+       {
+        "x": 208,
+        "y": 401
+       },
+       {
+        "x": 208,
+        "y": 421
+       }
+      ],
+      "label": "position",
+      "labelBox": {
+       "x": 194,
+       "y": 375,
+       "width": 54,
+       "height": 16
+      }
+     },
+     {
+      "id": "drone.camera->drone.fc",
+      "connection": "drone.camera->drone.fc",
+      "source": "drone.camera",
+      "target": "drone.fc",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 397,
+        "y": 345
+       },
+       {
+        "x": 397,
+        "y": 411
+       },
+       {
+        "x": 241,
+        "y": 411
+       },
+       {
+        "x": 241,
+        "y": 421
+       }
+      ],
+      "label": "marker",
+      "labelBox": {
+       "x": 348,
+       "y": 375,
+       "width": 47,
+       "height": 16
+      }
+     },
+     {
+      "id": "drone.power.reg->drone.fc",
+      "connection": "drone.power.reg->drone.fc",
+      "source": "drone.power",
+      "target": "drone.fc",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 106,
+        "y": 355
+       },
+       {
+        "x": 106,
+        "y": 401
+       },
+       {
+        "x": 144,
+        "y": 401
+       },
+       {
+        "x": 144,
+        "y": 421
+       }
+      ],
+      "sourcePort": "in:drone.power.reg",
+      "label": "5 V",
+      "labelBox": {
+       "x": 77,
+       "y": 375,
+       "width": 27,
+       "height": 16
+      }
+     },
+     {
+      "id": "drone.fc->drone.motors",
+      "connection": "drone.fc->drone.motors",
+      "source": "drone.fc",
+      "target": "drone.motors",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 192,
+        "y": 492
+       },
+       {
+        "x": 192,
+        "y": 548
+       }
+      ],
+      "label": "PWM",
+      "labelBox": {
+       "x": 159,
+       "y": 512,
+       "width": 31,
+       "height": 16
+      }
+     },
+     {
+      "id": "link.uart<->drone.fc",
+      "connection": "link.uart<->drone.fc",
+      "source": "stub:link.uart",
+      "target": "drone.fc",
+      "direction": "both",
+      "points": [
+       {
+        "x": 176,
+        "y": 52
+       },
+       {
+        "x": 176,
+        "y": 421
+       }
+      ],
+      "label": "UART",
+      "labelBox": {
+       "x": 136,
+       "y": 116,
+       "width": 38,
+       "height": 16
+      }
+     }
+    ]
+   }
+  },
+  "drone.power": {
+   "hash": "7386517a",
+   "view": {
+    "id": "drone.power",
+    "diagram": "system.abs",
+    "title": "Power",
+    "width": 370,
+    "height": 484,
+    "nodes": [
+     {
+      "id": "drone.power",
+      "role": "frame",
+      "label": "Power",
+      "drillable": true,
+      "x": 24,
+      "y": 24,
+      "width": 322,
+      "height": 247,
+      "ports": [],
+      "element": "drone.power"
+     },
+     {
+      "id": "drone.power.batt",
+      "role": "element",
+      "label": "Battery",
+      "drillable": false,
+      "x": 75,
+      "y": 70,
+      "width": 120,
+      "height": 69,
+      "ports": [],
+      "element": "drone.power.batt",
+      "parent": "drone.power"
+     },
+     {
+      "id": "drone.power.bms",
+      "role": "element",
+      "label": "Battery monitor",
+      "drillable": false,
+      "x": 46,
+      "y": 195,
+      "width": 137,
+      "height": 54,
+      "ports": [],
+      "element": "drone.power.bms",
+      "parent": "drone.power"
+     },
+     {
+      "id": "drone.power.reg",
+      "role": "element",
+      "label": "5 V regulator",
+      "drillable": false,
+      "x": 203,
+      "y": 195,
+      "width": 121,
+      "height": 54,
+      "ports": [],
+      "element": "drone.power.reg",
+      "parent": "drone.power"
+     },
+     {
+      "id": "stub:drone.fc",
+      "role": "stub",
+      "label": "Flight controller",
+      "drillable": false,
+      "x": 204,
+      "y": 420,
+      "width": 119,
+      "height": 40,
+      "ports": [],
+      "element": "drone.fc",
+      "context": "Drone"
+     }
+    ],
+    "edges": [
+     {
+      "id": "drone.power.batt->drone.power.bms",
+      "connection": "drone.power.batt->drone.power.bms",
+      "source": "drone.power.batt",
+      "target": "drone.power.bms",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 115,
+        "y": 139
+       },
+       {
+        "x": 115,
+        "y": 195
+       }
+      ],
+      "label": "cells",
+      "labelBox": {
+       "x": 77,
+       "y": 159,
+       "width": 36,
+       "height": 16
+      }
+     },
+     {
+      "id": "drone.power.batt->drone.power.reg",
+      "connection": "drone.power.batt->drone.power.reg",
+      "source": "drone.power.batt",
+      "target": "drone.power.reg",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 155,
+        "y": 139
+       },
+       {
+        "x": 155,
+        "y": 149
+       },
+       {
+        "x": 264,
+        "y": 149
+       },
+       {
+        "x": 264,
+        "y": 195
+       }
+      ],
+      "label": "22 V",
+      "labelBox": {
+       "x": 267,
+       "y": 159,
+       "width": 34,
+       "height": 16
+      }
+     },
+     {
+      "id": "drone.power.reg->drone.fc",
+      "connection": "drone.power.reg->drone.fc",
+      "source": "drone.power.reg",
+      "target": "stub:drone.fc",
+      "direction": "forward",
+      "points": [
+       {
+        "x": 264,
+        "y": 249
+       },
+       {
+        "x": 264,
+        "y": 420
+       }
+      ],
+      "label": "5 V",
+      "labelBox": {
+       "x": 235,
+       "y": 340,
+       "width": 27,
+       "height": 16
+      }
+     }
+    ]
+   }
+  }
+ }
+}

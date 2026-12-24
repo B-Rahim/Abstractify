@@ -1,0 +1,31 @@
+title: "Order classes"
+page: class
+
+customer = class "Customer" {
+  fields: ["-name: string", "-address: Address"]
+  methods: ["+order(p: Parcel): Order"]
+}
+
+order = class "Order" {
+  fields: ["-number: int", "-placed: Date"]
+  methods: ["+track(): Position", "+cancel()"]
+  style { fill: "#e3edff", stroke: "#2f6fe4" }
+}
+
+parcel = class "Parcel" { fields: ["-weight: kg", "#fragile: bool"] }
+
+flight = class "Flight" {
+  stereotype: "abstract"
+  fields: ["#route: Point[]"]
+  methods: ["+start()", "{abstract} +land(): bool"]
+  style { fill: "#e2f5e7", stroke: "#22964a" }
+}
+
+doorstep = class "DoorstepFlight" { methods: ["+land(): bool"] }
+locker   = class "LockerFlight"   { fields: ["-lockerId: string"], methods: ["+land(): bool"] }
+
+customer -> order "places" { relation: association, from-label: "1", to-label: "0..*" }
+order -> parcel { relation: composition, from-label: "1", to-label: "1..3" }
+order -> flight "flown by" { relation: aggregation, from-label: "1", to-label: "1..*" }
+doorstep -> flight { relation: inheritance }
+locker -> flight { relation: inheritance }
