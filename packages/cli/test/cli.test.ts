@@ -76,4 +76,17 @@ describe('guide', () => {
   it('is available to agents', () => {
     expect(guideText()).toMatch(/^# /);
   });
+
+  it('names the command every installation has: on Windows `abstractify` is the icon', () => {
+    expect(guideText()).not.toMatch(/abstractify (check|fmt|view|export|guide|edit|serve)\b/);
+  });
+
+  it('has a code base example that passes the check', () => {
+    const example = /## Document a code base[\s\S]*?```\r?\n([\s\S]*?)```/.exec(guideText())![1]!;
+    const dir = mkdtempSync(join(tmpdir(), 'abs-guide-'));
+    writeFileSync(join(dir, 'main.abs'), example);
+    const project = loadProject(dir);
+    expect(project.diagnostics).toEqual([]);
+    expect(project.diagrams[0]!.elements.map((e) => e.id)).toContain('shop');
+  });
 });

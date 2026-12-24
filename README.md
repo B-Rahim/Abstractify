@@ -117,7 +117,7 @@ abstract edit corpus/irrigation
 | `packages/core` | Langium grammar, model builder, checker, formatter. Headless. |
 | `packages/layout` | views per container, ELK layout, layout sidecar, viewer bundle |
 | `packages/viewer` | React + React Flow viewer, built into one HTML file |
-| `packages/editor` | browser editor served by `abstractify serve`; shares the viewer's canvas |
+| `packages/editor` | browser editor served by `abstract serve`; shares the viewer's canvas |
 | `packages/cli` | the `abstract` command (`abstractify` works too) |
 | `corpus/` | benchmark systems in Abstractify, D2 and Mermaid; also the regression suite |
 | `docs/` | design, ADRs, research notes, the project and script behind the pictures above (`showcase/`); vocabulary in [GLOSSARY.md](GLOSSARY.md) |

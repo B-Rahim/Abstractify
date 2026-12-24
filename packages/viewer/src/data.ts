@@ -8,7 +8,7 @@ export async function loadBundle(): Promise<ViewerBundle> {
   const raw = el?.textContent?.trim() ?? '';
   if (raw && !raw.startsWith('__ABSTRACTIFY')) return JSON.parse(raw) as ViewerBundle;
   const res = await fetch('/dev-bundle.json');
-  if (!res.ok) throw new Error('No diagram data in this page. Export it with `abstractify export`.');
+  if (!res.ok) throw new Error('No diagram data in this page. Export it with `abstract export`.');
   return (await res.json()) as ViewerBundle;
 }
 
