@@ -21,6 +21,15 @@ describe('sequence diagrams', () => {
     expect(bad.diagnostics.map(formatDiagnostic)).toEqual([expect.stringContaining('unknown page type `sequense`. Did you mean `sequence`?')]);
   });
 
+  it('gives an icon as participant room for its picture over its name', async () => {
+    const head = async (kind: string) => {
+      const { views } = await layoutDiagram(build(`s = sequence "S" {\n  a = ${kind} "A"\n}\n`).diagrams[0]!, undefined);
+      return views.find((x) => x.id === 's')!.nodes.find((n) => n.id === 's.a')!.lifeline!.head;
+    };
+    expect(await head('icon')).toBe(await head('actor'));
+    expect(await head('icon')).toBeGreaterThan(await head('rectangle'));
+  });
+
   it('shows a frame dropped on a sequence with no participants yet', async () => {
     const p = build('s = sequence "S" {\n  f = loop "again" {}\n}\n');
     const { views } = await layoutDiagram(p.diagrams[0]!, undefined);

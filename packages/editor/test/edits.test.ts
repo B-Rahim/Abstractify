@@ -38,16 +38,18 @@ describe('palettes and the Kind list', () => {
     expect([...inPalettes].sort()).toEqual(shapeChoices(all).map((c) => c.name).sort());
   });
 
-  it('offers the sequence shapes only in a sequence, and UML first on a class page', () => {
+  it('offers the same sections everywhere, none for sequences, and UML first on a class page', () => {
     const names = (page: 'general' | 'class' | 'sequence') => pagePalettes(all, page).map((p) => p.name);
     expect(names('general')).toEqual(['Basic', 'Advanced', 'UML']);
     expect(names('class')).toEqual(['UML', 'Basic', 'Advanced']);
-    expect(names('sequence')).toEqual(['Sequence']);
+    expect(pagePalettes(all, 'sequence')).toEqual(pagePalettes(all, 'general'));
   });
 
   it('offers only shapes for a kind, each once, and the current kind when it is something else', () => {
     const shapesOnly = kindGroups(all, { name: 'rectangle', label: 'Rectangle' });
-    expect(shapesOnly.map((g) => g.label)).toEqual(['Basic', 'Advanced', 'UML', 'Sequence']);
+    expect(shapesOnly.map((g) => g.label)).toEqual(['Basic', 'Advanced', 'UML']);
+    // A frame of a sequence can still be made another one.
+    expect(kindGroups(all, { name: 'loop', label: 'Loop' }).find((g) => g.label === 'Sequence')!.kinds.map((k) => k.name)).toContain('alt');
     const names = shapesOnly.flatMap((g) => g.kinds.map((k) => k.name));
     expect(new Set(names).size).toBe(names.length);
     expect(names.some((n) => all.find((c) => c.name === n)?.group !== 'shape')).toBe(false);

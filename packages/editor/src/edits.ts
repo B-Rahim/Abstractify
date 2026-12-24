@@ -106,12 +106,11 @@ export function palettes(choices: KindChoice[]): { name: string; items: KindChoi
 }
 
 /**
- * The palettes the left panel shows. In a sequence, only what one is drawn
- * with; elsewhere those shapes would be plain boxes and a plain arrow, which
- * Basic has already, so they are left out. A class page puts UML first.
+ * The palettes the left panel shows: the same ones everywhere, UML first on a
+ * class page. In a sequence any of their shapes is a participant.
  */
 export function pagePalettes(choices: KindChoice[], page: PageKind): { name: string; items: KindChoice[] }[] {
-  const all = palettes(choices).filter((p) => (p.name === 'Sequence') === (page === 'sequence'));
+  const all = palettes(choices);
   return page === 'class' ? [...all.filter((p) => p.name === 'UML'), ...all.filter((p) => p.name !== 'UML')] : all;
 }
 
@@ -119,7 +118,8 @@ export function pagePalettes(choices: KindChoice[], page: PageKind): { name: str
  * The Kind list of the properties panel: the palettes' shapes, each kind once
  * under its own name, in the first palette that has it. A domain kind or
  * module is offered only when it is the element's own kind ("Current"), so
- * changing it away stays possible but the list holds no look twice.
+ * changing it away stays possible but the list holds no look twice. The
+ * sequence's own kinds (loop, alt, lifeline…) are offered only to one of them.
  */
 export function kindGroups(choices: KindChoice[], current: { name: string; label: string }): { label: string; kinds: { name: string; label: string }[] }[] {
   const seen = new Set<string>();
@@ -127,7 +127,7 @@ export function kindGroups(choices: KindChoice[], current: { name: string; label
   const groups = SHAPE_CATEGORIES.map((cat) => ({
     label: cat.name,
     kinds: cat.items.filter((it) => own.has(it.kind) && !seen.has(it.kind) && seen.add(it.kind)).map((it) => ({ name: it.kind, label: own.get(it.kind)! })),
-  })).filter((g) => g.kinds.length);
+  })).filter((g) => g.kinds.length && (g.label !== 'Sequence' || g.kinds.some((k) => k.name === current.name)));
   return [...(seen.has(current.name) ? [] : [{ label: 'Current', kinds: [current] }]), ...groups];
 }
 

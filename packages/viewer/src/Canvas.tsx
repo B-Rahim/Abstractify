@@ -1278,6 +1278,9 @@ function NodeBody({ id, data, width: liveW, height: liveH }: NodeProps<Node<Node
     const hi = labelInsets(headShape, head);
     const actorish = headShape === 'actor';
     const lines = node.label.split('\n').length - 1;
+    // An icon (a technology) is its picture over its name.
+    const pic = headShape === 'icon' ? Math.max(10, head - 16 * (lines + 1) - 6) : 0;
+    const below = actorish || !!pic;
     return (
       <div className={`${cls} shape-${headShape} lifeline`} style={{ ['--tint' as string]: fill }} title={info?.tooltip}>
         {handles}
@@ -1285,10 +1288,16 @@ function NodeBody({ id, data, width: liveW, height: liveH }: NodeProps<Node<Node
           <g transform={actorish ? `translate(${(node.width - 44) / 2},0)` : undefined}>
             <ShapeOutline shape={headShape} w={actorish ? 44 : node.width} h={actorish ? head - lines * 16 : head} fill="var(--tint)" stroke={stroke} strokeWidth={strokeWidth} dash={dash} radius={radius} />
           </g>
+          {pic > 0 &&
+            (isImagePath(info?.icon) ? (
+              <ImageGlyph src={data.image} y={2} w={node.width} h={pic} color={stroke} />
+            ) : (
+              <IconGlyph name={info?.icon ?? ''} x={(node.width - pic) / 2} y={2} size={pic} color={String(style.stroke ?? 'var(--ink)')} />
+            ))}
           <path className="lifeline-line" d={`M${node.width / 2},${head} V${node.height}`} stroke={stroke} strokeWidth={1.2} strokeDasharray="6 4" fill="none" />
           {data.bars?.map((b, i) => <rect key={i} className="activation" x={b.x} y={b.y} width={b.width} height={b.height} fill="var(--node-bg)" stroke={stroke} strokeWidth={1.2} />)}
         </svg>
-        <div className="node-text" style={{ height: head, bottom: 'auto', paddingTop: actorish ? head - 16 * (lines + 1) : hi.top, paddingLeft: 4, paddingRight: 4, justifyContent: actorish ? 'flex-start' : 'center' }}>
+        <div className="node-text" style={{ height: head, bottom: 'auto', paddingTop: below ? head - 16 * (lines + 1) : hi.top, paddingLeft: 4, paddingRight: 4, justifyContent: below ? 'flex-start' : 'center' }}>
           {editing?.renaming === node.id ? <RenameBox initial={node.label} typed={editing.renameText} onDone={(v) => editing.rename(node.id, v)} /> : <div className="node-label" style={look}>{node.label}</div>}
         </div>
       </div>

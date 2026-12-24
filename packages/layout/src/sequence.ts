@@ -12,6 +12,8 @@ import type { SequenceDecor, View, ViewEdge, ViewNode } from './types.js';
 const PAD = 24;
 const HEAD = 40;
 const ACTOR_HEAD = 64;
+/** A figure or an icon with its name under it. */
+const tallHead = (p: Element) => p.shape === 'actor' || p.shape === 'actor-lifeline' || p.shape === 'icon';
 const ROW = 38;
 const SELF_W = 34;
 const SELF_H = 20;
@@ -70,8 +72,8 @@ export function layoutSequence(diagram: Diagram, seqPath: string): View {
       if (el) (parts.push(el), known.add(p));
     }
   const col = new Map(parts.map((p, i) => [p.path, i]));
-  const headH = (parts.some((p) => p.shape === 'actor' || p.shape === 'actor-lifeline') ? ACTOR_HEAD : HEAD) + (Math.max(1, ...parts.map((p) => lineCount(p.label))) - 1) * 16;
-  const widthOf = (p: Element) => Math.max(textWidth(p.label) + 28, p.shape === 'actor' || p.shape === 'actor-lifeline' ? 70 : 96);
+  const headH = (parts.some((p) => tallHead(p)) ? ACTOR_HEAD : HEAD) + (Math.max(1, ...parts.map((p) => lineCount(p.label))) - 1) * 16;
+  const widthOf = (p: Element) => Math.max(textWidth(p.label) + 28, tallHead(p) ? 70 : 96);
 
   // Columns: far enough apart for the heads and for the labels of the messages between them.
   const gaps = parts.slice(1).map((p, i) => widthOf(parts[i]!) / 2 + widthOf(p) / 2 + GAP);
