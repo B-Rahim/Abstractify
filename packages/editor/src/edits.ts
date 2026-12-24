@@ -150,6 +150,22 @@ interface Box {
   parent?: string | undefined;
 }
 
+/**
+ * Where an arrow key goes in the shape picker: `rows` full-width choices on
+ * top, then `tiles` in a grid of `cols`. Nothing for any other key; at an edge
+ * it stays where it is.
+ */
+export function pickerStep(at: number, key: string, rows: number, tiles: number, cols: number): number | undefined {
+  const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -cols, ArrowDown: cols }[key];
+  if (step === undefined) return undefined;
+  const last = rows + tiles - 1;
+  // Among the rows, and from the last one into the grid.
+  if (at < rows) return Math.min(Math.max(at + Math.sign(step), 0), last);
+  const to = at + step;
+  if (to < rows) return rows ? rows - 1 : at;
+  return to > last ? at : to;
+}
+
 /** Space between a shape and the one a quick-add arrow puts beside it (draw.io leaves about this much). */
 export const QUICK_GAP = 60;
 

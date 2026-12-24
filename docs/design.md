@@ -210,8 +210,8 @@ Behavior:
   - Draw order: Ctrl+Shift+F and Ctrl+Shift+B (draw.io), Ctrl+] and Ctrl+[ (Figma).
   - A right-click menu on shapes, connections, loose arrows and empty canvas, with each command's shortcut. Draw order is kept in the sidecar ([ADR-0021](./adr/0021-pinned-layout-by-reconcile.md), "Draw order").
 - **Quick add (#19, 2026-12-20):** in the Select tool, hovering a part shows four arrows beside it (draw.io).
-  - Click one: a part of the same kind, beside it on that side, lined up a 60 px gap away, connected from it. If a sibling is in the way, it goes further along that side.
-  - Rest on one: a picker of the part's own kind and the core shapes; the chosen one is added the same way.
+  - Click one: a picker of the part's own kind and the core shapes (draw.io; until 2026-12-24 a click added a copy at once and the picker opened on resting there, which the user did not find). It stays until a shape is picked, or a click elsewhere or Escape closes it. The own kind comes first, so Enter adds a copy.
+  - The chosen one goes beside the part on that side, lined up a 60 px gap away, connected from it. If a sibling is in the way, it goes further along that side.
   - Drag one onto a shape: a connection. Drag it onto empty canvas: a new connected part, centred where it was dropped.
   - Each is one text edit (`addElement` + `connect`) with its placement and its anchors (the facing sides' middles), so one undo step. The arrows keep their size on screen at any zoom. Module instances (connected through their ports) and frames have none.
 - **Undo:** one history for canvas, layout and text, with Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z everywhere ([ADR-0023](./adr/0023-one-undo-history-of-file-snapshots.md)).
