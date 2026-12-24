@@ -1,5 +1,5 @@
 import type { Connection, Diagnostic, EditOp, Element, Endpoint, Project, ThroughPorts } from '@abstractify/core';
-import { CLASS_SHAPES, CORE_SHAPES, FRAGMENT_KINDS, NEW_PORT, RELATIONS, withDefinitions } from '@abstractify/core';
+import { CLASS_SHAPES, CORE_SHAPES, NEW_PORT, RELATIONS, withDefinitions } from '@abstractify/core';
 import { RelationGlyph, relationLabel } from './relations';
 import type { ElementInfo } from '@abstractify/viewer/data';
 import type { Arrange, OrderChange } from '@abstractify/layout';
@@ -35,7 +35,7 @@ import { ArrowProperties, ConnectionProperties, DiagramProperties, ElementProper
 import type { AnchorSet } from './model';
 import type { Workspace } from './workspace';
 
-/** The frames a sequence offers on its one Frame tile, as the drop asks (ADR-0028). */
+/** What a sequence's frame can be made, on its right-click menu (ADR-0028). */
 const FRAMES = [
   { kind: 'loop', label: 'a loop (repeat)' },
   { kind: 'alt', label: 'alt (if / else)' },
@@ -106,8 +106,6 @@ export function App({ ws }: { ws: Workspace }) {
     addEventListener('drop', up, true);
     return () => (removeEventListener('pointerup', up, true), removeEventListener('drop', up, true));
   }, []);
-  /** A frame dropped on a sequence: which one (loop, alt, opt…), asked where it was let go. */
-  const [framePick, setFramePick] = useState<{ at: { x: number; y: number }; screen: { x: number; y: number } }>();
   const [picker, setPicker] = useState<{ screen: { x: number; y: number }; at: { x: number; y: number }; parent: string }>();
   /** The last copy made here, with where its elements sat (the clipboard itself holds only the text). */
   const clip = useRef<Clip & { parent: string }>(undefined);
@@ -323,12 +321,14 @@ export function App({ ws }: { ws: Workspace }) {
 
   /**
    * A shape dropped on a sequence goes where a sequence has room for it, not
-   * where it was let go: a participant takes the column under the pointer, a
-   * frame or a note the nearest place in time, and the palette's Message joins
-   * the nearest dashed line to the next one (ADR-0028).
+   * where it was let go: any shape is a participant and takes the column under
+   * the pointer, a note the nearest place in time, and the palette's Arrow is a
+   * message from the nearest dashed line to the next one (ADR-0028).
    */
   const dropInSequence = useCallback(
-    (kind: string, at: { x: number; y: number }, picked = false) => {
+    (dragged: string, at: { x: number; y: number }) => {
+      // `kind::name`, and for an icon its picture, as in `create`.
+      const [kind, paletteName, icon] = dragged.split('::') as [string, string | undefined, string | undefined];
       const seqView = view?.sequence;
       if (!view || !seqView) return;
       const seqPath = current.view;
@@ -337,20 +337,6 @@ export function App({ ws }: { ws: Workspace }) {
       const nearestLane = () => lanes.reduce<(typeof lanes)[number] | undefined>((best, n) => (!best || Math.abs(center(n) - at.x) < Math.abs(center(best) - at.x) ? n : best), undefined);
       const slot = seqView.slots.reduce<(typeof seqView.slots)[number] | undefined>((best, s) => (!best || Math.abs(s.y - at.y) < Math.abs(best.y - at.y) ? s : best), undefined);
       const spot = slot ? { owner: slot.owner, ...(slot.before ? { before: slot.before } : {}) } : { owner: seqPath };
-      if (kind === 'fragment' || (FRAGMENT_KINDS.has(kind) && !picked)) {
-        // The palette's one Frame tile: ask which frame, where it was let go.
-        setFramePick({ at, screen: lastUp.current });
-        return;
-      }
-      if (FRAGMENT_KINDS.has(kind)) {
-        const { id, path } = freshPath(spot.owner, kind);
-        const r = ws.edit(file, [{ op: 'insertFragment', kind, name: id, label: 'condition', at: spot }], { status: `added a ${kind} frame` });
-        if (r.ok) {
-          follow(path);
-          setRenaming(kind === 'alt' || kind === 'par' ? `${path}.case1` : path);
-        }
-        return;
-      }
       if (kind === 'note') {
         const lane = nearestLane();
         if (!lane) return;
@@ -368,11 +354,11 @@ export function App({ ws }: { ws: Workspace }) {
         return;
       }
       // A participant: in the column where it was dropped, written among the other participants.
-      const label = choices.find((c) => c.name === kind)?.label ?? kind;
+      const label = paletteName ?? choices.find((c) => c.name === kind)?.label ?? kind;
       const name = kind === 'rectangle' ? 'Participant' : kind === 'cylinder' ? 'Database' : label;
       const { id, path } = freshPath(seqPath, name);
       const before = lanes.find((n) => center(n) > at.x);
-      const r = ws.edit(file, [{ op: 'addElement', parent: seqPath, id, kind, label: name }, ...(lanes.length ? [{ op: 'moveParticipant' as const, path, ...(before ? { before: before.id } : {}) }] : [])], { status: `added ${name}` });
+      const r = ws.edit(file, [{ op: 'addElement', parent: seqPath, id, kind, label: name }, ...(icon ? [{ op: 'setAttribute' as const, path, key: 'icon', value: icon }] : []), ...(lanes.length ? [{ op: 'moveParticipant' as const, path, ...(before ? { before: before.id } : {}) }] : [])], { status: `added ${name}` });
       if (r.ok) {
         fresh.current.add(path);
         follow(path);
@@ -648,7 +634,7 @@ export function App({ ws }: { ws: Workspace }) {
         });
       },
       dropKind(kind, at, parent) {
-        if (view?.sequence) return dropInSequence(kind.split('::')[0]!, at);
+        if (view?.sequence) return dropInSequence(kind, at);
         create(kind, parent, at);
       },
       dropFiles(files, at, parent) {
@@ -798,7 +784,7 @@ export function App({ ws }: { ws: Workspace }) {
     const n = nodeOf(id);
     return !!n?.element && n.role !== 'stub' && n.element !== current.view;
   }), [selection, nodeOf, current.view]);
-  /** Whose shapes the left panel offers: a sequence's wherever one is open, also inside a general page. */
+  /** What the left panel offers shapes for: a sequence wherever one is open, also inside a general page. */
   const shapesFor: PageKind = view?.sequence ? 'sequence' : (bundle.diagrams.find((d) => d.file === current.file)?.page ?? 'general');
 
   /** The frame of a sequence (loop, alt…) with this id: drawn around messages, it is not a node (ADR-0027). */
@@ -1508,7 +1494,7 @@ export function App({ ws }: { ws: Workspace }) {
             )}
             {editing && view?.sequence && !view.nodes.length && !view.sequence.fragments.length && (
               <div className="canvas-empty" role="status">
-                <b>An empty sequence.</b> Drag a <b>Participant</b> or an <b>Actor</b> from the left onto it to start.
+                <b>An empty sequence.</b> Drag a shape from the left onto it: each one is a participant.
               </div>
             )}
             <div className="canvas-wrap">{view && <Canvas key={key(current.file, current.view)} bundle={bundle} view={view} selected={current.selected} hovered={hovered} actions={actions} centerOn={centerOn} editing={editing} handle={canvas} onStatus={status.set} tools={<ArrangeButtons only={['left', 'center', 'distribute-h']} count={editing ? editableSelection.length : 0} onArrange={arrange} />} />}</div>
@@ -1524,13 +1510,6 @@ export function App({ ws }: { ws: Workspace }) {
               />
             )}
             {menu && menuItems.length > 0 && <ContextMenu items={menuItems} screen={menu.screen} onClose={() => setMenu(undefined)} />}
-            {framePick && (
-              <ContextMenu
-                items={FRAMES.map((f) => ({ label: `${f.label[0]!.toUpperCase()}${f.label.slice(1)}`, run: () => dropInSequence(f.kind, framePick.at, true) }))}
-                screen={framePick.screen}
-                onClose={() => setFramePick(undefined)}
-              />
-            )}
             <div className="canvas-notice" role="status">{notice && <span>{notice}</span>}</div>
             {ask && <AskMenu ask={ask} onClose={() => setAsk(undefined)} />}
             {relPick && (
@@ -1552,7 +1531,8 @@ export function App({ ws }: { ws: Workspace }) {
                 screen={picker.screen}
                 onPick={(c) => {
                   setPicker(undefined);
-                  create(c.name, picker.parent, picker.at, c.label);
+                  if (view?.sequence) dropInSequence(`${c.name}::${c.label}`, picker.at);
+                  else create(c.name, picker.parent, picker.at, c.label);
                 }}
                 onClose={() => setPicker(undefined)}
               />
@@ -1808,21 +1788,6 @@ function Library({ choices, page, disabled }: { choices: KindChoice[]; page: Pag
   });
   useEffect(() => localStorage.setItem(memory, JSON.stringify(open)), [memory, open]);
   const list = pagePalettes(choices, page);
-  if (page === 'sequence') {
-    return (
-      <section className="library">
-        <h3 className="panel-title">Shapes</h3>
-        <div className="library-body" inert={disabled}>
-        <div className="library-group open"><h3><span className="section-toggle">Sequence</span></h3></div>
-        <ul className="shape-grid" aria-label="Sequence shapes">
-          {list[0]?.items.map((c) => <ShapeTile key={`${c.name}:${c.label}`} c={c} />)}
-          <ArrowTile label="Message" />
-        </ul>
-        <p className="library-hint">Drop a participant where its column goes. To send a message, drag from one dashed line to another; it lands at the time you let go.</p>
-        </div>
-      </section>
-    );
-  }
   return (
     <section className="library">
       <h3 className="panel-title">Shapes</h3>
@@ -1862,6 +1827,7 @@ function Library({ choices, page, disabled }: { choices: KindChoice[]; page: Pag
           </div>
         );
       })] : [group]))}
+      {page === 'sequence' && <p className="library-hint">Drop a shape where its column goes. To send a message, drag from one dashed line to another. Right-click a message to put it in a loop or an if.</p>}
       </div>
     </section>
   );

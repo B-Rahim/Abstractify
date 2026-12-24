@@ -132,19 +132,10 @@ export const SHAPE_CATEGORIES: readonly { name: string; items: readonly PaletteI
   },
   {
     name: 'Sequence',
-    // A short list (the user's request, 2026-12-20): participants, one frame and a note. The
-    // other fragments are the frame's kinds, picked after dropping it; the pieces drawn by
-    // hand (lifeline, activation…) are laid out by a sequence anyway. They stay in the Kind list.
-    // A sequence is made with New page > Sequence diagram (ADR-0028); its tile looked like the frame's.
-    items: [
-      { kind: 'sequence', tile: false },
-      { kind: 'rectangle', label: 'Participant' },
-      { kind: 'actor' },
-      { kind: 'cylinder', label: 'Database' },
-      { kind: 'loop', label: 'Frame (loop, alt, opt…)' },
-      { kind: 'note' },
-      ...['alt', 'opt', 'par', 'break', 'critical', 'case', 'lifeline', 'actor-lifeline', 'activation', 'fragment', 'destroy'].map((kind) => ({ kind, tile: false as const })),
-    ],
+    // No tiles (the user's request, 2026-12-24): any shape dropped on a sequence is a participant, an
+    // arrow a message, and frames are put around messages. A sequence itself is made with New page
+    // (ADR-0028). These stay in the Kind list, for an element that is one of them.
+    items: ['sequence', 'loop', 'alt', 'opt', 'par', 'break', 'critical', 'case', 'lifeline', 'actor-lifeline', 'activation', 'fragment', 'destroy'].map((kind) => ({ kind, tile: false as const })),
   },
 ];
 
