@@ -14,5 +14,5 @@ A zip with two programs in it left the user to find a place for them, make a sho
 - The zip stays, for those who can't or don't want to install.
 - The installer is not signed either (ADR-0035), so Windows may warn about an unknown publisher.
 - On Windows 11 the folder entry is under **Show more options**. The short menu needs a signed app package.
-- The icon is drawn by `scripts/icon.ps1` from the mark in the menu bar.
+- The icon is drawn by `scripts/icon.ps1` from the logo, `docs/logo/abstractify.svg`. The user picked its shape (2026-12-24); it has the green of the app, and the menu bar and the browser icon show the same drawing.
 - `AppId` in `launcher/Abstractify.iss` must never change, or a new version would install beside the old one.
