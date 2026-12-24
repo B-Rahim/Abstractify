@@ -1,4 +1,5 @@
 import { CORE_SHAPES, findElement, SHAPE_CATEGORIES, type Diagram, type Project } from '@abstractify/core';
+import type { PageKind } from './page-kinds';
 
 /**
  * Pure helpers for canvas editing: which frame a drop lands in, fresh ids,
@@ -102,6 +103,16 @@ export function shapeChoices(choices: KindChoice[], palette: string = 'all', til
 /** Every palette with the shapes it shows as tiles (see shapeChoices), in order. */
 export function palettes(choices: KindChoice[]): { name: string; items: KindChoice[] }[] {
   return SHAPE_CATEGORIES.map((c) => ({ name: c.name, items: shapeChoices(choices, c.name, true) })).filter((p) => p.items.length);
+}
+
+/**
+ * The palettes the left panel shows. In a sequence, only what one is drawn
+ * with; elsewhere those shapes would be plain boxes and a plain arrow, which
+ * Basic has already, so they are left out. A class page puts UML first.
+ */
+export function pagePalettes(choices: KindChoice[], page: PageKind): { name: string; items: KindChoice[] }[] {
+  const all = palettes(choices).filter((p) => (p.name === 'Sequence') === (page === 'sequence'));
+  return page === 'class' ? [...all.filter((p) => p.name === 'UML'), ...all.filter((p) => p.name !== 'UML')] : all;
 }
 
 /**

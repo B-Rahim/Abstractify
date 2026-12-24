@@ -17,7 +17,7 @@ import { ConfirmDialog, NewPageDialog, PagesBar, type PageTab } from './Pages';
 import { copyTitle, pageFile, pageText, retitle, type PageKind } from './page-kinds';
 import type { TextFocus } from './DslEditor';
 import { clipOf, pasteMoves, type Clip } from './clipboard';
-import { childIds, dropParent, kindChoices, matchKinds, moduleName, palettes, parentOf, quickSpot, shapeChoices, slug, uniqueId, type KindChoice } from './edits';
+import { childIds, dropParent, kindChoices, matchKinds, moduleName, pagePalettes, parentOf, quickSpot, shapeChoices, slug, uniqueId, type KindChoice } from './edits';
 import { ContextMenu, type MenuItem } from './ContextMenu';
 import { IconPalette } from './IconPalette';
 import { exportHtml, imageUrl, uploadImage } from './api';
@@ -798,6 +798,9 @@ export function App({ ws }: { ws: Workspace }) {
     const n = nodeOf(id);
     return !!n?.element && n.role !== 'stub' && n.element !== current.view;
   }), [selection, nodeOf, current.view]);
+  /** Whose shapes the left panel offers: a sequence's wherever one is open, also inside a general page. */
+  const shapesFor: PageKind = view?.sequence ? 'sequence' : (bundle.diagrams.find((d) => d.file === current.file)?.page ?? 'general');
+
   /** The frame of a sequence (loop, alt…) with this id: drawn around messages, it is not a node (ADR-0027). */
   const frameOf = useCallback((id: string) => view?.sequence?.fragments.find((f) => f.element === id)?.element, [view]);
   const arrange = useCallback((how: Arrange) => editing && editableSelection.length > 1 && ws.arrange(file, current.view, editableSelection, how), [editing, editableSelection, ws, file, current.view]);
@@ -1456,7 +1459,8 @@ export function App({ ws }: { ws: Workspace }) {
 
       <div className={`workbench${side ? ` with-${side}` : ''}`}>
         <aside className="explorer" aria-label="Explorer">
-          <Library disabled={!editable} choices={choices} page={bundle.diagrams.find((d) => d.file === current.file)?.page ?? 'general'} />
+          {/* Its own library per kind of page, so one starts at its top with its own folding. */}
+          <Library key={shapesFor} disabled={!editable} choices={choices} page={shapesFor} />
           {/* Docked under the shapes, with its own scrolling: they stay in view as the diagram grows. */}
           <section className={`tree-section${treeOpen ? ' open' : ''}`}>
             <h3 className="panel-title">
@@ -1544,6 +1548,7 @@ export function App({ ws }: { ws: Workspace }) {
             {picker && (
               <Picker
                 choices={choices}
+                page={shapesFor}
                 screen={picker.screen}
                 onPick={(c) => {
                   setPicker(undefined);
@@ -1786,31 +1791,31 @@ function ShapeTile({ c }: { c: KindChoice }) {
 
 /**
  * The shapes to drag onto the canvas, in palettes (draw.io's libraries): Basic
- * open, the others folded until opened (remembered). Pictures only: the name
- * shows on hover, and the search finds shapes by it.
+ * open, the others folded until opened (remembered for each kind of page: UML
+ * folded on a general page still starts open on a class page). Pictures only:
+ * the name shows on hover, and the search finds shapes by it.
  */
 function Library({ choices, page, disabled }: { choices: KindChoice[]; page: PageKind; /** Editing is paused: greyed out, in its place. */ disabled: boolean }) {
+  const memory = page === 'general' ? 'abstractify.palettes' : `abstractify.palettes.${page}`;
   const [open, setOpen] = useState<Record<string, boolean>>(() => {
     try {
-      const kept = JSON.parse(localStorage.getItem('abstractify.palettes') ?? 'null');
+      const kept = JSON.parse(localStorage.getItem(memory) ?? 'null');
       if (kept && typeof kept === 'object') return kept;
     } catch {
       /* not kept yet */
     }
-    return { Basic: true, Advanced: localStorage.getItem('abstractify.advanced') === 'open' };
+    return page === 'class' ? { UML: true, Basic: true } : { Basic: true, Advanced: localStorage.getItem('abstractify.advanced') === 'open' };
   });
-  useEffect(() => localStorage.setItem('abstractify.palettes', JSON.stringify(open)), [open]);
-  // A sequence page offers only what a sequence is drawn with; a class page puts UML first.
-  const all = palettes(choices);
+  useEffect(() => localStorage.setItem(memory, JSON.stringify(open)), [memory, open]);
+  const list = pagePalettes(choices, page);
   if (page === 'sequence') {
-    const seq = all.find((p) => p.name === 'Sequence');
     return (
       <section className="library">
         <h3 className="panel-title">Shapes</h3>
         <div className="library-body" inert={disabled}>
         <div className="library-group open"><h3><span className="section-toggle">Sequence</span></h3></div>
         <ul className="shape-grid" aria-label="Sequence shapes">
-          {seq?.items.map((c) => <ShapeTile key={`${c.name}:${c.label}`} c={c} />)}
+          {list[0]?.items.map((c) => <ShapeTile key={`${c.name}:${c.label}`} c={c} />)}
           <ArrowTile label="Message" />
         </ul>
         <p className="library-hint">Drop a participant where its column goes. To send a message, drag from one dashed line to another; it lands at the time you let go.</p>
@@ -1818,14 +1823,12 @@ function Library({ choices, page, disabled }: { choices: KindChoice[]; page: Pag
       </section>
     );
   }
-  const shownFirst = page === 'class' ? 'UML' : 'Basic';
-  const list = page === 'class' ? [...all.filter((p) => p.name === 'UML'), ...all.filter((p) => p.name !== 'UML')] : all;
   return (
     <section className="library">
       <h3 className="panel-title">Shapes</h3>
       <div className="library-body" inert={disabled}>
       {list.map((p) => {
-        const shown = page === 'class' && p.name === 'UML' ? open[p.name] !== false : (open[p.name] ?? p.name === shownFirst);
+        const shown = !!open[p.name];
         return (
           <div key={p.name} className={`library-group${shown ? ' open' : ''}`}>
             <h3>
@@ -1839,7 +1842,7 @@ function Library({ choices, page, disabled }: { choices: KindChoice[]; page: Pag
                 {p.items.map((c) => (
                   <ShapeTile key={`${c.name}:${c.label}`} c={c} />
                 ))}
-                {(p.name === 'Basic' || p.name === 'Sequence') && <ArrowTile label={p.name === 'Sequence' ? 'Message' : 'Arrow'} />}
+                {p.name === 'Basic' && <ArrowTile label="Arrow" />}
               </ul>
             )}
           </div>
@@ -2077,13 +2080,13 @@ function ArrangeBar({ count, onArrange }: { count: number; onArrange: (how: Arra
 
 /**
  * The shape picker on double-click (draw.io): a search box over pictures of
- * the shapes, General then Advanced. Type to filter, arrows to move, Enter to add.
+ * the shapes, in the left panel's order. Type to filter, arrows to move, Enter to add.
  */
 const PICKER_COLS = 6;
-function Picker({ choices, screen, onPick, onClose }: { choices: KindChoice[]; screen: { x: number; y: number }; onPick: (c: KindChoice) => void; onClose: () => void }) {
+function Picker({ choices, page, screen, onPick, onClose }: { choices: KindChoice[]; page: PageKind; screen: { x: number; y: number }; onPick: (c: KindChoice) => void; onClose: () => void }) {
   const [q, setQ] = useState('');
   const [i, setI] = useState(0);
-  const all = palettes(choices);
+  const all = pagePalettes(choices, page);
   // Searching: every palette's shapes once each (a shape may have another name in another palette).
   const flat = all.flatMap((p) => p.items).filter((c, n, list) => list.findIndex((x) => x.name === c.name && x.label === c.label) === n);
   const groups = q.trim() ? [{ title: '', items: matchKinds(flat, q) }] : all.map((p) => ({ title: p.name, items: p.items }));

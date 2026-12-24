@@ -3,7 +3,7 @@ import { ADVANCED_SHAPES, buildProject, type ProjectInput } from '@abstractify/c
 import { readFileSync } from 'node:fs';
 
 const LIBS = { file: 'libraries.abs', text: readFileSync(new URL('../../core/test/fixtures/libraries.abs', import.meta.url), 'utf8') };
-import { kindChoices, kindGroups, moduleName, shapeChoices } from '../src/edits';
+import { kindChoices, kindGroups, moduleName, pagePalettes, shapeChoices } from '../src/edits';
 
 describe('shapeChoices', () => {
   it('offers each core shape exactly once, and no domain kinds or modules', () => {
@@ -36,6 +36,13 @@ describe('palettes and the Kind list', () => {
     // Every core shape is in some palette.
     const inPalettes = new Set(['Basic', 'Advanced', 'UML', 'Sequence'].flatMap((p) => shapeChoices(all, p).map((c) => c.name)));
     expect([...inPalettes].sort()).toEqual(shapeChoices(all).map((c) => c.name).sort());
+  });
+
+  it('offers the sequence shapes only in a sequence, and UML first on a class page', () => {
+    const names = (page: 'general' | 'class' | 'sequence') => pagePalettes(all, page).map((p) => p.name);
+    expect(names('general')).toEqual(['Basic', 'Advanced', 'UML']);
+    expect(names('class')).toEqual(['UML', 'Basic', 'Advanced']);
+    expect(names('sequence')).toEqual(['Sequence']);
   });
 
   it('offers only shapes for a kind, each once, and the current kind when it is something else', () => {
