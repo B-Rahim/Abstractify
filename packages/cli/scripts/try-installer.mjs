@@ -39,6 +39,8 @@ const exe = join(dir, 'abstract.exe');
 const pathBefore = path();
 const install = (tasks) => execFileSync(setup, ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', `/DIR=${dir}`, `/TASKS=${tasks}`, `/LOG=${join(temp, 'setup.log')}`], { timeout: 120_000 });
 const uninstall = () => execFileSync(join(dir, 'unins000.exe'), ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'], { timeout: 120_000 });
+/** Our folder is the last one; the PATH may end with a semicolon, as it did before. */
+const onPath = () => path().replace(/;$/, '').endsWith(dir);
 let program;
 async function run() {
   program = spawn(exe, ['serve', corpus, '--port', '4391'], { cwd: temp, stdio: ['ignore', 'pipe', 'inherit'] });
@@ -51,7 +53,7 @@ try {
   if (process.argv[2]) assert.equal(version, process.argv[2].replace(/^v/, ''));
   assert.ok(reg(uninstallKey, 'DisplayVersion')?.endsWith(version), 'not in the list of installed apps');
   assert.ok(existsSync(shortcut), 'not in the Start menu');
-  assert.ok(path().endsWith(dir), 'not on the PATH');
+  assert.ok(onPath(), 'not on the PATH');
   for (const m of menus) assert.ok(reg(`${m}\\command`).endsWith(`"${join(dir, 'Abstractify.exe')}" "%V"`), `${m} is wrong`);
 
   // Again, over the running program, and with both choices taken back.
@@ -63,6 +65,25 @@ try {
   install('');
   assert.equal(path(), pathBefore, 'the PATH is not as before');
   for (const m of menus) assert.equal(reg(`${m}\\command`), undefined, `${m} is still there`);
+
+  // A PATH with and without a semicolon at its end comes back exactly. Only on GitHub's machine: it writes another PATH.
+  if (process.env.GITHUB_ACTIONS && pathBefore) {
+    const [, type, value] = /(REG_\w+)\s+(.*)$/.exec(pathBefore);
+    const write = (v) => execFileSync('reg', ['add', 'HKCU\\Environment', '/v', 'Path', '/t', type, '/d', v, '/f']);
+    const bare = value.replace(/;+$/, '');
+    try {
+      for (const v of [bare, `${bare};`]) {
+        write(v);
+        const before = path();
+        install('path');
+        assert.ok(onPath(), `not on the PATH: ${path()}`);
+        install('');
+        assert.equal(path(), before, 'the PATH is not as before');
+      }
+    } finally {
+      write(value);
+    }
+  }
 
   install('folder,path');
   await run();

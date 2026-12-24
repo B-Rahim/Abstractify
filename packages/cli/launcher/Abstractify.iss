@@ -83,6 +83,18 @@ begin
   until At = 0;
 end;
 
+{ The PATH with our folder at its end. A PATH that ends with a semicolon still
+  does, so that PathWithout gives back exactly the one before. }
+function PathWith(Path, Folder: String): String;
+begin
+  if Path = '' then
+    Result := Folder
+  else if Path[Length(Path)] = ';' then
+    Result := Path + Folder + ';'
+  else
+    Result := Path + ';' + Folder;
+end;
+
 procedure SetOnPath(Wanted: Boolean);
 var
   Before, After, Folder: String;
@@ -99,8 +111,7 @@ begin
   begin
     { Already there: keep its place. }
     if After <> Before then exit;
-    if (After <> '') and (After[Length(After)] <> ';') then After := After + ';';
-    After := After + Folder;
+    After := PathWith(After, Folder);
   end;
   if After <> Before then
     RegWriteExpandStringValue(HKCU, 'Environment', 'Path', After);
