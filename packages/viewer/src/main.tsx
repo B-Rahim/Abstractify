@@ -3,6 +3,10 @@ import './styles.css';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { loadBundle } from './data';
+import { applyTheme } from './theme';
+
+// The chosen theme, before the first paint.
+applyTheme();
 
 const root = createRoot(document.getElementById('root')!);
 loadBundle()

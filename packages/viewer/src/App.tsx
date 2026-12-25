@@ -3,6 +3,8 @@ import { Canvas, OpenIcon } from './Canvas';
 import { Present } from './Present';
 import { Section } from './Section';
 import { PageMenus } from './PageMenus';
+import { ThemeButton } from './ThemeButton';
+import { isDark, onThemeChange, switchTheme } from './theme';
 import { pageGroups, pageHome, shownPlace } from './pages';
 import { presentationSteps } from './steps';
 import { key, readHash, writeHash, type ElementInfo, type Place, type ViewerBundle } from './data';
@@ -18,6 +20,10 @@ export function App({ bundle }: { bundle: ViewerBundle }) {
   const [presenting, setPresenting] = useState(false);
   const canPresent = useMemo(() => presentationSteps(bundle, place.file).length > 0, [bundle, place.file]);
   const searchRef = useRef<HTMLInputElement>(null);
+
+  /** Whether the page is dark now; until the reader chooses, it follows the computer. */
+  const [dark, setDark] = useState(isDark);
+  useEffect(() => onThemeChange(() => setDark(isDark())), []);
 
   const groups = useMemo(() => pageGroups(bundle.diagrams), [bundle]);
 
@@ -123,6 +129,7 @@ export function App({ bundle }: { bundle: ViewerBundle }) {
         <h1 className="project" title={bundle.project}>{bundle.project}</h1>
         {bundle.diagrams.length > 1 && <PageMenus groups={groups} file={place.file} onPick={(file) => go({ file, view: '' })} />}
         <span className="bar-gap" />
+        <ThemeButton dark={dark} onDark={switchTheme} />
         <Search bundle={bundle} file={place.file} inputRef={searchRef} onPick={(path) => reveal(path)} />
         <button className="present-btn" title="Walk through the diagram step by step, full screen" disabled={!canPresent} onClick={() => setPresenting(true)}>
           Present
