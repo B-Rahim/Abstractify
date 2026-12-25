@@ -4,7 +4,7 @@ The user drew sequences by hand and could not get the tidy result the text gives
 
 ## Decision
 
-**A page is a diagram file of the project.** The tabs under the canvas list them, the main page (`root` in `abstractify.yml`) first, then by file name. Click opens a page, double-click renames it (its `title:`), right-click has Rename, Duplicate and Delete, and **+** makes a new one. The left panel no longer lists the files: the tabs do.
+**A page is a diagram file of the project.** The tabs under the canvas list them, the main page (`root` in `abstractify.yml`) first, then by file name. Click opens a page, double-click renames it (its `title:`), right-click has Rename, Duplicate and Delete, and **+** makes a new one. The left panel no longer lists the files: the tabs do. (Since [ADR-0045](./0045-pages-panel.md) the left panel lists all pages and the tabs are the open ones.)
 
 - **New page** asks for the kind (General, Class diagram, Sequence diagram, with pictures), Blank or Example, and a name. The file is named after the page (`checkout-flow.abs`), next to the main page.
 - **Duplicate** copies the text and the hand-made layout, under "Copy of …".
