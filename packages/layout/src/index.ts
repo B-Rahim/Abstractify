@@ -140,14 +140,28 @@ export async function layoutDiagram(written: Diagram, previous?: Sidecar | Sidec
 }
 
 /**
- * Lays one view out afresh with ELK and forgets its pins ("Re-layout").
+ * Lays one view out afresh and forgets its pins ("Arrange flowchart").
  * The next `layoutDiagram` reuses the result.
  */
-export async function relayoutView(diagram: Diagram, sidecar: Sidecar, viewId: string): Promise<Sidecar> {
-  const graph = buildViewGraph(diagram, viewId);
-  // The draw order is a choice, not a position: Re-layout keeps it.
-  const view = keepOrder(await layoutGraph(graph, diagram.file), sidecar.views[viewId]?.view.order);
-  return { ...sidecar, views: { ...sidecar.views, [viewId]: { hash: structureHash(graph), view, ...(graph.flow ? { flow: true as const } : {}) } } };
+export async function relayoutView(written: Diagram, sidecar: Sidecar, viewId: string): Promise<Sidecar> {
+  const graph = buildViewGraph(withDefinitions(written), viewId);
+  const old = sidecar.views[viewId];
+  // A size, the draw order and loose arrows are choices, not positions: they stay.
+  const byId = new Map(old?.view.nodes.map((n) => [n.id, n]) ?? []);
+  const sized = new Set<string>();
+  const keepSize = (n: ViewGraph['roots'][number]) => {
+    const was = byId.get(n.id);
+    if (was && was.role === n.role && n.role === 'element' && old?.sized?.includes(n.id)) {
+      n.size = { width: was.width, height: was.height };
+      sized.add(n.id);
+    }
+    n.children.forEach(keepSize);
+  };
+  graph.roots.forEach(keepSize);
+  let view = keepOrder(await layoutGraph(graph, written.file), old?.view.order);
+  if (old?.view.arrows?.length) view = { ...view, arrows: old.view.arrows };
+  view = fitArrows(view);
+  return { ...sidecar, views: { ...sidecar.views, [viewId]: { hash: structureHash(graph), view, ...(sized.size ? { sized: [...sized] } : {}), ...(graph.flow ? { flow: true as const } : {}) } } };
 }
 
 export { moveNodes, resizeNode, setAnchor, setBends, applyIdDeltas, type NodeMove } from './edit.js';

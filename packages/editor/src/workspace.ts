@@ -29,6 +29,7 @@ export interface Workspace extends ModelState {
   /** Changes the draw order of nodes among their siblings (layout only). */
   reorder(file: string, view: string, ids: string[], how: OrderChange): void;
   arrange(file: string, view: string, ids: string[], how: Arrange): void;
+  arrangeAll(file: string, view: string): Promise<void>;
   /** A file's current text (what the DSL panel shows). */
   text(file: string): string | undefined;
   /** The project's DSL files. */
@@ -119,6 +120,7 @@ export function useWorkspace(): { ws?: Workspace; error?: string } {
       arrows: (file, view, change) => m.arrows(file, view, change),
       reorder: (file, view, ids, how) => m.reorder(file, view, ids, how),
       arrange: (file, view, ids, how) => m.arrange(file, view, ids, how),
+      arrangeAll: (file, view) => m.arrangeAll(file, view),
       nudge: (file, view, ids, dx, dy) => m.nudge(file, view, ids, dx, dy),
       text: (file) => m.text(file),
       fileNames: () => m.fileNames(),

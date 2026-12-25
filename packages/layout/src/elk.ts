@@ -315,6 +315,7 @@ export const CONTAINER_FRAME = { width: 200, height: 140 };
  * Frames get their minimum; blocks their size before ports are added.
  */
 export function leafSize(n: GraphNode): { width: number; height: number } {
+  if (n.size) return n.size;
   if (n.role === 'frame') {
     if (n.lane) return { width: Math.max(textWidth(n.label) + 60, LANE.width), height: LANE.height };
     // A module's own frame starts roomy: it is where its parts go, even before it has any.

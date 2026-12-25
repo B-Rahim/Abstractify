@@ -21,6 +21,8 @@ export interface GraphNode {
   side?: 'first' | 'last';
   /** A lane of a flowchart (ADR-0041): a frame at the top level, always open. */
   lane?: true;
+  /** A size a human gave it, kept when the view is arranged afresh. */
+  size?: { width: number; height: number };
 }
 
 export interface GraphPort {

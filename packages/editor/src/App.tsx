@@ -18,7 +18,7 @@ import { ConfirmDialog, NewPageDialog, PagesBar, type PageTab } from './Pages';
 import { copyTitle, pageFile, pageText, retitle, type PageKind } from './page-kinds';
 import type { TextFocus } from './DslEditor';
 import { clipOf, pasteMoves, type Clip } from './clipboard';
-import { childIds, dragOf, dropParent, kindChoices, matchKinds, moduleName, pagePalettes, parentOf, pickerStep, quickSpot, readDrag, shapeChoices, slug, uniqueId, type KindChoice } from './edits';
+import { childIds, dragOf, dropParent, kindChoices, matchKinds, moduleName, flowSpot, laneSpot, nextAnswer, ownPalette, pagePalettes, parentOf, pickerStep, quickSpot, readDrag, shapeChoices, slug, uniqueId, type KindChoice } from './edits';
 import { ContextMenu, type MenuItem } from './ContextMenu';
 import { IconPalette } from './IconPalette';
 import { exportHtml, imageUrl, uploadImage } from './api';
@@ -398,6 +398,11 @@ export function App({ ws }: { ws: Workspace }) {
    * where it was dropped.
    */
   const flowchart = bundle.diagrams.find((d) => d.file === file)?.page === 'flowchart';
+  /** On a flowchart, what a new line out of this part says when it is a decision: "yes", then "no". */
+  const answerFrom = useCallback(
+    (path: string) => (flowchart && elementOf(path)?.shape === 'diamond' ? nextAnswer((diagramModel?.connections ?? []).filter((c) => c.from.path === path).map((c) => c.label)) : undefined),
+    [flowchart, elementOf, diagramModel],
+  );
   const quickAdd = useCallback(
     (nodeId: string, side: 'top' | 'right' | 'bottom' | 'left', opts: { kind?: string; at?: { x: number; y: number }; relation?: string; reverse?: boolean; label?: string } = {}) => {
       setQuick(undefined);
@@ -408,16 +413,31 @@ export function App({ ws }: { ws: Workspace }) {
       const kind = opts.kind ?? info.kind;
       const label = opts.label ?? (flowchart ? shapeChoices(choices, 'Flowchart', true).find((c) => c.name === kind)?.label : undefined) ?? choices.find((c) => c.name === kind)?.label ?? (kind === info.kind ? info.kindLabel : kind);
       // Let go in another lane, the new step is that lane's.
-      const parent = (opts.at && view.nodes.find((l) => l.lane && opts.at!.x >= l.x && opts.at!.x < l.x + l.width && opts.at!.y >= l.y && opts.at!.y < l.y + l.height)?.element) || parentOf(from);
+      const lane = opts.at && view.nodes.find((l) => l.lane && opts.at!.x >= l.x && opts.at!.x < l.x + l.width && opts.at!.y >= l.y && opts.at!.y < l.y + l.height);
+      const parent = lane?.element || parentOf(from);
+      const other = lane && lane.id !== n.parent && !from.startsWith(`${lane.id}.`) ? lane : undefined;
       const { id, path } = freshPath(parent, label);
       // Dropped: centred there, by its own size if it is of the same kind, or by a new shape's usual one.
       const [w, h] = kind === info.kind ? [n.width, n.height] : kind === 'container' ? [200, 140] : [140, 50];
-      const spot = opts.at ? { x: Math.round(opts.at.x - w / 2), y: Math.round(opts.at.y - h / 2) } : quickSpot(view.nodes, n, side);
+      const answer = flowchart && !opts.reverse ? answerFrom(from) : undefined;
+      const flowMove = (at: { x: number; y: number }) => {
+        // Its real size is known once it is laid out: centred on the step it follows, or in its lane.
+        const dx = at.x + w / 2 - (n.x + n.width / 2);
+        const dy = at.y + h / 2 - (n.y + n.height / 2);
+        return { ...at, from: other ? [{ id: other.id, dx: 0 }, { id: n.id, dy }] : [side === 'left' || side === 'right' ? { id: n.id, dy } : { id: n.id, dx }] };
+      };
+      const spot = other
+        ? flowMove(laneSpot(view.nodes, other, n, opts.at!.y, { width: w, height: h }))
+        : opts.at
+          ? { x: Math.round(opts.at.x - w / 2), y: Math.round(opts.at.y - h / 2) }
+          : flowchart
+            ? flowMove(flowSpot(view.nodes, n, side, { width: w, height: h }, info.shape === 'diamond'))
+            : quickSpot(view.nodes, n, side);
       const facing = ({ left: 'right', right: 'left', top: 'bottom', bottom: 'top' } as const)[side];
       // A subclass points up to its parent: the line runs from the new class (ADR-0026).
       const [a, b] = opts.reverse ? [path, from] : [from, path];
       const [mine, theirs] = opts.reverse ? (['target', 'source'] as const) : (['source', 'target'] as const);
-      const r = ws.edit(file, [{ op: 'addElement', parent, id, kind, label }, { op: 'connect', from: { path: a }, to: { path: b }, ...(opts.relation ? { relation: opts.relation } : {}) }], {
+      const r = ws.edit(file, [{ op: 'addElement', parent, id, kind, label }, { op: 'connect', from: { path: a }, to: { path: b }, ...(answer ? { label: answer } : {}), ...(opts.relation ? { relation: opts.relation } : {}) }], {
         status: `added ${label}, connected ${opts.reverse ? 'to' : 'from'} ${info.label}`,
         place: (res) => {
           const connection = res.created.connections[0];
@@ -431,7 +451,7 @@ export function App({ ws }: { ws: Workspace }) {
         follow(path);
       }
     },
-    [nodeOf, elementOf, view, choices, flowchart, freshPath, ws, file, current.view, follow],
+    [nodeOf, elementOf, view, choices, flowchart, answerFrom, freshPath, ws, file, current.view, follow],
   );
 
   // The DSL tab follows the diagram on the canvas.
@@ -552,7 +572,8 @@ export function App({ ws }: { ws: Workspace }) {
         if (!from || !to || (from === to && !anchors.target && !ports?.target)) return;
         const classy = (p: string) => CLASS_SHAPES.has(elementOf(p)?.shape ?? '');
         through(endpoint(from, ports?.source), endpoint(to, ports?.target), 'forward', (p) => {
-          const drawn = ws.edit(file, [{ op: 'connect', from: p.from, to: p.to }], {
+          const answer = answerFrom(from);
+          const drawn = ws.edit(file, [{ op: 'connect', from: p.from, to: p.to, ...(answer ? { label: answer } : {}) }], {
             status: `connected ${endLabel(from, ports?.source)} → ${endLabel(to, ports?.target)}${viaText(p)}`,
             setup: p.setup,
             // Where the line was drawn from and to, once the new connection is laid out.
@@ -679,7 +700,8 @@ export function App({ ws }: { ws: Workspace }) {
         if (from && toEl && from !== toEl) {
           // Its label, arrowheads and line style go with it into the connection.
           return through(endpoint(from, s.port), endpoint(toEl, t.port), a.direction ?? 'forward', (p) => {
-            const connect: EditOp = { op: 'connect', from: p.from, to: p.to, ...(a.label ? { label: a.label } : {}), ...(a.direction ? { direction: a.direction } : {}) };
+            const label = a.label || (a.direction && a.direction !== 'forward' ? undefined : answerFrom(from));
+            const connect: EditOp = { op: 'connect', from: p.from, to: p.to, ...(label ? { label } : {}), ...(a.direction ? { direction: a.direction } : {}) };
             const look = Object.entries(a.style ?? {});
             const at = (p: string, port: string | undefined) => (port ? `${p}.${port}` : p);
             const id = `${at(p.from.path, p.from.port)}${a.direction === 'both' ? '<->' : a.direction === 'none' ? '--' : '->'}${at(p.to.path, p.to.port)}`;
@@ -811,6 +833,9 @@ export function App({ ws }: { ws: Workspace }) {
   const numbered = !!(view?.sequence && diagramModel && findElement(diagramModel.elements, current.view)?.numbered);
   const setNumbered = useCallback((on: boolean) => ws.edit(file, [{ op: 'setAttribute', path: current.view, key: 'numbered', ...(on ? { value: true } : {}) }], { status: on ? 'numbered the messages' : 'removed the numbers' }), [ws, file, current.view]);
   const arrange = useCallback((how: Arrange) => editing && editableSelection.length > 1 && ws.arrange(file, current.view, editableSelection, how), [editing, editableSelection, ws, file, current.view]);
+  /** A flowchart, or a level of it: steps in rows inside their lanes, the lines drawn again (issue 53). */
+  const canArrangeFlow = !!editing && flowchart && !view?.sequence && !!view?.nodes.length;
+  const arrangeFlow = useCallback(() => void ws.arrangeAll(file, current.view), [ws, file, current.view]);
   const reorder = useCallback((how: OrderChange) => editing && editableSelection.length > 0 && ws.reorder(file, current.view, editableSelection, how), [editing, editableSelection, ws, file, current.view]);
   const selectAll = useCallback(() => editing?.setSelection((view?.nodes ?? []).filter((n) => n.element && n.role !== 'stub' && n.element !== current.view).map((n) => n.id)), [editing, view, current.view]);
 
@@ -1217,6 +1242,7 @@ export function App({ ws }: { ws: Workspace }) {
         { label: 'Paste here', shortcut: 'Ctrl+V', run: () => pasteFromMenu(t.at) },
         'separator',
         { label: 'Select all', shortcut: 'Ctrl+A', run: selectAll },
+        ...(flowchart && !view?.sequence ? ['separator' as const, { label: 'Arrange flowchart', disabled: !canArrangeFlow, run: arrangeFlow }] : []),
         ...(view?.sequence ? ['separator' as const, { label: 'Number the messages', checked: numbered, run: () => setNumbered(!numbered) }] : []),
       ];
     }
@@ -1278,7 +1304,7 @@ export function App({ ws }: { ws: Workspace }) {
     }
     items.push(del);
     return items;
-  }, [menu, remove, ws, travel, selectAll, editableSelection, nodeOf, current.view, editing, open, reorder, arrange, view, file, elementOf, makeModule, cutSelection, copySelection, duplicate, pasteFromMenu, requestRow, bundle, current.file, freshPath, diagramModel, numbered, setNumbered, putInGroup, select]);
+  }, [menu, remove, ws, travel, selectAll, editableSelection, nodeOf, current.view, editing, open, reorder, arrange, view, file, elementOf, makeModule, cutSelection, copySelection, duplicate, pasteFromMenu, requestRow, bundle, current.file, freshPath, diagramModel, numbered, setNumbered, putInGroup, select, flowchart, canArrangeFlow, arrangeFlow]);
 
   /** The module the canvas shows, when it shows one's definition: edits there change every instance. */
   const shownModule = useMemo(() => {
@@ -1462,6 +1488,7 @@ export function App({ ws }: { ws: Workspace }) {
           { label: 'Distribute vertically', shortcut: 'Alt+Shift+V', disabled: n < 3, run: () => arrange('distribute-v') },
           'separator',
           { label: 'Tidy up', shortcut: 'Ctrl+Alt+T', disabled: n < 2, run: () => arrange('tidy') },
+          ...(flowchart && !view?.sequence ? [{ label: 'Arrange flowchart', disabled: !canArrangeFlow, run: arrangeFlow }] : []),
         ];
       },
     },
@@ -1505,7 +1532,7 @@ export function App({ ws }: { ws: Workspace }) {
       <div className={`workbench${side ? ` with-${side}` : ''}`}>
         <aside className="explorer" aria-label="Explorer">
           {/* Its own library per kind of page, so one starts at its top with its own folding. */}
-          <Library key={shapesFor} disabled={!editable} choices={choices} page={shapesFor} />
+          <Library key={`${current.file}|${shapesFor}`} file={current.file} disabled={!editable} choices={choices} page={shapesFor} />
           {/* Docked under the shapes, with its own scrolling: they stay in view as the diagram grows. */}
           <section className={`tree-section${treeOpen ? ' open' : ''}`}>
             <h3 className="panel-title">
@@ -1876,24 +1903,19 @@ function ShapeTile({ c }: { c: KindChoice }) {
   );
 }
 
+/** The sections opened or closed by hand, page by page, until the editor is closed. */
+const openSections = new Map<string, Record<string, boolean>>();
+
 /**
- * The shapes to drag onto the canvas, in palettes (draw.io's libraries): Basic
- * open, the others folded until opened (remembered for each kind of page: UML
- * folded on a general page still starts open on a class page). Pictures only:
- * the name shows on hover, and the search finds shapes by it.
+ * The shapes to drag onto the canvas, in palettes (draw.io's libraries): the
+ * page's own open, the others folded until opened. Pictures only: the name
+ * shows on hover, and the search finds shapes by it.
  */
-function Library({ choices, page, disabled }: { choices: KindChoice[]; page: PageKind; /** Editing is paused: greyed out, in its place. */ disabled: boolean }) {
-  const memory = page === 'general' ? 'abstractify.palettes' : `abstractify.palettes.${page}`;
-  const [open, setOpen] = useState<Record<string, boolean>>(() => {
-    try {
-      const kept = JSON.parse(localStorage.getItem(memory) ?? 'null');
-      if (kept && typeof kept === 'object') return kept;
-    } catch {
-      /* not kept yet */
-    }
-    return page === 'class' ? { UML: true, Basic: true } : page === 'flowchart' ? { Flowchart: true, Basic: true } : { Basic: true, Advanced: localStorage.getItem('abstractify.advanced') === 'open' };
-  });
-  useEffect(() => localStorage.setItem(memory, JSON.stringify(open)), [memory, open]);
+function Library({ choices, page, file, disabled }: { choices: KindChoice[]; page: PageKind; file: string; /** Editing is paused: greyed out, in its place. */ disabled: boolean }) {
+  // A page starts with its own shapes open and the rest folded.
+  const memory = `${file}|${page}`;
+  const [open, setOpen] = useState<Record<string, boolean>>(() => openSections.get(memory) ?? { [ownPalette(page)]: true });
+  useEffect(() => void openSections.set(memory, open), [memory, open]);
   const list = pagePalettes(choices, page);
   return (
     <section className="library">

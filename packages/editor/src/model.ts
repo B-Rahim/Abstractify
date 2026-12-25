@@ -1,5 +1,5 @@
 import { applyEdits, buildProject, copyElements, throughPorts, type Connection, type CopyResult, type Diagnostic, type Diagram, type EditOp, type EditResult, type Endpoint, type Project, type SourceFile, type ThroughPorts } from '@abstractify/core';
-import { addArrow, applyIdDeltas, arrangeMoves, type Arrange, buildBundle, followText, mergeLayouts, nothingLost, type Lost, moveArrow, moveNodes, removeArrows, reorderNodes, resizeNode, setAnchor, setBends, type OrderChange, setArrowEnd, setArrowLook, upgradeSidecar, type Anchor, type ArrowEnd, type ArrowLook, type NodeMove, type Sidecar, type View, type ViewerBundle } from '@abstractify/layout';
+import { addArrow, applyIdDeltas, arrangeMoves, type Arrange, buildBundle, followText, mergeLayouts, nothingLost, relayoutView, type Lost, moveArrow, moveNodes, removeArrows, reorderNodes, resizeNode, setAnchor, setBends, type OrderChange, setArrowEnd, setArrowLook, upgradeSidecar, type Anchor, type ArrowEnd, type ArrowLook, type NodeMove, type Sidecar, type View, type ViewerBundle } from '@abstractify/layout';
 import type { Change, LayoutFor, Snapshot, WriteResult } from './api';
 import { mergeTexts } from './merge';
 import { pageText } from './page-kinds';
@@ -78,7 +78,8 @@ export interface AnchorSet {
  */
 export interface Placement {
   view: string;
-  moves?: NodeMove[];
+  /** `from`: its middle this far from the middle of these nodes instead, once its real size is known and its lane has made room. */
+  moves?: (NodeMove & { from?: { id: string; dx?: number; dy?: number }[] })[];
   anchors?: AnchorSet[];
   /** Loose arrows the edit replaces (one that became a connection). */
   removeArrows?: string[];
@@ -96,8 +97,18 @@ export type ArrowChange =
 function applyPlacement(sc: Sidecar, p: Placement): Sidecar | undefined {
   const v = sc.views[p.view]?.view;
   if (!v) return undefined;
-  const ids = new Set(v.nodes.map((n) => n.id));
-  const moves = (p.moves ?? []).filter((m) => ids.has(m.id));
+  const byId = new Map(v.nodes.map((n) => [n.id, n]));
+  const moves = (p.moves ?? []).flatMap(({ from, ...m }) => {
+    const n = byId.get(m.id);
+    if (!n) return [];
+    const to = { ...m };
+    for (const f of from ?? []) {
+      const o = byId.get(f.id);
+      if (o && f.dx !== undefined) to.x = Math.round(o.x + (o.width - n.width) / 2 + f.dx);
+      if (o && f.dy !== undefined) to.y = Math.round(o.y + (o.height - n.height) / 2 + f.dy);
+    }
+    return [to];
+  });
   let out = moves.length ? moveNodes(sc, p.view, moves) : sc;
   let changed = moves.length > 0;
   const gone = (p.removeArrows ?? []).filter((id) => v.arrows?.some((a) => a.id === id));
@@ -641,6 +652,26 @@ export class EditorModel {
     if (!moves.length) return;
     const label = { left: 'aligned left', center: 'aligned centres', right: 'aligned right', top: 'aligned tops', middle: 'aligned middles', bottom: 'aligned bottoms', 'distribute-h': 'distributed horizontally', 'distribute-v': 'distributed vertically', tidy: 'tidied up' }[how];
     this.changeLayout(file, label, moveNodes(sc, view, moves));
+  }
+
+  /**
+   * Arranges a whole view again, as if it came from the text alone: a
+   * flowchart's steps in rows, inside their lanes, every line drawn anew.
+   * Layout only, and one undo step.
+   */
+  async arrangeAll(file: string, view: string): Promise<void> {
+    this.flushTyping();
+    for (let i = 0; i < 5; i++) {
+      await this.built;
+      const sc = this.sidecars[file];
+      const text = this.files.get(file);
+      const diagram = this.last?.project.diagrams.find((d) => d.file === file);
+      if (!sc?.views[view] || !diagram || this.state?.stale.length) return;
+      const next = await relayoutView(diagram, sc, view);
+      // Something changed meanwhile: arrange that instead.
+      if (this.sidecars[file] !== sc || this.files.get(file) !== text) continue;
+      return this.changeLayout(file, 'arranged the flowchart', next);
+    }
   }
 
   /** Changes the draw order of nodes among their siblings (layout only). */
