@@ -1,6 +1,6 @@
 import { CLASS_SHAPES, findElement, isImagePath, withDefinitions, type Diagram } from '@abstractify/core';
 import { isSequence, layoutSequence } from './sequence.js';
-import { LAYOUT_FINGERPRINT, layoutGraph } from './elk.js';
+import { LAYOUT_FINGERPRINT, layoutGraph, roundNodes } from './elk.js';
 import type { View } from './types.js';
 import { fontSizeOf } from './measure.js';
 import { measureView } from './measure-view.js';
@@ -8,6 +8,7 @@ import { reconcile, withoutKinks } from './reconcile.js';
 import { applyFolds, hiddenIds, pruneFolds, rememberFolds, type Fold, type KeptRoute } from './fold.js';
 import { fitArrows } from './arrows.js';
 import { keepOrder } from './order.js';
+import { simplerLines } from './simpler.js';
 import { buildViewGraph, viewIds, type ViewGraph } from './views.js';
 
 export * from './types.js';
@@ -40,6 +41,8 @@ export interface SidecarView {
   routes?: KeptRoute[];
   /** Laid out as a flowchart (ADR-0041). */
   flow?: true;
+  /** Its lines were made simpler (ADR-0046): done once for a view an older version stored, so no edit changes a line it does not touch. */
+  simpler?: true;
 }
 
 /** What older versions stored; read, and upgraded on the next write. */
@@ -128,13 +131,14 @@ export async function layoutDiagram(written: Diagram, previous?: Sidecar | Sidec
       sized = sized.filter((p) => ids.has(p));
       relaidOut.push(id);
     }
+    if (old && !old.simpler) view = simplerLines(view, roundNodes(graph));
     // Loose arrows are drawings, not structure: they carry over, their attached ends following the nodes.
     if (old?.view.arrows?.length && view !== old.view) view = { ...view, arrows: old.view.arrows };
     // So is the draw order, for the nodes still there.
     if (view !== old?.view) view = keepOrder(view, old?.view.order);
     view = fitArrows(view);
     views.push(view);
-    sidecar.views[id] = { hash, view, ...(pinned.length ? { pinned } : {}), ...(sized.length ? { sized } : {}), ...(folds ? { folds } : {}), ...(routes?.length ? { routes } : {}), ...(graph.flow ? { flow: true as const } : {}) };
+    sidecar.views[id] = { hash, view, ...(pinned.length ? { pinned } : {}), ...(sized.length ? { sized } : {}), ...(folds ? { folds } : {}), ...(routes?.length ? { routes } : {}), ...(graph.flow ? { flow: true as const } : {}), simpler: true };
   }
   return { views, sidecar, relaidOut, conflicts };
 }
@@ -161,7 +165,7 @@ export async function relayoutView(written: Diagram, sidecar: Sidecar, viewId: s
   let view = keepOrder(await layoutGraph(graph, written.file), old?.view.order);
   if (old?.view.arrows?.length) view = { ...view, arrows: old.view.arrows };
   view = fitArrows(view);
-  return { ...sidecar, views: { ...sidecar.views, [viewId]: { hash: structureHash(graph), view, ...(sized.size ? { sized: [...sized] } : {}), ...(graph.flow ? { flow: true as const } : {}) } } };
+  return { ...sidecar, views: { ...sidecar.views, [viewId]: { hash: structureHash(graph), view, ...(sized.size ? { sized: [...sized] } : {}), ...(graph.flow ? { flow: true as const } : {}), simpler: true } } };
 }
 
 export { moveNodes, resizeNode, setAnchor, setBends, applyIdDeltas, type NodeMove } from './edit.js';

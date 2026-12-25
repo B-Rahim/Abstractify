@@ -1,0 +1,208 @@
+/**
+ * Lines the way a person would draw them (ADR-0046). ELK leads every line
+ * through the place it kept for the line's label, so a line often steps aside
+ * and back, or turns more than it has to. Once the boxes are placed, each line
+ * is looked at again: between the same two sides, is there a path with fewer
+ * corners that touches no box and no label, crosses no more lines and runs
+ * along none? Then the line takes it, and its label goes with it.
+ */
+import type { Point, Rect } from './route.js';
+import type { View, ViewEdge, ViewNode } from './types.js';
+
+/** A sideways step shorter than this reads as a flaw. */
+const STEP = 20;
+/** Closest a line comes to a box, and to a frame's border it runs along. */
+const CLEAR = 7;
+/** Closest two lines run side by side. */
+const APART = 9;
+/** Shortest first and last stretch, so an arrowhead has room. */
+const END = 14;
+/** How far past its ends a line may turn, and how finely places to turn are tried. */
+const REACH = 60;
+const GRID = 4;
+/** A corner costs as much as this many pixels of length times ten. */
+const COST = { corner: 40, step: 30, crossing: 40, length: 0.1, moved: 0.05 };
+const ROUNDS = 3;
+
+type Box = [x0: number, y0: number, x1: number, y1: number];
+const boxOf = (a: Point, b: Point): Box => [Math.min(a.x, b.x), Math.min(a.y, b.y), Math.max(a.x, b.x), Math.max(a.y, b.y)];
+const boxesOf = (pts: Point[]): Box[] => pts.slice(1).map((b, i) => boxOf(pts[i]!, b));
+const near = ([x0, y0, x1, y1]: Box, r: Rect, by: number) => x1 > r.x - by && x0 < r.x + r.width + by && y1 > r.y - by && y0 < r.y + r.height + by;
+const span = (a: Point, b: Point) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+const lengthOf = (pts: Point[]) => pts.slice(1).reduce((s, p, i) => s + span(pts[i]!, p), 0);
+const upright = (a: Point, b: Point) => a.x === b.x;
+const orthogonal = (pts: Point[]) => pts.every((p, i) => !i || p.x === pts[i - 1]!.x || p.y === pts[i - 1]!.y);
+const way = (a: Point, b: Point) => (upright(a, b) ? Math.sign(b.y - a.y) : Math.sign(b.x - a.x));
+
+function stepsIn(pts: Point[]): number {
+  let n = 0;
+  for (let i = 1; i < pts.length - 2; i++) if (span(pts[i]!, pts[i + 1]!) < STEP) n++;
+  return n;
+}
+
+/** Without repeated points, and those in the middle of a straight stretch. Coordinates stay exactly as they are. */
+function tidy(pts: Point[]): Point[] {
+  const out: Point[] = [];
+  for (const p of pts) {
+    const z = out[out.length - 1];
+    if (z && z.x === p.x && z.y === p.y) continue;
+    const y = out[out.length - 2];
+    if (z && y && ((y.x === z.x && z.x === p.x) || (y.y === z.y && z.y === p.y))) out.pop();
+    out.push(p);
+  }
+  return out;
+}
+
+/** How often a path crosses the lines, and how far it runs along them. */
+function against(path: Box[], lines: Box[]): { crossings: number; along: number } {
+  let crossings = 0;
+  let along = 0;
+  for (const [ax0, ay0, ax1, ay1] of path) {
+    const up = ax0 === ax1;
+    for (const [bx0, by0, bx1, by1] of lines) {
+      if (up !== (bx0 === bx1)) {
+        if (up ? bx0 < ax0 && ax0 < bx1 && ay0 < by0 && by0 < ay1 : ax0 < bx0 && bx0 < ax1 && by0 < ay0 && ay0 < by1) crossings++;
+      } else if (up ? Math.abs(ax0 - bx0) < APART : Math.abs(ay0 - by0) < APART) along += Math.max(0, up ? Math.min(ay1, by1) - Math.max(ay0, by0) : Math.min(ax1, bx1) - Math.max(ax0, bx0));
+    }
+  }
+  return { crossings, along };
+}
+
+/** Other paths between a line's ends that leave and arrive the same way. An end that may slide goes along its side with the stretch it is on. */
+function* paths(p: Point[], slides: { source: boolean; target: boolean }): Generator<Point[]> {
+  const a = p[0]!;
+  const b = p[p.length - 1]!;
+  const out = upright(a, p[1]!);
+  const into = upright(p[p.length - 2]!, b);
+  if (out !== into) yield out ? [a, { x: a.x, y: b.y }, b] : [a, { x: b.x, y: a.y }, b];
+  else {
+    const turn = (at: number) => (out ? [a, { x: a.x, y: at }, { x: b.x, y: at }, b] : [a, { x: at, y: a.y }, { x: at, y: b.y }, b]);
+    const [from, to] = out ? [a.y, b.y] : [a.x, b.x];
+    // Where the line turns now comes first: it moves no more than it has to.
+    for (const q of p) yield turn(out ? q.y : q.x);
+    for (let at = Math.min(from, to) - REACH; at <= Math.max(from, to) + REACH; at += GRID) yield turn(at);
+  }
+  // Its own path, with a stretch moved in line with the one before or after it.
+  for (let i = 1; i + 2 < p.length; i++) {
+    const [b0, c0] = [p[i]!, p[i + 1]!];
+    const axis = b0.y === c0.y ? 'x' : 'y';
+    if (i + 2 < p.length - 1 || slides.target) yield p.map((r, k) => (k === i + 1 || k === i + 2 ? { ...r, [axis]: b0[axis] } : r));
+    if (i > 1 || slides.source) yield p.map((r, k) => (k === i - 1 || k === i ? { ...r, [axis]: c0[axis] } : r));
+  }
+}
+
+/** A place on the path for a label, as near as possible to where it was; none when it would cover something. */
+function labelOn(path: Point[], was: Rect, labels: Rect[], shapes: Rect[], lines: Box[]): Rect | undefined {
+  let best: Rect | undefined;
+  let least = Infinity;
+  for (let i = 1; i < path.length; i++) {
+    const [a, b] = [path[i - 1]!, path[i]!];
+    for (const t of [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8]) {
+      const x = Math.round(a.x + (b.x - a.x) * t - was.width / 2);
+      const y = Math.round(a.y + (b.y - a.y) * t - was.height / 2);
+      const far = Math.abs(x - was.x) + Math.abs(y - was.y);
+      if (far >= least) continue;
+      const box: Box = [x, y, x + was.width, y + was.height];
+      if (labels.some((o) => near(box, o, 3)) || shapes.some((o) => near(box, o, 3)) || lines.some(([x0, y0, x1, y1]) => x1 > box[0] && x0 < box[2] && y1 > box[1] && y0 < box[3])) continue;
+      least = far;
+      best = { x, y, width: was.width, height: was.height };
+    }
+  }
+  return best;
+}
+
+/**
+ * The view with simpler lines. Boxes, lines shaped by hand and lines from a box
+ * to itself stay as they are. An end slides less than `STEP` along its side,
+ * never one on a port, a fixed point, or a shape in `round`, whose outline only
+ * meets its box mid-side.
+ */
+export function simplerLines(view: View, round: ReadonlySet<string> = new Set()): View {
+  if (view.sequence || view.nodes.some((n) => n.lane) || !view.edges.some((e) => e.points.length > 3)) return view;
+  const byId = new Map(view.nodes.map((n) => [n.id, n]));
+  const around = (id: string): ViewNode[] => {
+    const out: ViewNode[] = [];
+    for (let n = byId.get(byId.get(id)?.parent ?? ''); n; n = byId.get(n.parent ?? '')) out.push(n);
+    return out;
+  };
+  const shapes = view.nodes.filter((n) => n.role !== 'frame');
+  const edges = [...view.edges];
+  const segs = edges.map((e) => boxesOf(e.points));
+
+  const simplify = (i: number): ViewEdge | undefined => {
+    const e = edges[i]!;
+    const p = e.points;
+    if (p.length < 4 || e.bends?.length || e.source === e.target || !orthogonal(p)) return undefined;
+    const outer = around(e.source);
+    const outside = new Set([...outer, ...around(e.target)]);
+    const ends = [byId.get(e.source), byId.get(e.target)].filter((n): n is ViewNode => !!n && !outside.has(n));
+    const obstacles = view.nodes.filter((n) => !outside.has(n) && !ends.includes(n));
+    // It stays in the frame both its ends are in, clear of its title; on the page, inside what the page covers.
+    const home = outer.find((n) => around(e.target).includes(n));
+    const [x0, y0, x1, y1] = home
+      ? [home.x + CLEAR, home.y + 30, home.x + home.width - CLEAR, home.y + home.height - CLEAR]
+      : [view.x ?? 0, view.y ?? 0, (view.x ?? 0) + view.width, (view.y ?? 0) + view.height];
+    const lines = segs.flatMap((s, k) => (k === i ? [] : s));
+    const labels = edges.flatMap((o, k) => (k !== i && o.labelBox ? [o.labelBox] : []));
+    const last = p.length - 1;
+    // Where an end may slide to: on its side, clear of the corners and of other lines' ends there.
+    const slides = {
+      source: !e.sourcePort && !e.sourceAnchor && !round.has(e.source) && !outside.has(byId.get(e.source)!),
+      target: !e.targetPort && !e.targetAnchor && !round.has(e.target) && !outside.has(byId.get(e.target)!),
+    };
+    const slid = (to: Point, from: Point, id: string) => {
+      const by = span(to, from);
+      if (!by) return true;
+      const n = byId.get(id)!;
+      const along = to.x === from.x ? to.y - n.y : to.x - n.x;
+      const side = to.x === from.x ? n.height : n.width;
+      return by < STEP && along >= CLEAR && along <= side - CLEAR && !edges.some((o, k) => k !== i && [o.points[0], o.points[o.points.length - 1]].some((r) => r && span(r, to) < APART));
+    };
+    const steps = stepsIn(p);
+    const now = against(segs[i]!, lines);
+    const cost = (q: Point[], crossings: number) => (q.length - 2) * COST.corner + stepsIn(q) * COST.step + crossings * COST.crossing + lengthOf(q) * COST.length;
+    let least = cost(p, now.crossings) - 1;
+    let best: ViewEdge | undefined;
+    for (const candidate of paths(p, slides)) {
+      const q = tidy(candidate);
+      if (q.length > p.length || (q.length === p.length && stepsIn(q) >= steps)) continue;
+      const turn = q[1]!;
+      const moved = q.length > 2 ? Math.min(...p.slice(1, -1).map((r) => Math.min(Math.abs(r.x - turn.x), Math.abs(r.y - turn.y)))) * COST.moved : 0;
+      // What it costs without crossing anything: cheap to know, and often enough to leave it.
+      if (cost(q, 0) + moved >= least) continue;
+      const z = q.length - 1;
+      if (way(q[0]!, q[1]!) !== way(p[0]!, p[1]!) || upright(q[0]!, q[1]!) !== upright(p[0]!, p[1]!)) continue;
+      if (way(q[z - 1]!, q[z]!) !== way(p[last - 1]!, p[last]!) || upright(q[z - 1]!, q[z]!) !== upright(p[last - 1]!, p[last]!)) continue;
+      if (!slid(q[0]!, p[0]!, e.source) || !slid(q[z]!, p[last]!, e.target)) continue;
+      if (span(q[0]!, q[1]!) < END || span(q[z - 1]!, q[z]!) < END) continue;
+      if (q.slice(1, -1).some((r) => r.x < x0 || r.x > x1 || r.y < y0 || r.y > y1)) continue;
+      const path = boxesOf(q);
+      if (path.some((s, k) => obstacles.some((o) => near(s, o, CLEAR)) || labels.some((o) => near(s, o, 2)) || (k > 0 && k < path.length - 1 && ends.some((o) => near(s, o, CLEAR))))) continue;
+      if (path.some(([sx, sy, tx]) => [...outside].some((f) => (sx === tx ? Math.min(Math.abs(sx - f.x), Math.abs(sx - f.x - f.width)) : Math.min(Math.abs(sy - f.y), Math.abs(sy - f.y - f.height))) < CLEAR))) continue;
+      const then = against(path, lines);
+      if (then.crossings > now.crossings || then.along > now.along + 1) continue;
+      const total = cost(q, then.crossings) + moved;
+      if (total >= least) continue;
+      const labelBox = e.labelBox && labelOn(q, e.labelBox, labels, shapes, lines);
+      if (e.labelBox && !labelBox) continue;
+      least = total;
+      best = { ...e, points: q, ...(labelBox ? { labelBox } : {}) };
+    }
+    return best;
+  };
+
+  let changed = false;
+  // A line that gave way may let another through: a few rounds, until nothing changes.
+  for (let round = 0; round < ROUNDS; round++) {
+    let more = false;
+    for (let i = 0; i < edges.length; i++) {
+      const e = simplify(i);
+      if (!e) continue;
+      edges[i] = e;
+      segs[i] = boxesOf(e.points);
+      more = changed = true;
+    }
+    if (!more) break;
+  }
+  return changed ? { ...view, edges } : view;
+}

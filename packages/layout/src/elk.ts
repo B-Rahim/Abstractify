@@ -3,6 +3,7 @@ import type { ElkExtendedEdge, ElkNode, ElkPort, LayoutOptions } from 'elkjs/lib
 import { pointsUp, type Connection } from '@abstractify/core';
 import { elementSize, fontSizeOf, lineCount, textWidth } from './measure.js';
 import { withRoutes } from './reconcile.js';
+import { simplerLines } from './simpler.js';
 import type { View, ViewEdge, ViewNode, ViewPort } from './types.js';
 import { hasLanes, LANE, layoutLanes } from './lanes.js';
 import type { GraphEdge, GraphNode, ViewGraph } from './views.js';
@@ -70,10 +71,10 @@ export async function layoutGraph(g: ViewGraph, diagram: string): Promise<View> 
   if (hasLanes(g)) return layoutLanes(g, diagram);
   const plain = await bestDirection(g, diagram, new Map());
   const grids = looseGrids(g);
-  if (!grids.size) return plain;
+  if (!grids.size) return simplerLines(plain, roundNodes(g));
   // Only where it lets the view be shown larger: a short row stays a row.
   const gridded = await bestDirection(g, diagram, grids);
-  return fit(gridded) > fit(plain) * 1.05 ? gridded : plain;
+  return simplerLines(fit(gridded) > fit(plain) * 1.05 ? gridded : plain, roundNodes(g));
 }
 
 /** How large a view can be shown in a typical pane. */
@@ -338,6 +339,17 @@ const SQUARE = new Set(['rectangle', 'rounded', 'class', 'interface', 'entity', 
 /** Whether this is a connection from a node to itself whose outline only meets its box mid-side. */
 export function roundLoop(e: GraphEdge): boolean {
   return e.source === e.target && e.source.role === 'element' && !SQUARE.has(e.source.element?.shape ?? 'rectangle');
+}
+
+/** The shapes whose outline only meets their box mid-side: a line's end can't slide along it. */
+export function roundNodes(g: ViewGraph): Set<string> {
+  const out = new Set<string>();
+  const visit = (n: GraphNode) => {
+    if (n.role === 'element' && !SQUARE.has(n.element?.shape ?? 'rectangle')) out.add(n.id);
+    n.children.forEach(visit);
+  };
+  g.roots.forEach(visit);
+  return out;
 }
 
 /** The box a line's label takes, at the size it is drawn; `label` is what it says when that is more than its own words. */
