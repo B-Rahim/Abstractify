@@ -47,6 +47,6 @@ The export showed every page in one list; with 22 pages, architecture and class 
 
 They were first tabs beside one list (2026-12-25). The user had to click a tab, then look for the list elsewhere; a menu shows its pages where one clicks. A list of all pages, always open at the left, takes room from the diagram, and an export is for reading.
 
-The bar holds the project's title, a line, and the menus. The levels of the open page are in a row of their own below, as pointed blocks with a button to go up, as in the editor. In one row, title, menus and breadcrumb read as one line of words.
+The bar holds the project's title, a line, and the menus. The levels of the open page are in a row of their own below, as pointed blocks with a button to go up, as in the editor. In one row, title, menus and breadcrumb read as one line of words. An open menu and its button are drawn as one piece, and the menu rolls out of the button: set apart from it, it looked like something else that had appeared there.
 
 A sequence page opens in its sequence, as in the editor; if something else stands beside the sequence, it opens on the top level, so that nothing is out of reach.

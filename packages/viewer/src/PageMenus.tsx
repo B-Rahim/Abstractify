@@ -20,11 +20,11 @@ export function PageMenus({ groups, file, onPick }: { groups: PageGroup[]; file:
   const group = open && groups[open.at];
   const rows = group ? pageRows(group, find) : [];
 
-  // Under its button, inside the window; the box to find a page, or for the keyboard the first page, takes the typing.
+  // Joined to its button, inside the window; the box to find a page, or for the keyboard the first page, takes the typing.
   useLayoutEffect(() => {
     if (!open) return;
     const b = button(open.at)!.getBoundingClientRect();
-    setPlace({ left: Math.max(4, Math.min(b.left, innerWidth - menu.current!.offsetWidth - 4)), top: b.bottom + 2 });
+    setPlace({ left: Math.max(4, Math.min(b.left - 1, innerWidth - menu.current!.offsetWidth - 4)), top: b.bottom });
     const first = menu.current!.querySelector<HTMLElement>('input') ?? (open.keys ? menu.current!.querySelector<HTMLElement>('button') : null);
     first?.focus();
   }, [open]);

@@ -11,7 +11,13 @@ const EVENT = 'abstractify-theme';
 const media = () => matchMedia('(prefers-color-scheme: dark)');
 
 export function getTheme(): Theme {
-  const t = localStorage.getItem(KEY);
+  let t: string | null | undefined;
+  try {
+    t = localStorage.getItem(KEY);
+  } catch {
+    // An exported file in a sandboxed frame has no storage: the choice lasts while it is open.
+    t = document.documentElement.dataset.theme;
+  }
   return t === 'light' || t === 'dark' ? t : 'system';
 }
 
@@ -22,8 +28,12 @@ export function applyTheme(t: Theme = getTheme()): void {
 }
 
 export function setTheme(t: Theme): void {
-  if (t === 'system') localStorage.removeItem(KEY);
-  else localStorage.setItem(KEY, t);
+  try {
+    if (t === 'system') localStorage.removeItem(KEY);
+    else localStorage.setItem(KEY, t);
+  } catch {
+    // Not kept; see getTheme.
+  }
   applyTheme(t);
   dispatchEvent(new Event(EVENT));
 }
@@ -31,6 +41,16 @@ export function setTheme(t: Theme): void {
 /** Whether the page is dark now, whichever way it was decided. */
 export function isDark(t: Theme = getTheme()): boolean {
   return t === 'dark' || (t === 'system' && media().matches);
+}
+
+/**
+ * The exported viewer's one button: the other of light and dark. What the
+ * computer has anyway is not kept as a choice, so the file follows it again
+ * (the editor has the system's theme in its View menu instead).
+ */
+export function switchTheme(): void {
+  const dark = !isDark();
+  setTheme(dark === isDark('system') ? 'system' : dark ? 'dark' : 'light');
 }
 
 /** Calls `fn` when the theme or the computer's setting changes. Returns the unsubscribe. */

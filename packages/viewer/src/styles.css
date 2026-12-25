@@ -63,14 +63,22 @@ code, kbd { font-family: var(--mono); font-size: 0.88em; }
 .project + .kinds { position: relative; padding-left: 13px; }
 .project + .kinds::before { content: ''; position: absolute; left: 0; top: 11px; bottom: 11px; width: 1px; background: var(--bar-dim); opacity: 0.5; }
 .bar-gap { flex: 1; }
+.bar .icon-btn { flex: none; color: var(--bar-ink); }
+.bar .icon-btn:hover { background: var(--hover); color: var(--bar-ink); }
 .kinds { display: flex; align-self: stretch; margin: -5px 0; }
 .kind { display: flex; align-items: center; gap: 6px; padding: 0 9px; background: none; border: solid transparent; border-width: 2px 0; color: var(--bar-dim); cursor: pointer; font: inherit; }
-.kind:hover, .kind.on { background: var(--hover); color: var(--bar-ink); }
+.kind:hover { background: var(--hover); color: var(--bar-ink); }
 .kind.current { color: var(--bar-ink); font-weight: 600; border-bottom-color: var(--accent); }
 .kind:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .kind-arrow { width: 5px; height: 5px; border: solid currentColor; border-width: 0 1.4px 1.4px 0; transform: translateY(-1.5px) rotate(45deg); opacity: 0.75; }
-/* As the editor's menus (.context-menu). */
-.page-menu { position: fixed; z-index: 60; min-width: 200px; max-width: min(340px, calc(100vw - 8px)); max-height: calc(100vh - 60px); overflow-y: auto; padding: 4px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; box-shadow: var(--shadow); font-size: 12px; }
+/* The open button and its menu are one piece: one colour, one outline, and no line between them (::after lies over the menu's edge). The green line goes to the top, as on the editor's open tab. */
+.kind.on { position: relative; z-index: 61; background: var(--panel); color: var(--ink); border-color: var(--panel); box-shadow: -1px 0 var(--line), 1px 0 var(--line); }
+.kind.on::after { content: ''; position: absolute; left: 0; right: 0; bottom: -3px; height: 3px; background: var(--panel); }
+.kind.on.current { border-top-color: var(--accent); }
+.kind.on .kind-arrow { transform: translateY(1.5px) rotate(225deg); }
+/* As the editor's menus (.context-menu), but rolled out of its button. The clip keeps its shadow off the bar. */
+.page-menu { position: fixed; z-index: 60; min-width: 200px; max-width: min(340px, calc(100vw - 8px)); max-height: calc(100vh - 60px); overflow-y: auto; padding: 4px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 0 0 6px 6px; box-shadow: var(--shadow); font-size: 12px; clip-path: inset(0 -40px -60px); animation: page-menu 0.12s ease-out; }
+@keyframes page-menu { from { clip-path: inset(0 -40px 100%); } }
 .page-menu button { display: flex; align-items: center; gap: 6px; width: 100%; height: 24px; padding: 0 10px 0 6px; border: 0; border-radius: 3px; background: none; color: inherit; font: inherit; text-align: left; white-space: nowrap; cursor: pointer; }
 .page-menu button.detail { padding-left: 20px; }
 .page-menu button.overview { font-weight: 600; }
@@ -294,7 +302,7 @@ kbd { border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; }
 .problems ul { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 8px; }
 .problems .help { color: var(--muted); font-size: 12px; }
 
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 
 /* Loose arrows: drawings kept in the layout, above the shapes. */
 .abs-arrow .arrow-line { stroke: var(--edge); stroke-width: 1.6; fill: none; }
