@@ -279,6 +279,15 @@
 .p-row.set .p-label { color: var(--ink); }
 .p-control { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .p-input { width: 100%; min-width: 0; height: 24px; padding: 0 7px; font-size: 12px; color: var(--ink); background: var(--field); border: 1px solid var(--line); border-radius: 3px; }
+/* A field with suggestions: what the word looks like on the left, its list on the right. */
+.p-suggest { position: relative; flex: 1; min-width: 0; }
+.p-suggest > .class-glyph { position: absolute; left: 7px; top: 5px; pointer-events: none; }
+.p-suggest .p-input { padding: 0 24px 0 27px; }
+.p-suggest-open { position: absolute; right: 1px; top: 1px; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 2px; background: none; cursor: pointer; }
+.p-suggest-open:hover { background: var(--hover); }
+.p-suggest-open .chevron { margin: -3px 0 0; transform: rotate(45deg); }
+.context-menu .class-glyph { flex: none; }
+.context-menu button.active .class-glyph path { stroke: currentColor; }
 textarea.p-input { height: auto; padding: 4px 7px; resize: vertical; line-height: 1.35; }
 select.p-input { padding: 0 3px; }
 .editor .p-input.mono { font-family: var(--mono); }

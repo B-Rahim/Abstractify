@@ -97,12 +97,15 @@ export interface PaletteItem {
   label?: string;
   /** false: offered in the Kind list under this palette, but not as a tile to drag. */
   tile?: false;
+  /** The `stereotype` it starts with: a data class is a class that says «data». */
+  stereotype?: string;
 }
 
 /**
  * The shape palettes, in order (draw.io's libraries, D2's shapes). A kind may
  * be offered in several palettes, under the name it has there; each look is
- * one kind, so the palettes add names, not copies.
+ * one kind, so the palettes add names, not copies. A class with a stereotype
+ * has a colour of its own (ADR-0040), so it is a tile too.
  */
 export const SHAPE_CATEGORIES: readonly { name: string; items: readonly PaletteItem[] }[] = [
   {
@@ -119,6 +122,8 @@ export const SHAPE_CATEGORIES: readonly { name: string; items: readonly PaletteI
     items: [
       { kind: 'class' },
       { kind: 'interface' },
+      { kind: 'class', label: 'Data class', stereotype: 'data' },
+      { kind: 'class', label: 'Exception', stereotype: 'exception' },
       { kind: 'actor' },
       { kind: 'oval', label: 'Use case' },
       { kind: 'component' },

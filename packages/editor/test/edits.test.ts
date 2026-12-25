@@ -3,7 +3,7 @@ import { ADVANCED_SHAPES, buildProject, type ProjectInput } from '@abstractify/c
 import { readFileSync } from 'node:fs';
 
 const LIBS = { file: 'libraries.abs', text: readFileSync(new URL('../../core/test/fixtures/libraries.abs', import.meta.url), 'utf8') };
-import { kindChoices, kindGroups, moduleName, pagePalettes, shapeChoices } from '../src/edits';
+import { dragOf, kindChoices, kindGroups, moduleName, pagePalettes, readDrag, shapeChoices } from '../src/edits';
 
 describe('shapeChoices', () => {
   it('offers each core shape exactly once, and no domain kinds or modules', () => {
@@ -36,6 +36,17 @@ describe('palettes and the Kind list', () => {
     // Every core shape is in some palette.
     const inPalettes = new Set(['Basic', 'Advanced', 'UML', 'Sequence'].flatMap((p) => shapeChoices(all, p).map((c) => c.name)));
     expect([...inPalettes].sort()).toEqual(shapeChoices(all).map((c) => c.name).sort());
+  });
+
+  it('offers the kinds of classes as tiles, each dragged with its stereotype', () => {
+    const classes = shapeChoices(all, 'UML', true).filter((c) => c.name === 'class');
+    expect(classes.map((c) => [c.label, c.stereotype])).toEqual([['Class', undefined], ['Data class', 'data'], ['Exception', 'exception']]);
+    expect(classes.map(dragOf)).toEqual(['class', 'class::Data class::::data', 'class::Exception::::exception']);
+    expect(readDrag(dragOf(classes[1]!))).toEqual({ kind: 'class', name: 'Data class', attributes: [{ key: 'stereotype', value: 'data' }] });
+    // The other tiles are read as before.
+    expect(readDrag('rectangle')).toEqual({ kind: 'rectangle', attributes: [] });
+    expect(readDrag('oval::Use case')).toEqual({ kind: 'oval', name: 'Use case', attributes: [] });
+    expect(readDrag('icon::Database::database')).toEqual({ kind: 'icon', name: 'Database', attributes: [{ key: 'icon', value: 'database' }] });
   });
 
   it('offers the same sections everywhere, none for sequences, and UML first on a class page', () => {
