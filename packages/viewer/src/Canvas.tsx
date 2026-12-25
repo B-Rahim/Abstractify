@@ -30,6 +30,7 @@ import { segmentHandles, slideSegment, snapSegment, type Pt } from './bends';
 import { cramped, GAP, handlesOf } from './selection';
 import { GRID, linksOf, snapBox, snapResize, type Box, type Gap, type Guide, type Link } from './snap';
 import { dropParent, key, type Anchor, type Arrow, type ConnectionInfo, type ElementInfo, type View, type ViewNode, type ViewerBundle } from './data';
+import { blockColors, shapeColors } from './shape-look';
 import { touchShapes } from './touch';
 import { CLASS_ICONS, classType, farSize, shownBox } from './class-look';
 import { FRAME_RADIUS, labelInsets, ShapeOutline, SILENT_SHAPES } from './shapes';
@@ -1310,9 +1311,11 @@ export function NodeBody({ id, data, width: liveW, height: liveH }: NodeProps<No
   // A class box has the colour of what it says it is; a picked line colour takes its place, and a picked fill leaves it out (ADR-0040).
   const type = node.role === 'element' && !node.lifeline && info?.classBox ? classType(shape, info.classBox.stereotype) : undefined;
   const hue = type && style.fill === undefined ? String(style.stroke ?? `var(--class-${type})`) : undefined;
-  const stroke = String(style.stroke ?? (hue ? 'var(--class-edge)' : shape === 'text' && !lined ? 'transparent' : 'var(--node-stroke)'));
+  // Any other shape has the colours of what it is, until one is picked; a closed container keeps its own, calmer (ADR-0042).
+  const auto = info?.autoColor ? blockColors(String(style.stroke ?? style.fill)) : node.role === 'element' ? shapeColors(shape === 'lifeline' ? 'rectangle' : shape === 'actor-lifeline' ? 'actor' : shape, style) : undefined;
+  const stroke = auto?.stroke ?? String(style.stroke ?? (hue ? 'var(--class-edge)' : shape === 'text' && !lined ? 'transparent' : 'var(--node-stroke)'));
   // The fill is drawn as given, in both themes: a colour the user picked must look like it.
-  const fill = style.fill ? String(style.fill) : shape === 'text' || shape === 'fragment' ? 'transparent' : 'var(--node-fill)';
+  const fill = auto?.fill ?? (style.fill ? String(style.fill) : shape === 'text' || shape === 'fragment' ? 'transparent' : 'var(--node-fill)');
   const strokeWidth = Number(style['stroke-width'] ?? (node.role === 'block' ? 1.6 : 1.3));
   const dash = dashOf(style);
   const radius = style['border-radius'] !== undefined ? Number(style['border-radius']) : undefined;
@@ -1333,7 +1336,7 @@ export function NodeBody({ id, data, width: liveW, height: liveH }: NodeProps<No
     ...(ins.start ? { alignItems: 'flex-start', justifyContent: 'flex-start', textAlign: 'start' } : {}),
   };
   // On the label itself: its own CSS size and weight would win over inherited ones.
-  const look = textLook(style, style.fill);
+  const look = textLook(style, auto ? undefined : style.fill);
 
   if (node.lifeline) {
     // A sequence's participant (ADR-0027): its own shape as the head, a dashed lifeline under it, and its activation bars.
@@ -1360,7 +1363,7 @@ export function NodeBody({ id, data, width: liveW, height: liveH }: NodeProps<No
             ))}
           {/* Any other shape has a small one in the corner, as on every page. */}
           {!pic && info?.icon && (isImagePath(info.icon) ? <ImageGlyph src={data.image} x={6} y={6} w={18} h={18} color={stroke} /> : <IconGlyph name={info.icon} x={6} y={6} size={18} color={stroke} />)}
-          <path className="lifeline-line" d={`M${node.width / 2},${head} V${node.height}`} stroke={stroke} strokeWidth={1.2} strokeDasharray="6 4" fill="none" />
+          <path className="lifeline-line" d={`M${node.width / 2},${head} V${node.height}`} stroke={auto ? 'var(--node-stroke)' : stroke} strokeWidth={1.2} strokeDasharray="6 4" fill="none" />
           {/* Where a message ends it. */}
           {node.lifeline.crosses?.map((y) => <path key={y} className="lifeline-end" d={`M${node.width / 2 - 7},${y - 7} l14,14 m0,-14 l-14,14`} stroke={stroke} strokeWidth={2} fill="none" />)}
           {data.bars?.map((b, i) => <rect key={i} className="activation" x={b.x} y={b.y} width={b.width} height={b.height} fill="var(--node-bg)" stroke={stroke} strokeWidth={1.2} />)}
@@ -1817,9 +1820,15 @@ function dashOf(style: Record<string, unknown>): string | undefined {
 function frameStyle(style: Record<string, unknown>, auto: boolean): React.CSSProperties {
   const s: Record<string, string | number> = {};
   const tint = style.stroke ?? style.fill;
-  if (style.fill && !auto) s['--frame-bg'] = String(style.fill);
+  if (auto) {
+    s['--frame-bg'] = `color-mix(in srgb, ${String(tint)} 5%, transparent)`;
+    s['--frame-line'] = `color-mix(in srgb, ${String(tint)} 32%, var(--node-line-soft))`;
+    if (style.opacity !== undefined) s.opacity = Number(style.opacity);
+    return s as React.CSSProperties;
+  }
+  if (style.fill) s['--frame-bg'] = String(style.fill);
   else if (tint) s['--frame-bg'] = `light-dark(color-mix(in srgb, ${String(style.fill ?? tint)} 45%, transparent), color-mix(in srgb, ${String(tint)} 9%, transparent))`;
-  if (style.stroke) s['--frame-line'] = auto ? `color-mix(in srgb, ${String(style.stroke)} 55%, transparent)` : String(style.stroke);
+  if (style.stroke) s['--frame-line'] = String(style.stroke);
   if (style.opacity !== undefined) s.opacity = Number(style.opacity);
   return s as React.CSSProperties;
 }

@@ -26,7 +26,22 @@
   --node-stroke: light-dark(#555555, #a0a0a0);
   --frame-bg: light-dark(rgb(0 0 0 / 2.5%), rgb(255 255 255 / 3%));
   --frame-line: light-dark(#b4b4b2, #5a5a5a);
-  --edge: light-dark(#555555, #a0a0a0);
+  /* An open container's line, before its own colour is mixed in. */
+  --node-line-soft: light-dark(#bdbdbb, #575757);
+  --edge: light-dark(#5f646b, #9da1a7);
+  /* What a shape is by itself (shape-look.ts): its fill and its line. */
+  --tone-step: light-dark(#edf1f7, #2d343e);
+  --tone-step-line: light-dark(#66809f, #8aa2c2);
+  --tone-choice: light-dark(#f7f0df, #3b3526);
+  --tone-choice-line: light-dark(#94732e, #c9a964);
+  --tone-store: light-dark(#e4eff2, #28383c);
+  --tone-store-line: light-dark(#4a808d, #7cb0ba);
+  --tone-queue: light-dark(#efecf6, #34303f);
+  --tone-queue-line: light-dark(#7c6ca3, #a899cc);
+  --tone-actor: light-dark(#e9ebed, #36383b);
+  --tone-actor-line: light-dark(#70757d, #a0a5ad);
+  --tone-paper: light-dark(#f6ecee, #3c2f33);
+  --tone-paper-line: light-dark(#a1697a, #cb95a2);
   /* What a class says it is (class-look.ts). None is the green of what is chosen. */
   --class-class: light-dark(#2f6fc4, #7fb0f0);
   --class-interface: light-dark(#7a4fc0, #b99af0);
