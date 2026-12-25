@@ -63,17 +63,87 @@ const elk = new ElkCtor();
  * to top-to-bottom, which scrolls more naturally.
  */
 export async function layoutGraph(g: ViewGraph, diagram: string): Promise<View> {
-  const down = await layoutGraphIn(g, diagram, 'DOWN');
+  const plain = await bestDirection(g, diagram, new Map());
+  const grids = looseGrids(g);
+  if (!grids.size) return plain;
+  // Only where it lets the view be shown larger: a short row stays a row.
+  const gridded = await bestDirection(g, diagram, grids);
+  return fit(gridded) > fit(plain) * 1.05 ? gridded : plain;
+}
+
+/** How large a view can be shown in a typical pane. */
+const fit = (v: { width: number; height: number }) => Math.min(PANE.width / Math.max(v.width, 1), PANE.height / Math.max(v.height, 1));
+
+async function bestDirection(g: ViewGraph, diagram: string, grids: Grids): Promise<View> {
+  const down = await layoutGraphIn(g, diagram, 'DOWN', grids);
   // Class diagrams read with parents above their children (ADR-0026).
   if (g.edges.some((e) => pointsUp(e.connection.relation))) return down;
-  const right = await layoutGraphIn(g, diagram, 'RIGHT');
-  const fit = (v: View) => Math.min(PANE.width / Math.max(v.width, 1), PANE.height / Math.max(v.height, 1));
+  const right = await layoutGraphIn(g, diagram, 'RIGHT', grids);
   return fit(right) > fit(down) * 1.05 ? right : down;
 }
 
-async function layoutGraphIn(g: ViewGraph, diagram: string, direction: 'DOWN' | 'RIGHT'): Promise<View> {
+/** Per frame (undefined: the top level): its nodes without lines, in rows, as one box for ELK. */
+type Grids = Map<GraphNode | undefined, Grid>;
+interface Grid {
+  width: number;
+  height: number;
+  /** Where each node sits in the box. */
+  at: Map<GraphNode, { x: number; y: number }>;
+}
+const GRID_GAP = 36;
+
+/**
+ * ELK can wrap what no line joins only when it lays out each frame on its own
+ * (`separateConnectedComponents`); with INCLUDE_CHILDREN it puts all of it in
+ * one layer, a single long row. So these nodes are set in rows here, and ELK
+ * places them as one box.
+ */
+function looseGrids(g: ViewGraph): Grids {
+  const joined = new Set(g.edges.flatMap((e) => [e.source, e.target]));
+  const grids: Grids = new Map();
+  const visit = (nodes: GraphNode[], frame: GraphNode | undefined) => {
+    const loose = nodes.filter((n) => (n.role === 'element' || n.role === 'block') && !joined.has(n) && !n.ports.size);
+    if (loose.length > 3) grids.set(frame, gridOf(loose));
+    for (const n of nodes) if (n.role === 'frame') visit(n.children, n);
+  };
+  visit(g.roots, undefined);
+  return grids;
+}
+
+/** The nodes in rows, in the order they are written, as many to a row as shows them largest. */
+function gridOf(nodes: GraphNode[]): Grid {
+  const sizes = nodes.map(leafSize);
+  let best: Grid | undefined;
+  for (let columns = 1; columns <= nodes.length; columns++) {
+    const widths = Array.from({ length: columns }, (_, c) => Math.max(...sizes.filter((_, i) => i % columns === c).map((s) => s.width)));
+    const at: Grid['at'] = new Map();
+    let y = 0;
+    for (let i = 0; i < nodes.length; i += columns) {
+      const row = sizes.slice(i, i + columns);
+      let x = 0;
+      row.forEach((_, c) => (at.set(nodes[i + c]!, { x, y }), (x += widths[c]! + GRID_GAP)));
+      y += Math.max(...row.map((s) => s.height)) + GRID_GAP;
+    }
+    const grid = { width: widths.reduce((a, w) => a + w + GRID_GAP, -GRID_GAP), height: y - GRID_GAP, at };
+    if (!best || fit(grid) > fit(best)) best = grid;
+  }
+  return best!;
+}
+
+async function layoutGraphIn(g: ViewGraph, diagram: string, direction: 'DOWN' | 'RIGHT', grids: Grids): Promise<View> {
   const portIds = new Map<string, { node: GraphNode; port: string }>();
   const elkIdOf = (n: GraphNode, port?: string) => (port ? `${n.id}::${port}` : n.id);
+
+  const gridIds = new Map<string, Grid>();
+  /** A frame's nodes for ELK, those in a grid as one box. */
+  const inside = (nodes: GraphNode[], frame?: GraphNode): ElkNode[] => {
+    const grid = grids.get(frame);
+    if (!grid) return nodes.map(toElk);
+    const id = `${frame?.id ?? ''}::grid`;
+    gridIds.set(id, grid);
+    const rest = nodes.filter((n) => !grid.at.has(n)).map(toElk);
+    return [...rest, { id, width: grid.width, height: grid.height, ...(rest.length ? { layoutOptions: { 'elk.layered.layering.layerConstraint': 'LAST_SEPARATE' } } : {}) }];
+  };
 
   const toElk = (n: GraphNode): ElkNode => {
     const ports: ElkPort[] = [...n.ports.values()].map((p) => {
@@ -83,7 +153,7 @@ async function layoutGraphIn(g: ViewGraph, diagram: string, direction: 'DOWN' | 
     });
     if (n.role === 'frame') {
       const min = leafSize(n);
-      return { id: n.id, layoutOptions: { ...FRAME_OPTIONS, 'elk.nodeSize.minimum': `(${min.width}, ${min.height})`, 'elk.nodeSize.constraints': 'MINIMUM_SIZE' }, ports, children: n.children.map(toElk), edges: [] };
+      return { id: n.id, layoutOptions: { ...FRAME_OPTIONS, 'elk.nodeSize.minimum': `(${min.width}, ${min.height})`, 'elk.nodeSize.constraints': 'MINIMUM_SIZE' }, ports, children: inside(n.children, n), edges: [] };
     }
     if (n.role === 'stub') {
       const { width: w, height: h } = leafSize(n);
@@ -104,7 +174,7 @@ async function layoutGraphIn(g: ViewGraph, diagram: string, direction: 'DOWN' | 
     return { id: n.id, width: size.width, height: size.height, ports };
   };
 
-  const root: ElkNode = { id: '__root', layoutOptions: { ...ROOT_OPTIONS, 'elk.direction': direction }, children: g.roots.map(toElk), edges: [] };
+  const root: ElkNode = { id: '__root', layoutOptions: { ...ROOT_OPTIONS, 'elk.direction': direction }, children: inside(g.roots), edges: [] };
 
   // Each edge goes into its ends' lowest common frame (Mermaid does the same).
   const elkNodes = new Map<string, ElkNode>();
@@ -137,6 +207,7 @@ async function layoutGraphIn(g: ViewGraph, diagram: string, direction: 'DOWN' | 
   g.roots.forEach(collect);
 
   const visit = (en: ElkNode, parent?: string) => {
+    for (const [n, p] of gridIds.get(en.id)?.at ?? []) visit({ id: n.id, ...leafSize(n), x: (en.x ?? 0) + p.x, y: (en.y ?? 0) + p.y }, parent);
     const gn = graphNodes.get(en.id);
     if (gn) {
       const vn: ViewNode = {
