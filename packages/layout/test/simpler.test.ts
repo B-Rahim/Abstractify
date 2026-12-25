@@ -2,7 +2,7 @@
 import { buildProject } from '@abstractify/core';
 import { describe, expect, it } from 'vitest';
 import { layoutDiagram, moveNodes, type Sidecar, type View, type ViewEdge, type ViewNode } from '../src/index.js';
-import { labelsOnLines, simplerLines } from '../src/simpler.js';
+import { clearTitles, labelsOnLines, simplerLines, titleOf } from '../src/simpler.js';
 
 const node = (id: string, x: number, y: number, more: Partial<ViewNode> = {}): ViewNode => ({ id, role: 'element', label: id, drillable: false, x, y, width: 100, height: 50, ports: [], ...more });
 const edge = (source: string, target: string, points: [number, number][], more: Partial<ViewEdge> = {}): ViewEdge => ({ id: `${source}->${target}`, connection: `${source}->${target}`, source, target, direction: 'forward', points: points.map(([x, y]) => ({ x, y })), ...more });
@@ -67,7 +67,7 @@ describe('stored diagrams', () => {
     const next = await layoutDiagram(diagram, s);
     expect(next.views[0]!.edges[0]!.points).toHaveLength(2);
     expect(next.views[0]!.nodes).toEqual(old.view.nodes);
-    expect(next.sidecar.views['']!.simpler).toBe(2);
+    expect(next.sidecar.views['']!.simpler).toBe(3);
     // Done already: what is stored is what is drawn.
     s.views['']!.simpler = 2;
     expect((await layoutDiagram(diagram, s)).views[0]!.edges[0]!.points).toEqual(crooked);
@@ -75,7 +75,7 @@ describe('stored diagrams', () => {
 
   it('an edit keeps the mark', async () => {
     const { sidecar } = await layoutDiagram(diagram);
-    expect(moveNodes(sidecar, '', [{ id: 'a', x: 300, y: 300 }]).views['']!.simpler).toBe(2);
+    expect(moveNodes(sidecar, '', [{ id: 'a', x: 300, y: 300 }]).views['']!.simpler).toBe(3);
   });
 });
 
@@ -115,6 +115,51 @@ describe('labels', () => {
     e.labelBox = { ...e.labelBox!, x: e.labelBox!.x + 40, y: e.labelBox!.y + 14 };
     const next = await layoutDiagram(d, s);
     expect(next.views[0]!.edges.every(on)).toBe(true);
-    expect(next.sidecar.views['']!.simpler).toBe(2);
+    expect(next.sidecar.views['']!.simpler).toBe(3);
+  });
+});
+
+describe('names of frames', () => {
+  // `b` is in the frame `f`; the line to it comes down through the name.
+  const f = node('f', 100, 100, { role: 'frame', label: 'Orders and payments', width: 400, height: 200 });
+  const a = node('a', 110, 0);
+  const b = node('b', 130, 200, { parent: 'f' });
+  const down: [number, number][] = [[160, 50], [160, 200]];
+  const through = (v: View, i = 0) => {
+    const t = titleOf(f);
+    return v.edges[i]!.points.some((p, k, all) => k > 0 && Math.max(p.x, all[k - 1]!.x) > t.x && Math.min(p.x, all[k - 1]!.x) < t.x + t.width && Math.max(p.y, all[k - 1]!.y) > t.y && Math.min(p.y, all[k - 1]!.y) < t.y + t.height);
+  };
+
+  it('are not run through by a line that has a way past', () => {
+    const was = view([f, a, b], [edge('a', 'b', down)]);
+    expect(through(was)).toBe(true);
+    const v = clearTitles(was);
+    expect(through(v)).toBe(false);
+    expect(v.nodes).toBe(was.nodes);
+    // It still leaves downwards and arrives from above.
+    const p = pts(v);
+    expect(p[0]![0]).toBe(p[1]![0]);
+    expect(p[p.length - 1]![1]).toBe(200);
+  });
+
+  it('move no line shaped by hand, none that clears them, and none without a way past', () => {
+    const shaped = view([f, a, b], [edge('a', 'b', down, { bends: [{ x: 160, y: 80 }] })]);
+    expect(clearTitles(shaped)).toBe(shaped);
+    const clear = view([f, node('a', 350, 0), node('b', 350, 200, { parent: 'f' })], [edge('a', 'b', [[400, 50], [400, 200]])]);
+    expect(clearTitles(clear)).toBe(clear);
+    // Walled in on both sides, right above the frame.
+    const walls = [node('w', 0, 60, { width: 150, height: 130 }), node('z', 170, 60, { width: 800, height: 130 })];
+    const stuck = view([f, a, b, ...walls], [edge('a', 'b', down)]);
+    expect(clearTitles(stuck)).toBe(stuck);
+  });
+
+  it('are cleared once in a diagram version 0.5 stored', async () => {
+    const d = buildProject({ name: 't', root: 'a.abs', files: [{ file: 'a.abs', text: 'a = rectangle "A"\nb = rectangle "B"\na -> b\n' }], libraries: [] }).diagrams[0]!;
+    const { sidecar } = await layoutDiagram(d);
+    const s = structuredClone(sidecar) as Sidecar;
+    s.views['']!.simpler = 2;
+    const next = await layoutDiagram(d, s);
+    expect(next.sidecar.views['']!.simpler).toBe(3);
+    expect(next.views[0]!.nodes).toEqual(sidecar.views['']!.view.nodes);
   });
 });

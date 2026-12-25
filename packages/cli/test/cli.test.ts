@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { buildBundle } from '@abstractify/layout';
 import { loadProject } from '@abstractify/core/node';
+import { ICON_NAMES } from '../../core/src/icon-names.js';
 import { CONNECTION_KEYS, CORE_SHAPES, ELEMENT_KEYS, STYLE_KEYS } from '../../core/src/kinds.js';
 import { ICONS } from '../../viewer/src/icons.data.js';
 import { guideText } from '../src/assets.js';
@@ -91,6 +92,10 @@ describe('guide', () => {
     expect(codes.length).toBeGreaterThan(20);
     const all = [...Object.keys(CORE_SHAPES), ...ELEMENT_KEYS, ...CONNECTION_KEYS, ...STYLE_KEYS, ...Object.keys(ICONS), ...codes];
     expect(all.filter((w) => !words.has(w))).toEqual([]);
+  });
+
+  it('and the checker know the icons the viewer draws', () => {
+    expect([...ICON_NAMES].sort()).toEqual(Object.keys(ICONS).sort());
   });
 
   it('says how to enable a library, as it works', () => {

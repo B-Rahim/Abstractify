@@ -146,12 +146,16 @@ export function layoutSequence(diagram: Diagram, seqPath: string): View {
   // Columns: far enough apart for the heads and for the labels of the messages between them.
   const gaps = parts.slice(1).map((p, i) => widthOf(parts[i]!) / 2 + widthOf(p) / 2 + GAP);
   const rightRoom = parts.map(() => 0);
+  /** How many fragments a message is in: each stands a little further out around its words. */
+  const framesAround = new Map<string, number>();
+  const countFrames = (list: Step[], n: number): void => list.forEach((s) => (s.kind === 'message' ? framesAround.set(s.c.id, n) : s.kind === 'fragment' && s.parts.forEach((p) => countFrames(p.steps, n + 1))));
+  countFrames(steps, 0);
   for (const c of messages) {
     const a = col.get(c.from.path)!;
     const b = col.get(c.to.path)!;
     // A participant that is created stands in the row: the line ends at its side.
     const need = (messageText(c.label, number.get(c.id)) ? sizeOf(c).width - 10 : 0) + 36 + (creates(c) ? widthOf(parts[b]!) / 2 : 0);
-    if (a === b) rightRoom[a] = Math.max(rightRoom[a]!, need + SELF_W);
+    if (a === b) rightRoom[a] = Math.max(rightRoom[a]!, need + SELF_W + 10 * (framesAround.get(c.id) ?? 0));
     else {
       const [lo, hi] = a < b ? [a, b] : [b, a];
       const have = gaps.slice(lo, hi).reduce((s, g) => s + g, 0);
@@ -281,6 +285,8 @@ export function layoutSequence(diagram: Diagram, seqPath: string): View {
           const s = size;
           const mid = a === b ? { x: points[1]!.x + 6 + s.width / 2, y: Math.min(y - SELF_H / 2, y + 12 - s.height / 2) } : { x: (points[0]!.x + points[1]!.x) / 2, y: y - 2 - s.height / 2 };
           e.labelBox = { x: Math.round(mid.x - s.width / 2), y: Math.round(mid.y - s.height / 2), width: s.width, height: s.height };
+          // The words of a message to itself stand beside its line: the frames around it hold them too.
+          if (a === b) track.hi = Math.max(track.hi, e.labelBox.x + s.width);
         }
         edges.push(e);
         // Room for the rest of a new head, and for a cross.

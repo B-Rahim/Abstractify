@@ -1,7 +1,8 @@
 import type { AstNode } from 'langium';
 import * as ast from './generated/ast.js';
 import { didYouMean, type Diagnostic, type SourceSpan } from './diagnostics.js';
-import { CONNECTION_KEYS, coreKinds, ELEMENT_KEYS, FRAGMENT_KINDS, KIND_KEYS, MESSAGE_KINDS, NOTE_SIDES, PAGE_TYPES, PORT_KEYS, STYLE_KEYS, type PageType } from './kinds.js';
+import { ICON_NAMES } from './icon-names.js';
+import { CONNECTION_KEYS, coreKinds, ELEMENT_KEYS, FRAGMENT_KINDS, isImagePath, KIND_KEYS, MESSAGE_KINDS, NOTE_SIDES, PAGE_TYPES, PORT_KEYS, STYLE_KEYS, type PageType } from './kinds.js';
 import { CLASS_SHAPES, ENTITY_SHAPES, parseColumn, RELATIONS } from './members.js';
 import { walkElements, type AttrValue, type Connection, type Diagram, type Element, type Endpoint, type KindInfo, type Port, type Project, type StyleMap } from './model.js';
 import { parseFile, spanOf, type ParsedFile } from './parse.js';
@@ -20,6 +21,8 @@ export interface ProjectInput {
   libraries: string[];
   /** Where to report problems found in the project settings. */
   configFile?: string;
+  /** Whether the project has this picture (a path from its folder). Without it, pictures are not checked. */
+  hasPicture?: (path: string) => boolean;
 }
 
 interface ModuleDef {
@@ -57,6 +60,7 @@ export function buildProject(input: ProjectInput): Project {
 const tableName = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '').replace(/s$/, '');
 
 /** Shapes other than a decision that a flow leaves by several ways: a fork, and draw.io's junctions. */
+const ICONS: ReadonlySet<string> = new Set(ICON_NAMES);
 const SPLITS: ReadonlySet<string> = new Set(['bar', 'or', 'sum', 'switch', 'sort', 'collate']);
 
 class Builder {
@@ -136,7 +140,10 @@ class Builder {
       shape,
       style: this.asStyle(attrs.style),
     };
-    if (typeof attrs.icon === 'string') info.icon = attrs.icon;
+    if (typeof attrs.icon === 'string') {
+      info.icon = attrs.icon;
+      this.checkIcon(attrs.icon, this.span(pf, k.body!.entries.find((a) => a.key === 'icon')!));
+    }
     this.kinds[info.name] = info;
 
     const bare = this.kinds[k.name];
@@ -541,7 +548,10 @@ class Builder {
         }
         case 'icon': {
           const s = this.expectString(a, pf);
-          if (s !== undefined) el.icon = s;
+          if (s !== undefined) {
+            el.icon = s;
+            this.checkIcon(s, this.span(pf, a));
+          }
           break;
         }
         case 'tags':
@@ -781,6 +791,15 @@ class Builder {
   private configSpan(): SourceSpan {
     const file = this.input.configFile ?? 'abstractify.yml';
     return { file, line: 1, column: 1, endLine: 1, endColumn: 1, offset: 0, endOffset: 0 };
+  }
+
+  /** A wrong name is drawn as a `?`, a picture that is not there as an empty box: say so, but the diagram stands. */
+  private checkIcon(icon: string, span: SourceSpan): void {
+    if (isImagePath(icon)) {
+      if (this.input.hasPicture?.(icon) === false) this.warn(span, 'missing-picture', `there is no picture \`${icon}\` in the project`, 'Write its path from the project folder, e.g. `icon: "images/plan.png"`.');
+    } else if (!ICONS.has(icon)) {
+      this.warn(span, 'unknown-icon', `there is no icon \`${icon}\`.${didYouMean(icon, ICONS)}`, '`abstract guide` lists the names. For a picture of your own, write its path: png, jpg, gif, webp or svg.');
+    }
   }
 
   private warn(span: SourceSpan, code: string, message: string, help: string): void {
