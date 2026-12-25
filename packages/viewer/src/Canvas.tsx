@@ -30,6 +30,7 @@ import { segmentHandles, slideSegment, snapSegment, type Pt } from './bends';
 import { cramped, GAP, handlesOf } from './selection';
 import { GRID, linksOf, snapBox, snapResize, type Box, type Gap, type Guide, type Link } from './snap';
 import { dropParent, key, type Anchor, type Arrow, type ConnectionInfo, type ElementInfo, type View, type ViewNode, type ViewerBundle } from './data';
+import { CLASS_ICONS, classType, farSize, shownBox } from './class-look';
 import { FRAME_RADIUS, labelInsets, ShapeOutline, SILENT_SHAPES } from './shapes';
 import { IconGlyph, ImageGlyph, imageSrc, isImagePath } from './icons';
 
@@ -999,7 +1000,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
             // In a class box, below its name: a new field or method in the part under the pointer.
             const { node, info } = n.data as NodeData;
             const y = pointer(e).y - node.y;
-            if (editing?.requestRow && info?.classBox && y > info.classBox.head) return editing.requestRow(n.id, y < info.classBox.divider ? 'fields' : 'methods');
+            if (editing?.requestRow && info?.classBox && y > classRowsFrom(info.classBox)) return editing.requestRow(n.id, y < info.classBox.divider || (!info.classBox.fields.length && !info.classBox.methods.length) ? 'fields' : 'methods');
             editing?.startRename(n.id);
           }
         }}
@@ -1008,6 +1009,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
       >
         {/* With the grid on, it is drawn as lines (draw.io): what is snapped to is what is seen. */}
         {interactive && <Paper lines={!!editing && grid} />}
+        <FarMark />
         {/* The editor zooms from its status bar. */}
         {interactive && !editing && !onStatus && <Controls showInteractive={false} position="bottom-left" onFitView={() => !latest.current.nodes.length && fitAll()} />}
         {editing && <ToolBar tool={tool} onTool={setTool} grid={grid} onGrid={toggleGrid} onFit={() => ((userMoved.current = false), fitAll())} extra={tools} />}
@@ -1033,6 +1035,19 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
       </Editing.Provider>
     </Actions.Provider>
   );
+}
+
+/** Where a double-click is on a class's rows; the name of a class without any stands a little lower. */
+const classRowsFrom = (box: NonNullable<ElementInfo['classBox']>) => box.head + (box.fields.length || box.methods.length ? 0 : 6);
+
+/** Below this zoom a class's rows are too small to read: its name is shown large instead (ADR-0040). */
+const FAR = 0.5;
+/** Marks the canvas as seen from far. An attribute, so that crossing the line redraws no shape. */
+function FarMark() {
+  const here = useRef<HTMLSpanElement>(null);
+  const far = useViewport().zoom < FAR;
+  useEffect(() => void here.current?.closest('.react-flow')?.toggleAttribute('data-far', far), [far]);
+  return <span ref={here} hidden />;
 }
 
 /** The sheet: a grid of lines while things snap to it, else of dots. Zoomed far out it would be a grey haze that is slow to draw. */
@@ -1283,7 +1298,10 @@ export function NodeBody({ id, data, width: liveW, height: liveH }: NodeProps<No
 
   // Bare text and a fragment's frame have no fill of their own, and text no line, until they are given one.
   const lined = style.stroke !== undefined || style['stroke-width'] !== undefined || style['stroke-dash'] !== undefined;
-  const stroke = String(style.stroke ?? (shape === 'text' && !lined ? 'transparent' : 'var(--node-stroke)'));
+  // A class box has the colour of what it says it is; a picked line colour takes its place, and a picked fill leaves it out (ADR-0040).
+  const type = node.role === 'element' && !node.lifeline && info?.classBox ? classType(shape, info.classBox.stereotype) : undefined;
+  const hue = type && style.fill === undefined ? String(style.stroke ?? `var(--class-${type})`) : undefined;
+  const stroke = String(style.stroke ?? (hue ? 'var(--class-edge)' : shape === 'text' && !lined ? 'transparent' : 'var(--node-stroke)'));
   // The fill is drawn as given, in both themes: a colour the user picked must look like it.
   const fill = style.fill ? String(style.fill) : shape === 'text' || shape === 'fragment' ? 'transparent' : 'var(--node-fill)';
   const strokeWidth = Number(style['stroke-width'] ?? (node.role === 'block' ? 1.6 : 1.3));
@@ -1293,8 +1311,8 @@ export function NodeBody({ id, data, width: liveW, height: liveH }: NodeProps<No
   const lines = node.label.split('\n').length - 1;
   const under = shape === 'actor' || shape === 'icon' ? Math.min(lines * 16, Math.max(0, node.height - 40)) : 0;
   const ins = labelInsets(shape, node.height - under);
-  // A class box with rows: its parts come from the layout (ADR-0026). Without rows it stays the classic empty box.
-  const box = node.role === 'element' ? info?.classBox : undefined;
+  // A class box: its parts come from the layout (ADR-0026).
+  const box = node.role === 'element' && info?.classBox ? shownBox(info.classBox, node.height) : undefined;
   const silent = SILENT_SHAPES.has(shape) && editing?.renaming !== node.id;
   // Under the label only the technology, which the user wrote: a kind's or module's name mostly repeats the label (ADR-0034).
   const sub = info?.tech;
@@ -1346,7 +1364,7 @@ export function NodeBody({ id, data, width: liveW, height: liveH }: NodeProps<No
   }
 
   return (
-    <div className={`${cls} shape-${shape}`} style={{ opacity: style.opacity !== undefined ? Number(style.opacity) : undefined, ['--tint' as string]: fill }} title={info?.tooltip ?? (silent ? node.label : undefined)}>
+    <div className={`${cls} shape-${shape}`} style={{ opacity: style.opacity !== undefined ? Number(style.opacity) : undefined, ['--tint' as string]: fill, ...(hue ? { ['--class-hue' as string]: hue } : {}) }} title={info?.tooltip ?? (silent ? node.label : undefined)}>
       {handles}
       <svg className={`shape${style.shadow ? ' shadow' : ''}`} width={node.width} height={node.height} overflow="visible">
         {/* A collapsed block reads as a stack: there is more inside. */}
@@ -1355,7 +1373,14 @@ export function NodeBody({ id, data, width: liveW, height: liveH }: NodeProps<No
             <ShapeOutline shape="rectangle" w={node.width} h={node.height} fill="var(--tint)" stroke={stroke} strokeWidth={1} dash={dash} radius={radius} />
           </g>
         )}
-        <ShapeOutline shape={shape} w={node.width} h={node.height - under} fill="var(--tint)" stroke={stroke} strokeWidth={strokeWidth} dash={dash} radius={radius} parts={box} />
+        <ShapeOutline shape={shape} w={node.width} h={node.height - under} fill="var(--tint)" stroke={stroke} strokeWidth={strokeWidth} dash={dash} radius={radius} parts={box && { ...box, ...(hue ? { band: 'var(--class-band)', line: 'var(--class-line)' } : {}) }} />
+        {/* Zoomed far out, the band covers the box behind its large name. */}
+        {box && hue && <rect className="class-far-band" x={strokeWidth} y={strokeWidth} width={Math.max(0, node.width - 2 * strokeWidth)} height={Math.max(0, node.height - 2 * strokeWidth)} rx={Math.max(0, (radius ?? 4) - strokeWidth / 2)} fill="var(--class-band)" />}
+        {type && box && !info?.icon && (
+          <svg className="class-icon" x={9} y={Math.min(box.head, node.height) / 2 - 7.5} width={15} height={15} viewBox="0 0 24 24" overflow="visible">
+            <path d={CLASS_ICONS[type]} fill="none" stroke={hue ? 'var(--class-hue)' : (look.color ?? stroke)} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        )}
         {/* An icon (D2's `icon`): the whole picture of an Icon, else a small one in the top-left corner. */}
         {shape === 'icon' ? (
           isImagePath(info?.icon) ? (
@@ -1379,6 +1404,7 @@ export function NodeBody({ id, data, width: liveW, height: liveH }: NodeProps<No
           bar={canEdit && state === 'selected' ? editing?.requestRow : undefined}
         />
       )}
+      {box && <div className="class-far" style={{ ...look, fontSize: farSize(node.label, node.width, node.height) }}>{node.label}</div>}
       <div className={`node-text ${node.role === 'block' ? 'block-text' : ''}${box ? ' class-head' : ''}`} style={box ? { height: box.head, bottom: 'auto' } : textStyle} hidden={silent}>
         {box?.stereotype && <div className="class-stereo">«{box.stereotype}»</div>}
         {editing?.renaming === node.id ? <RenameBox initial={node.label} typed={editing.renameText} onDone={(v) => editing.rename(node.id, v)} /> : <div className="node-label" style={box?.stereotype === 'abstract' ? { fontStyle: 'italic', ...look } : look}>{node.label}</div>}
@@ -1460,7 +1486,7 @@ function ClassRows({ box, nodeId, look, edit, request, bar }: {
         >
           <span className="class-vis" style={own}>{m.visibility ?? ''}</span>
           <span className="class-name">{m.name}</span>
-          {m.type && <span className="class-type" style={own}>: {m.type}</span>}
+          {m.type && <span className="class-type" style={own}>{m.type}</span>}
         </div>
       );
     });
@@ -2543,6 +2569,10 @@ async function viewImage(wrap: HTMLElement, view: View, format: 'svg' | 'png'): 
     style: { width: `${width}px`, height: `${height}px`, transform: `translate(${pad - b.x}px, ${pad - b.y}px) scale(1)` },
     filter: (el: HTMLElement) => !(el.classList && NOT_IN_PICTURE.some((c) => el.classList.contains(c))),
   };
+  // The picture is at 100 %, with everything a class holds.
+  const canvas = viewport.closest('.react-flow');
+  const far = canvas?.hasAttribute('data-far');
+  canvas?.removeAttribute('data-far');
   // The selection is drawn as it is not selected: the picture shows the diagram, not the editing.
   const marked = [...viewport.querySelectorAll<HTMLElement | SVGElement>('.state-selected, .state-focus, .selected')].map((el) => [el, el.getAttribute('class') ?? ''] as const);
   for (const [el, cls] of marked) el.setAttribute('class', cls.replace(/\bstate-(selected|focus)\b/, 'state-normal').replace(/(^|\s)selected(?=\s|$)/, ' '));
@@ -2553,6 +2583,7 @@ async function viewImage(wrap: HTMLElement, view: View, format: 'svg' | 'png'): 
     }
     return await toPng(viewport, { ...opts, pixelRatio: 2 });
   } finally {
+    if (far) canvas?.setAttribute('data-far', '');
     for (const [el, cls] of marked) el.setAttribute('class', cls);
   }
 }

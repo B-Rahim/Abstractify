@@ -110,6 +110,8 @@ a -> b -> c         # a chain; fmt expands it to one line per connection
 
 A `class` or `interface` box lists its rows: `fields` and `methods`, each a string such as `"-id: int"` or `"{abstract} +pay(): bool"` (visibility `+ - # ~`, then name, `(params)` for a method, `: Type`). A connection's `relation` (no quotes) says what it means, and sets its heads and line:
 
+A class box gets its colour and icon from what it says it is, so say it with `stereotype`: `model`, `entity`, `record` or `enumeration` for one that holds data, `exception` or `error` for an error, `interface` or `protocol` for a contract. Any other class is a plain one. Set `style` only when a colour of your own is needed.
+
 ```
 card -> payment { relation: inheritance }     # hollow triangle at the parent
 payment -> payable { relation: realization }  # dashed, hollow triangle

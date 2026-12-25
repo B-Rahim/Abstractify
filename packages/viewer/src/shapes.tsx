@@ -8,8 +8,8 @@ export function ShapeOutline({ shape, w, h, fill, stroke, strokeWidth, dash, rad
   strokeWidth: number;
   dash?: string | undefined;
   radius?: number | undefined;
-  /** A class box's dividers: under the name, and between fields and methods (ADR-0026). */
-  parts?: { head: number; divider: number } | undefined;
+  /** A class box: its name band, and whether a line divides fields from methods (ADR-0026, ADR-0040). */
+  parts?: { head: number; divider: number; split: boolean; band?: string | undefined; line?: string | undefined } | undefined;
 }) {
   const s = strokeWidth;
   const i = s / 2;
@@ -179,14 +179,29 @@ export function ShapeOutline({ shape, w, h, fill, stroke, strokeWidth, dash, rad
     // ------------------------------------------------ UML
     case 'class':
     case 'interface': {
-      const head = parts ? parts.head : Math.min(36, h / 3);
-      const mid = parts ? parts.divider : head + (h - head) / 2;
+      if (parts) {
+        const { head, divider, split, band, line = stroke } = parts;
+        const full = head >= h;
+        const r = Math.max(0, Math.min(radius ?? defaultRadius(shape, h), w / 2, h / 2) - i);
+        // Inside the outline, with its corners.
+        const y = full ? h - s : head;
+        const end = full ? `V${y - r} a${r},${r} 0 0 1 ${-r},${r} H${s + r} a${r},${r} 0 0 1 ${-r},${-r}` : `V${y} H${s}`;
+        return (
+          <g {...common}>
+            <rect x={i} y={i} width={W} height={H} rx={radius ?? defaultRadius(shape, h)} />
+            {band && <path className="class-band" d={`M${s},${s + r} a${r},${r} 0 0 1 ${r},${-r} H${w - s - r} a${r},${r} 0 0 1 ${r},${r} ${end} Z`} fill={band} stroke="none" />}
+            {!full && <path className="class-lines" d={`M${s},${head} H${w - s}${split ? ` M${s},${divider} H${w - s}` : ''}`} fill="none" stroke={line} strokeWidth={Math.min(s, 1.3)} strokeDasharray="none" />}
+          </g>
+        );
+      }
+      const head = Math.min(36, h / 3);
+      const mid = head + (h - head) / 2;
       return (
         <g {...common}>
           <rect x={i} y={i} width={W} height={H} rx={radius} />
           <path d={`M${i},${head} H${w - i} M${i},${mid} H${w - i}`} fill="none" />
-          {/* An interface: the lollipop of a provided interface in its corner (its «interface» line says it once rows are shown). */}
-          {shape === 'interface' && !parts && <circle cx={w - 9} cy={Math.min(9, head / 2)} r={Math.min(4.5, head / 4)} fill="none" />}
+          {/* An interface: the lollipop of a provided interface in its corner. */}
+          {shape === 'interface' && <circle cx={w - 9} cy={Math.min(9, head / 2)} r={Math.min(4.5, head / 4)} fill="none" />}
         </g>
       );
     }
@@ -364,7 +379,7 @@ const NO_CORNERS: ReadonlySet<string> = new Set([
   'diamond', 'display', 'document', 'double-arrow', 'double-arrow-v', 'final', 'hexagon', 'initial', 'loop-limit', 'manual-input', 'note', 'off-page', 'or', 'oval', 'package', 'parallelogram', 'person',
   'queue', 'sort', 'step', 'stored-data', 'sum', 'switch', 'tape', 'tee',
 ]);
-const SQUARE_CORNERS: ReadonlySet<string> = new Set(['rectangle', 'class', 'interface', 'component', 'activation', 'fragment']);
+const SQUARE_CORNERS: ReadonlySet<string> = new Set(['rectangle', 'component', 'activation', 'fragment']);
 
 /** The corners of an open container. */
 export const FRAME_RADIUS = 10;
@@ -373,6 +388,7 @@ export const FRAME_RADIUS = 10;
 export function defaultRadius(shape: string, h: number): number {
   if (shape === 'rounded') return Math.round(Math.min(16, h / 3));
   if (shape === 'text' || shape === 'lifeline') return 3;
+  if (shape === 'class' || shape === 'interface') return 4;
   return SQUARE_CORNERS.has(shape) || NO_CORNERS.has(shape) ? 0 : 5;
 }
 
