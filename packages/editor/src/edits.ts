@@ -56,6 +56,22 @@ export interface KindChoice {
   /** Library name, `module`, or `shape` for the core shapes. */
   group: string;
   shape: string;
+  /** The stereotype it starts with (UML's "Data class" is a class that says «data»). */
+  stereotype?: string;
+}
+
+/**
+ * What a dragged tile carries: `kind::name::icon::stereotype`, each part after
+ * the kind left out when the tile has none. The name is what the palette calls
+ * it (UML's "Use case" is an oval), the icon an Icon element's picture.
+ */
+export const dragOf = (c: Pick<KindChoice, 'name' | 'label' | 'stereotype'>): string =>
+  c.stereotype ? [c.name, c.label, '', c.stereotype].join('::') : c.label === CORE_SHAPES[c.name] ? c.name : `${c.name}::${c.label}`;
+
+/** Reads it back: the kind, its name if it brings one, and the attributes the new element starts with. */
+export function readDrag(dragged: string): { kind: string; name?: string; attributes: { key: string; value: string }[] } {
+  const [kind, name, icon, stereotype] = dragged.split('::') as [string, string?, string?, string?];
+  return { kind, ...(name ? { name } : {}), attributes: Object.entries({ icon, stereotype }).flatMap(([key, value]) => (value ? [{ key, value }] : [])) };
 }
 
 /** Everything that can be created: library kinds first, then modules, then plain shapes. */
@@ -96,7 +112,7 @@ export function shapeChoices(choices: KindChoice[], palette: string = 'all', til
   return (cat?.items ?? []).flatMap((it) => {
     if (tiles && it.tile === false) return [];
     const c = byName.get(it.kind);
-    return c ? [{ ...c, ...(it.label ? { label: it.label } : {}) }] : []; // a copy each: the same shape may be in several palettes
+    return c ? [{ ...c, ...(it.label ? { label: it.label } : {}), ...(it.stereotype ? { stereotype: it.stereotype } : {}) }] : []; // a copy each: the same shape may be in several palettes
   });
 }
 

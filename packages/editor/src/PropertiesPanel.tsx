@@ -3,7 +3,9 @@ import { RelationGlyph, relationLabel } from './relations';
 import { defaultRadius, FRAME_RADIUS, styleApplies } from '@abstractify/viewer/shapes';
 import { ICONS } from '@abstractify/viewer/icons';
 import type { ElementInfo } from '@abstractify/viewer/data';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { CLASS_ICONS, classType } from '@abstractify/viewer/class-look';
+import { ContextMenu } from './ContextMenu';
 import { type KindChoice } from './edits';
 import { DASHES, FONTS, STYLE_PRESETS, connectionStyleOps, effectiveChange, elementStyleOps, hexOf, inheritedStyle, numberOf, presetChange, shownDash, solidValue, sourceOf, toggleValue, TOGGLE_DEFAULTS, LINE_TOGGLE_DEFAULTS, type StyleChange, type StyleSource } from './properties';
 
@@ -59,6 +61,44 @@ function Field({ value, onCommit, multiline, lines, placeholder, mono, label, ti
     },
   };
   return multiline || lines ? <textarea rows={lines ? draft.split('\n').length : 3} {...common} /> : <input {...common} {...(list ? { list } : {})} />;
+}
+
+/** The words offered for a class's stereotype. Only suggestions: any other word can be typed. */
+const STEREOTYPES = ['abstract', 'interface', 'data', 'model', 'entity', 'enumeration', 'exception'] as const;
+
+/** The icon and colour a class gets from this word (ADR-0040). */
+function ClassGlyph({ shape, word }: { shape: string; word: string | undefined }) {
+  const type = classType(shape, word);
+  return (
+    <svg className="class-glyph" width={14} height={14} viewBox="0 0 24 24" aria-hidden="true">
+      <path d={CLASS_ICONS[type]} fill="none" stroke={`var(--class-${type})`} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/** What a class says it is: a text field, with a list of the usual words, each with the icon and colour it gives. */
+function StereotypeField({ shape, value, onCommit }: { shape: string; value: string; onCommit: (text: string) => void }) {
+  const [menu, setMenu] = useState<{ x: number; y: number }>();
+  const right = useRef(0);
+  const box = useRef<HTMLDivElement>(null);
+  const close = useCallback(() => setMenu(undefined), []);
+  const open = () => {
+    const r = box.current!.getBoundingClientRect();
+    right.current = r.right; // no room on the right of the panel: it ends where the field ends
+    setMenu({ x: r.left, y: r.bottom + 2 });
+  };
+  const pick = (word: string) => () => word !== value && onCommit(word);
+  const option = (label: string, word: string) => ({ label, icon: <ClassGlyph shape={shape} word={word} />, checked: word === value.trim().toLowerCase(), run: pick(word) });
+  return (
+    <div className="p-suggest" ref={box}>
+      <ClassGlyph shape={shape} word={value} />
+      <Field label="Stereotype" value={value} placeholder="none" title="Shown as «…» over the name, and gives the class its colour. Pick a word or type your own" onCommit={onCommit} />
+      <button type="button" className="p-suggest-open" aria-label="Suggestions for the stereotype" title="Suggestions" aria-haspopup="menu" aria-expanded={!!menu} onClick={() => (menu ? close() : open())}>
+        <span className="chevron" aria-hidden="true" />
+      </button>
+      {menu && <ContextMenu label="Stereotype" screen={menu} beside={right.current} keepOpenIn={box} onClose={close} items={[option('none', ''), 'separator', ...STEREOTYPES.map((w) => option(w, w))]} />}
+    </div>
+  );
 }
 
 function Row({ label, children, source, onReset }: { label: string; children: ReactNode; source?: StyleSource | undefined; onReset?: () => void }) {
@@ -423,6 +463,9 @@ export function ElementProperties({
         </Row>
         {CLASS_SHAPES.has(el.shape) && (
           <>
+            <Row label="Stereotype">
+              <StereotypeField shape={el.shape} value={el.stereotype ?? ''} onCommit={attr('stereotype', 'stereotype')} />
+            </Row>
             {/* A class box's rows, one per line, typed as UML writes them (StarUML's Quick Edit; ADR-0026). */}
             <div className="p-row p-wide">
               <span className="p-label">Fields</span>
@@ -432,9 +475,6 @@ export function ElementProperties({
               <span className="p-label">Methods</span>
               <Field label="Methods" multiline mono value={(el.methods ?? []).join('\n')} placeholder="+total(): Money (one per line)" onCommit={rows('methods', 'methods')} />
             </div>
-            <Row label="Stereotype">
-              <Field label="Stereotype" value={el.stereotype ?? ''} placeholder="none" title="Shown as «…» over the name; abstract also sets it in italics" onCommit={attr('stereotype', 'stereotype')} />
-            </Row>
           </>
         )}
         <Row label="Icon">

@@ -1,5 +1,5 @@
 import type { Connection, Diagnostic, EditOp, Element, Endpoint, Project, ThroughPorts } from '@abstractify/core';
-import { CLASS_SHAPES, CORE_SHAPES, findElement, NEW_PORT, RELATIONS, withDefinitions } from '@abstractify/core';
+import { CLASS_SHAPES, findElement, NEW_PORT, RELATIONS, withDefinitions } from '@abstractify/core';
 import { RelationGlyph, relationLabel } from './relations';
 import type { ElementInfo } from '@abstractify/viewer/data';
 import type { Arrange, OrderChange } from '@abstractify/layout';
@@ -8,6 +8,7 @@ import { ARROW_MIME, Canvas, KIND_MIME, type CanvasEditing, type CanvasHandle, t
 import { key, readHash, writeHash, type ArrowEnd, type Place } from '@abstractify/viewer/data';
 import { Present } from '@abstractify/viewer/present';
 import { presentationSteps } from '@abstractify/viewer/steps';
+import { CLASS_ICONS, classType } from '@abstractify/viewer/class-look';
 import { ShapeOutline } from '@abstractify/viewer/shapes';
 import { getSheet, getTheme, isDark, onThemeChange, setSheet, setTheme, type Sheet, type Theme } from '@abstractify/viewer/theme';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -17,7 +18,7 @@ import { ConfirmDialog, NewPageDialog, PagesBar, type PageTab } from './Pages';
 import { copyTitle, pageFile, pageText, retitle, type PageKind } from './page-kinds';
 import type { TextFocus } from './DslEditor';
 import { clipOf, pasteMoves, type Clip } from './clipboard';
-import { childIds, dropParent, kindChoices, matchKinds, moduleName, pagePalettes, parentOf, pickerStep, quickSpot, shapeChoices, slug, uniqueId, type KindChoice } from './edits';
+import { childIds, dragOf, dropParent, kindChoices, matchKinds, moduleName, pagePalettes, parentOf, pickerStep, quickSpot, readDrag, shapeChoices, slug, uniqueId, type KindChoice } from './edits';
 import { ContextMenu, type MenuItem } from './ContextMenu';
 import { IconPalette } from './IconPalette';
 import { exportHtml, imageUrl, uploadImage } from './api';
@@ -273,13 +274,12 @@ export function App({ ws }: { ws: Workspace }) {
   const create = useCallback(
     (dragged: string, parent: string, at: { x: number; y: number } | undefined, named?: string) => {
       if (!diagramModel) return;
-      // A palette may name a shape its own way (UML's "Use case" is an oval): `kind::name`;
-      // an icon tile also names its picture: `icon::Database::database`.
-      const [kind, paletteName, icon] = dragged.split('::') as [string, string | undefined, string | undefined];
+      const { kind, name: paletteName, attributes } = readDrag(dragged);
+      const icon = attributes.find((a) => a.key === 'icon')?.value;
       const choice = choices.find((c) => c.name === kind);
       const label = named ?? paletteName ?? choice?.label ?? kind;
       const { id, path } = freshPath(parent, label);
-      const r = ws.edit(file, [{ op: 'addElement', parent, id, kind, label }, ...(icon ? [{ op: 'setAttribute' as const, path, key: 'icon', value: icon }] : [])], {
+      const r = ws.edit(file, [{ op: 'addElement', parent, id, kind, label }, ...attributes.map((a) => ({ op: 'setAttribute' as const, path, ...a }))], {
         status: `added ${label}`,
         // Centred on the drop point; the layout keeps it there (pinned). An icon is about 80 x 80, a picture 160 x 142, an empty container 200 x 140.
         // Without a point (a picture picked from a file), the layout finds it a place.
@@ -339,8 +339,7 @@ export function App({ ws }: { ws: Workspace }) {
    */
   const dropInSequence = useCallback(
     (dragged: string, at: { x: number; y: number }) => {
-      // `kind::name`, and for an icon its picture, as in `create`.
-      const [kind, paletteName, icon] = dragged.split('::') as [string, string | undefined, string | undefined];
+      const { kind, name: paletteName, attributes } = readDrag(dragged);
       const seqView = view?.sequence;
       if (!view || !seqView) return;
       const seqPath = current.view;
@@ -376,7 +375,7 @@ export function App({ ws }: { ws: Workspace }) {
       const name = kind === 'rectangle' ? 'Participant' : kind === 'cylinder' ? 'Database' : label;
       const column = columnAt(view, seqPath, at.x);
       const { id, path } = freshPath(column.parent, name);
-      const r = ws.edit(file, [{ op: 'addElement', parent: column.parent, id, kind, label: name }, ...(icon ? [{ op: 'setAttribute' as const, path, key: 'icon', value: icon }] : []), ...(lanes.length ? [{ op: 'moveParticipant' as const, path, ...(column.before ? { before: column.before } : {}) }] : [])], { status: `added ${name}` });
+      const r = ws.edit(file, [{ op: 'addElement', parent: column.parent, id, kind, label: name }, ...attributes.map((a) => ({ op: 'setAttribute' as const, path, ...a })), ...(lanes.length ? [{ op: 'moveParticipant' as const, path, ...(column.before ? { before: column.before } : {}) }] : [])], { status: `added ${name}` });
       if (r.ok) {
         fresh.current.add(path);
         follow(path);
@@ -1595,8 +1594,8 @@ export function App({ ws }: { ws: Workspace }) {
                 screen={picker.screen}
                 onPick={(c) => {
                   setPicker(undefined);
-                  if (view?.sequence) dropInSequence(`${c.name}::${c.label}`, picker.at);
-                  else create(c.name, picker.parent, picker.at, c.label);
+                  if (view?.sequence) dropInSequence(dragOf(c), picker.at);
+                  else create(dragOf(c), picker.parent, picker.at, c.label);
                 }}
                 onClose={() => setPicker(undefined)}
               />
@@ -1821,11 +1820,28 @@ function TextGlyph({ w, h }: { w: number; h: number }) {
   );
 }
 
+/** A class box with the colour and icon it will have (ADR-0040): the class kinds of the palette differ in nothing else. */
+function ClassTile({ c, w, h }: { c: Pick<KindChoice, 'shape' | 'stereotype'>; w: number; h: number }) {
+  const type = classType(c.shape, c.stereotype);
+  const hue = `var(--class-${type})`;
+  const head = h * 0.3;
+  const icon = h * 0.44;
+  return (
+    <g stroke={hue} fill="none" strokeWidth={1.4}>
+      <rect x={0.75} y={0.75} width={w - 1.5} height={h - 1.5} rx={3} />
+      <path d={`M0.75,${head} V3.75 a3,3 0 0 1 3,-3 H${w - 3.75} a3,3 0 0 1 3,3 V${head} z`} fill={hue} fillOpacity={0.25} />
+      <svg x={(w - icon) / 2} y={head + (h - head - icon) / 2} width={icon} height={icon} viewBox="0 0 24 24">
+        <path d={CLASS_ICONS[type]} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </g>
+  );
+}
+
 /** One shape to drag onto the canvas, drawn as it looks. */
 function ShapeTile({ c }: { c: KindChoice }) {
   const [w, h] = TILE[c.name] ?? [44, 30];
   return (
-    <li draggable title={c.label} aria-label={c.label} onDragStart={(e) => (e.dataTransfer.setData(KIND_MIME, c.label === CORE_SHAPES[c.name] ? c.name : `${c.name}::${c.label}`), (e.dataTransfer.effectAllowed = 'copy'))}>
+    <li draggable title={c.label} aria-label={c.label} onDragStart={(e) => (e.dataTransfer.setData(KIND_MIME, dragOf(c)), (e.dataTransfer.effectAllowed = 'copy'))}>
       <svg width={48} height={40} viewBox={`${-(48 - w) / 2} ${-(40 - h) / 2} 48 40`} aria-hidden="true">
         {c.name === 'container' ? (
           <>
@@ -1834,6 +1850,8 @@ function ShapeTile({ c }: { c: KindChoice }) {
           </>
         ) : c.name === 'text' ? (
           <TextGlyph w={w} h={h} />
+        ) : CLASS_SHAPES.has(c.shape) ? (
+          <ClassTile c={c} w={w} h={h} />
         ) : (
           <ShapeOutline shape={c.shape} w={w} h={h} fill="none" stroke="currentColor" strokeWidth={1.3} />
         )}
@@ -2212,7 +2230,7 @@ function Picker({ choices, page, screen, onPick, onClose }: { choices: KindChoic
                 return (
                   <button key={`${c.name}:${c.label}`} role="option" aria-selected={n === i} aria-label={c.label} title={c.label} className={n === i ? 'active' : ''} onMouseDown={(e) => e.preventDefault()} onMouseEnter={() => setI(n)} onClick={() => onPick(c)}>
                     <svg width={36} height={30} viewBox={`${-(36 - tw * 0.7) / 2} ${-(30 - th * 0.7) / 2} 36 30`} aria-hidden="true">
-                      {c.name === 'text' ? <TextGlyph w={tw * 0.7} h={th * 0.7} /> : <ShapeOutline shape={c.name === 'container' ? 'rectangle' : c.shape} w={tw * 0.7} h={th * 0.7} fill="none" stroke="currentColor" strokeWidth={1.3} />}
+                      {c.name === 'text' ? <TextGlyph w={tw * 0.7} h={th * 0.7} /> : CLASS_SHAPES.has(c.shape) ? <ClassTile c={c} w={tw * 0.7} h={th * 0.7} /> : <ShapeOutline shape={c.name === 'container' ? 'rectangle' : c.shape} w={tw * 0.7} h={th * 0.7} fill="none" stroke="currentColor" strokeWidth={1.3} />}
                     </svg>
                   </button>
                 );

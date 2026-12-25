@@ -13,6 +13,7 @@
     "./section": "./src/Section.tsx",
     "./shapes": "./src/shapes.tsx",
     "./icons": "./src/icons.tsx",
+    "./class-look": "./src/class-look.ts",
     "./theme": "./src/theme.ts",
     "./theme-button": "./src/ThemeButton.tsx",
     "./styles.css": "./src/styles.css"

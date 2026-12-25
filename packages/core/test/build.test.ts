@@ -193,7 +193,8 @@ describe('shape palettes', async () => {
     for (const c of SHAPE_CATEGORIES) {
       const kinds = c.items.map((i) => i.kind);
       expect(kinds.filter((k) => !(k in CORE_SHAPES))).toEqual([]);
-      expect(new Set(kinds).size).toBe(kinds.length);
+      // Each once: a kind comes again only with a stereotype of its own (UML's data class).
+      expect(new Set(c.items.map((i) => `${i.kind} ${i.stereotype ?? ''}`)).size).toBe(kinds.length);
     }
   });
 });
