@@ -73,10 +73,9 @@ export function App({ ws }: { ws: Workspace }) {
   const searchRef = useRef<HTMLInputElement>(null);
   const [selectedEdge, setSelectedEdge] = useState<string>();
   const [selectedArrow, setSelectedArrow] = useState<string>();
-  // The part under the shapes shows the pages or the open page's hierarchy.
-  const [dock, setDock] = useState<'pages' | 'tree'>(() => (localStorage.getItem('abstractify.dock') === 'tree' ? 'tree' : 'pages'));
-  useEffect(() => localStorage.setItem('abstractify.dock', dock), [dock]);
-  // That part of the explorer: open unless the user closed it (remembered).
+  // The Pages and Hierarchy sections under the shapes: each open unless the user closed it (remembered).
+  const [pagesOpen, setPagesOpen] = useState(() => localStorage.getItem('abstractify.pages') !== 'closed');
+  useEffect(() => localStorage.setItem('abstractify.pages', pagesOpen ? 'open' : 'closed'), [pagesOpen]);
   const [treeOpen, setTreeOpen] = useState(() => localStorage.getItem('abstractify.tree') !== 'closed');
   useEffect(() => localStorage.setItem('abstractify.tree', treeOpen ? 'open' : 'closed'), [treeOpen]);
   /** Nodes selected along with the main selection (box select, Ctrl+click, Shift+click), in the view they were picked in. */
@@ -1596,27 +1595,29 @@ export function App({ ws }: { ws: Workspace }) {
         <aside className="explorer" aria-label="Explorer">
           {/* Its own library per kind of page, so one starts at its top with its own folding. */}
           <Library key={`${current.file}|${shapesFor}`} file={current.file} disabled={!editable} choices={choices} page={shapesFor} />
-          {/* Docked under the shapes, with its own scrolling: they stay in view as the diagram grows. */}
-          <section className={`tree-section${treeOpen ? ' open' : ''}`}>
-            <div className="panel-title dock-head">
-              <button className="section-toggle dock-fold" aria-expanded={treeOpen} title={treeOpen ? 'Fold this part' : 'Open this part'} aria-label={treeOpen ? 'Fold this part' : 'Open this part'} onClick={() => setTreeOpen((o) => !o)}>
+          {/* Docked under the shapes, each with its own folding and scrolling: they stay in view as the diagram grows. */}
+          <section className={`tree-section${pagesOpen ? ' open' : ''}`}>
+            <h3 className="panel-title">
+              <button className="section-toggle" aria-expanded={pagesOpen} title="All the pages of the project" onClick={() => setPagesOpen((o) => !o)}>
                 <span className="chevron" aria-hidden="true" />
+                Pages
               </button>
-              <div className="dock-tabs" role="tablist" aria-label="Pages and hierarchy">
-                {([['pages', 'Pages', 'All the pages of the project'], ['tree', 'Hierarchy', 'What is on the open page']] as const).map(([id, label, title]) => (
-                  <button key={id} role="tab" aria-selected={treeOpen && dock === id} className={treeOpen && dock === id ? 'on' : ''} title={title} onClick={() => (setDock(id), setTreeOpen(true))}>
-                    {label}
-                  </button>
-                ))}
-              </div>
-              {editable && treeOpen && dock === 'pages' && (
+              {editable && (
                 <button className="page-add" title="New page" aria-label="New page in the project" onClick={() => setNewPage('general')}>
                   +
                 </button>
               )}
-            </div>
-            {treeOpen && dock === 'pages' && <PageTree {...pageActions} diagrams={bundle.diagrams} pages={pages} current={current.file} onNew={setNewPage} />}
-            {treeOpen && dock === 'tree' && diagram && (
+            </h3>
+            {pagesOpen && <PageTree {...pageActions} diagrams={bundle.diagrams} pages={pages} current={current.file} onNew={setNewPage} />}
+          </section>
+          <section className={`tree-section${treeOpen ? ' open' : ''}`}>
+            <h3 className="panel-title">
+              <button className="section-toggle" aria-expanded={treeOpen} title="What is on the open page" onClick={() => setTreeOpen((o) => !o)}>
+                <span className="chevron" aria-hidden="true" />
+                Hierarchy
+              </button>
+            </h3>
+            {treeOpen && diagram && (
               <div className="section-body">
                 <Tree elements={diagram.elements} view={current.view} selected={current.selected} onPick={(p) => reveal(p)} onOpen={open} hasView={(p) => !!bundle.views[key(current.file, p)]} />
               </div>
