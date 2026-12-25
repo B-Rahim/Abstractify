@@ -121,6 +121,17 @@ describe('what a setting reaches', () => {
     // On a row, italic means abstract and underlined means static.
     expect(rows({ italic: true, underline: true })).toBe(rows({}));
   });
+
+  it('a class box has the colour of what it is, until a colour is picked', () => {
+    const classBox = { fields: [], methods: [], head: 30, fieldsTop: 35, methodsTop: 47, row: 18, divider: 42 };
+    const box = (style: Style, stereotype?: string) => part('class', style, {}, { classBox: { ...classBox, stereotype } });
+    expect(box({})).toContain('stroke="var(--class-class)"');
+    expect(box({}, 'exception')).toContain('stroke="var(--class-error)"');
+    expect(box({ stroke: '#0000ff' }, 'exception')).not.toContain('--class-error');
+    const filled = box({ fill: '#ff00ff' }, 'exception');
+    expect(filled).toContain('fill="#ff00ff"');
+    expect(filled).not.toMatch(/class-band|--class-error/);
+  });
 });
 
 it('a lifeline leaves the notes that stand on it to the pointer', () => {

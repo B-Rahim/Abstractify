@@ -58,3 +58,5 @@ The line is always written from the child, part or user to the parent, whole or 
 ## Double-click in an empty part (editor test, 2026-12-23)
 
 A double-click in the fields or methods area of a class opens a row there, not its name.
+
+The look of the box (colour, icon, empty parts) is in [ADR-0040](./0040-class-look.md).

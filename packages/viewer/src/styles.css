@@ -27,6 +27,11 @@
   --frame-bg: light-dark(rgb(0 0 0 / 2.5%), rgb(255 255 255 / 3%));
   --frame-line: light-dark(#b4b4b2, #5a5a5a);
   --edge: light-dark(#555555, #a0a0a0);
+  /* What a class says it is (class-look.ts). None is the green of what is chosen. */
+  --class-class: light-dark(#2f6fc4, #7fb0f0);
+  --class-interface: light-dark(#7a4fc0, #b99af0);
+  --class-data: light-dark(#a8690a, #e0ab55);
+  --class-error: light-dark(#c0392f, #f08d84);
   --font: 'Red Hat Text', 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --display: 'Red Hat Display', 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --mono: ui-monospace, 'Cascadia Code', 'SF Mono', Menlo, Consolas, monospace;
@@ -125,14 +130,26 @@ kbd { border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; }
 .node-sub { font-size: 11px; color: var(--muted); line-height: 1.2; overflow-wrap: anywhere; }
 .block-text { justify-content: flex-start; padding-top: 12px !important; }
 /* A class box (ADR-0026): the name part on top, then rows of fields and methods. */
-.class-head { padding: 0 10px; }
+:is(.shape-class, .shape-interface) {
+  --class-edge: color-mix(in srgb, var(--class-hue) 75%, var(--node-bg));
+  --class-line: color-mix(in srgb, var(--class-hue) 35%, var(--node-bg));
+  --class-band: light-dark(color-mix(in srgb, var(--class-hue) 15%, var(--node-bg)), color-mix(in srgb, var(--class-hue) 26%, var(--node-bg)));
+}
+.class-head { padding: 0 8px 0 31px; align-items: flex-start; text-align: left; }
+/* From far: the name alone, as large as fits, unless something in the box is being typed. */
+.class-far { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; text-align: center; white-space: pre; font-weight: 600; line-height: 1.2; pointer-events: none; }
+.class-far-band { display: none; }
+[data-far] .abs-node:not(:has(input)) .class-far { display: flex; }
+[data-far] .abs-node:not(:has(input)) .class-far-band { display: inline; }
+[data-far] .abs-node:not(:has(input)) :is(.class-rows, .class-head, .class-icon, .class-lines) { display: none; }
 .class-stereo { font-size: 11px; line-height: 1.2; color: var(--muted); }
 .class-rows { position: absolute; inset: 0; pointer-events: none; font-size: 12px; line-height: 18px; }
-.class-row { position: absolute; left: 8px; right: 6px; height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.class-row { position: absolute; left: 9px; right: 9px; height: 18px; display: flex; white-space: nowrap; }
+.class-name { overflow: hidden; text-overflow: ellipsis; }
 .class-row.abstract { font-style: italic; }
-.class-row.static { text-decoration: underline; }
-.class-vis { display: inline-block; width: 1em; color: var(--muted); font-family: ui-monospace, Consolas, monospace; }
-.class-type { color: var(--muted); }
+.class-row.static .class-name { text-decoration: underline; }
+.class-vis { flex: 0 0 1em; color: var(--muted); font-family: ui-monospace, Consolas, monospace; }
+.class-type { flex: none; margin-left: auto; padding-left: 10px; color: var(--muted); font-family: ui-monospace, Consolas, monospace; font-size: 0.92em; }
 .class-row.editable { pointer-events: auto; cursor: text; }
 .class-row-input { position: absolute; left: 4px; right: 4px; height: 18px; z-index: 5; padding: 0 4px; border: 1px solid var(--accent); border-radius: 3px; background: var(--node-bg); color: inherit; font: 12px/16px ui-monospace, Consolas, monospace; pointer-events: auto; outline: none; }
 .class-add { position: absolute; right: 3px; width: 11px; height: 11px; padding: 0; border: 0; border-radius: 3px; background: var(--accent); color: var(--accent-ink); font: 600 11px/11px system-ui, sans-serif; cursor: pointer; pointer-events: auto; opacity: 0; transition: opacity 0.15s; }
