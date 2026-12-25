@@ -2,12 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Canvas, OpenIcon } from './Canvas';
 import { Present } from './Present';
 import { Section } from './Section';
-import { pageGroups } from './pages';
+import { pageGroups, pageHome, shownPlace } from './pages';
 import { presentationSteps } from './steps';
 import { key, readHash, writeHash, type ElementInfo, type Place, type ViewerBundle } from './data';
 
 export function App({ bundle }: { bundle: ViewerBundle }) {
-  const [place, setPlace] = useState<Place>(() => readHash(bundle));
+  const [asked, setPlace] = useState<Place>(() => readHash(bundle));
+  const place = useMemo(() => shownPlace(bundle, asked), [bundle, asked]);
+  const home = pageHome(bundle, place.file);
   const [hovered, setHovered] = useState<string>();
   const [peek, setPeek] = useState<string>();
   const [centerOn, setCenterOn] = useState<string>();
@@ -70,15 +72,14 @@ export function App({ bundle }: { bundle: ViewerBundle }) {
   const actions = useMemo(() => ({ open, peek: setPeek, select, hover: setHovered }), [open, select]);
 
   const up = useCallback(() => {
-    if (!place.view) return;
+    if (place.view === home) return;
     const parentView = place.view.includes('.') ? place.view.slice(0, place.view.lastIndexOf('.')) : '';
     // Land on the nearest ancestor that has its own view, and keep the container we came from selected.
     let target = parentView;
     while (target && !bundle.views[key(place.file, target)]) target = target.includes('.') ? target.slice(0, target.lastIndexOf('.')) : '';
     const from = place.view;
-    const home = elementOf(from)?.home ?? target;
-    go({ file: place.file, view: home, selected: from }, from);
-  }, [place, bundle, elementOf, go]);
+    go({ file: place.file, view: elementOf(from)?.home ?? target, selected: from }, from);
+  }, [place, home, bundle, elementOf, go]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -107,11 +108,12 @@ export function App({ bundle }: { bundle: ViewerBundle }) {
     const segs = place.view.split('.');
     for (let i = 1; i <= segs.length; i++) {
       const path = segs.slice(0, i).join('.');
+      if (path === home) continue; // the page itself
       const el = elementOf(path);
       if (el && bundle.views[key(place.file, path)]) out.push({ label: el.label, view: path });
     }
     return out;
-  }, [bundle, place, elementOf]);
+  }, [bundle, place, home, elementOf]);
 
   const selectedInfo = elementOf(nodeOf(place.selected)?.element ?? place.selected);
   const peekView = peek ? bundle.views[key(place.file, peek)] : undefined;
