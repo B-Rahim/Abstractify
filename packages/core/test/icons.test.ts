@@ -36,6 +36,13 @@ describe('icons', () => {
     expect(buildProject({ ...input, hasPicture: (p) => p === 'images/a.png' }).diagnostics).toMatchObject([{ severity: 'warning', code: 'missing-picture', span: { line: 2 } }]);
   });
 
+  it('a person is the user icon, unless it has another', () => {
+    const lib = LIB.replace('}\n}', '}\n  kind staff "Staff" { shape: person }\n}');
+    const p = buildProject({ name: 't', root: 'main.abs', files: [{ file: 'main.abs', text: 'a = person "Guest"\nb = person "Clerk" { icon: "man" }\nc = staff "Cook"\n' }, { file: 'lib.abs', text: lib }], libraries: ['net'] });
+    expect(p.diagnostics).toEqual([]);
+    expect(p.diagrams[0]!.elements.map((e) => [e.kind, e.shape, e.icon])).toEqual([['person', 'icon', 'user'], ['person', 'icon', 'man'], ['staff', 'icon', 'user']]);
+  });
+
   it('needs a quoted name', () => {
     const p = build('a = icon "A" { icon: 3 }\n');
     expect(p.diagnostics.map(formatDiagnostic).join()).toContain('`icon` needs a quoted string');

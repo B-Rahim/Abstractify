@@ -153,7 +153,7 @@ export const portsOnly = (instance: boolean, ports: readonly { explicit: boolean
 export function connectionPoints(shape: string): Anchor[] {
   const three = [0.25, 0.5, 0.75];
   const per: Partial<Record<Anchor['side'], number[]>> =
-    ['circle', 'oval', 'diamond', 'hexagon', 'person', 'or', 'sum', 'sort', 'cross', 'initial', 'final', 'destroy', 'actor'].includes(shape) ? { top: [0.5], right: [0.5], bottom: [0.5], left: [0.5] }
+    ['circle', 'oval', 'diamond', 'hexagon', 'or', 'sum', 'sort', 'cross', 'initial', 'final', 'destroy', 'actor'].includes(shape) ? { top: [0.5], right: [0.5], bottom: [0.5], left: [0.5] }
     : shape === 'parallelogram' ? { top: three, bottom: three }
     : shape === 'manual-input' ? { right: three, bottom: three, left: [0.5, 0.75] }
     : shape === 'loop-limit' ? { top: [0.5], right: [0.5, 0.75], bottom: three, left: [0.5, 0.75] }
@@ -1346,7 +1346,7 @@ export function NodeBody({ id, data, width: liveW, height: liveH }: NodeProps<No
   const radius = style['border-radius'] !== undefined ? Number(style['border-radius']) : undefined;
   // The name under a figure: its further lines go below, and the figure keeps its size.
   const lines = node.label.split('\n').length - 1;
-  const under = shape === 'actor' || shape === 'icon' ? Math.min(lines * 16, Math.max(0, node.height - 40)) : 0;
+  const under = shape === 'actor' || shape === 'icon' ? Math.min(lines * 16 + (shape === 'icon' && info?.tech ? 14 : 0), Math.max(0, node.height - 40)) : 0;
   const ins = labelInsets(shape, node.height - under);
   // A class box: its parts come from the layout (ADR-0026).
   const box = node.role === 'element' && info?.classBox ? shownBox(info.classBox, node.height) : undefined;
@@ -1361,7 +1361,8 @@ export function NodeBody({ id, data, width: liveW, height: liveH }: NodeProps<No
     ...(ins.start ? { alignItems: 'flex-start', justifyContent: 'flex-start', textAlign: 'start' } : {}),
   };
   // On the label itself: its own CSS size and weight would win over inherited ones.
-  const look = textLook(style, auto ? undefined : style.fill);
+  // An Icon's name is on the page, not on its fill.
+  const look = textLook(style, auto || shape === 'icon' ? undefined : style.fill);
 
   if (node.lifeline) {
     // A sequence's participant (ADR-0027): its own shape as the head, a dashed lifeline under it, and its activation bars.

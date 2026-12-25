@@ -140,6 +140,9 @@ class Builder {
       shape,
       style: this.asStyle(attrs.style),
     };
+    // `shape: person` is a person as drawn: the Icon, with its picture.
+    const core = coreKinds()[shape];
+    if (core?.icon) Object.assign(info, { shape: core.shape, icon: core.icon });
     if (typeof attrs.icon === 'string') {
       info.icon = attrs.icon;
       this.checkIcon(attrs.icon, this.span(pf, k.body!.entries.find((a) => a.key === 'icon')!));

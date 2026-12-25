@@ -12,7 +12,7 @@ const TONES: Record<ShapeTone, readonly string[]> = {
   store: ['cylinder', 'stored-data', 'tape'],
   queue: ['queue'],
   // Who takes part, what is outside, and where a flow starts and ends.
-  actor: ['person', 'actor', 'cloud', 'oval'],
+  actor: ['actor', 'cloud', 'oval'],
   paper: ['document'],
 };
 const TONE_OF = new Map(Object.entries(TONES).flatMap(([tone, shapes]) => shapes.map((s) => [s, tone as ShapeTone])));

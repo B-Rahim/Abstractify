@@ -71,19 +71,21 @@ const WRAPS: Record<string, number | undefined> = {
   or: 42, sum: 42, tape: 42, cross: 42, collate: 42, switch: 42, sort: 42,
 };
 
+/** Height of the technology under an Icon's name. */
+const SUB_LINE = 14;
+
 function shapeSize(el: Element): { width: number; height: number } {
   const label = textWidth(el.label);
   const sub = Math.max(el.tech ? textWidth(el.tech, true) : 0, textWidth(el.kindLabel, true) * 0.9);
   const content = Math.max(label, sub);
   const lines = el.tech ? 3 : 2;
+  const underName = Math.max(label, el.tech ? textWidth(el.tech, true) : 0);
   switch (el.shape) {
     case 'circle':
     case 'oval': {
       const d = Math.max(72, content * 0.8 + 28);
       return { width: Math.round(el.shape === 'oval' ? d * 1.4 : d), height: Math.round(Math.max(64, d * 0.7)) };
     }
-    case 'person':
-      return { width: Math.max(96, content + 24), height: 92 };
     case 'diamond':
       return { width: Math.max(120, content * 1.5 + 30), height: 84 };
     case 'cylinder':
@@ -126,8 +128,9 @@ function shapeSize(el: Element): { width: number; height: number } {
       return { width: clamp(label + 24, 110, 240), height: 280 };
     case 'icon':
       // A picture of the project is shown larger than a built-in icon (56); either has its name under it.
-      if (isImagePath(el.icon)) return { width: Math.max(label + 8, 160), height: 142 };
-      return { width: Math.max(label + 8, 72), height: 80 };
+      // So has its technology, under the name.
+      if (isImagePath(el.icon)) return { width: Math.max(underName + 8, 160), height: 142 + (el.tech ? SUB_LINE : 0) };
+      return { width: Math.max(underName + 8, 72), height: 80 + (el.tech ? SUB_LINE : 0) };
     case 'initial':
       return { width: 30, height: 30 };
     case 'final':

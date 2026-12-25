@@ -56,7 +56,7 @@ backend = container "Cloud backend" {
 }
 ```
 
-**Core shapes:** rectangle, rounded, circle, oval, diamond, hexagon, cylinder, parallelogram, document, cloud, person, package, queue, `icon` (a picture with its name under it), and `container` (a neutral frame).
+**Core shapes:** rectangle, rounded, circle, oval, diamond, hexagon, cylinder, parallelogram, document, cloud, `person` (the `user` icon with the name under it), package, queue, `icon` (a picture with its name under it), and `container` (a neutral frame).
 
 **Also:** note (a page with a folded corner), text (words without a shape).
 
