@@ -42,6 +42,10 @@ _Avoid_: Shape pack, stencil, plugin, specification
 Any element that has a body containing other elements. A container is either expanded or collapsed.
 _Avoid_: Group, subsystem, hierarchy block, frame, cluster
 
+**Lane**:
+A column of a flowchart page that holds the steps one person or system does. Lanes stand side by side at the top level and are always open.
+_Avoid_: Swimlane, pool, column
+
 **Expanded**:
 The display state in which a container's children are drawn inline inside its frame.
 _Avoid_: Open, ungrouped

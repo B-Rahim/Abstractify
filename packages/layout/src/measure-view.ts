@@ -40,6 +40,7 @@ export function measureView(g: ViewGraph, diagram: string, prev: View): View | u
       vports.push({ ...q, label: p.label, explicit: p.explicit, ...(p.inner ? { inner: p.inner } : {}) });
     }
     const vn: ViewNode = { id: gn.id, role: gn.role, label: gn.label, drillable: gn.drillable, x: was?.x ?? 0, y: was?.y ?? 0, width, height, ports: vports };
+    if (gn.lane) vn.lane = true;
     if (gn.element) vn.element = gn.element.path;
     if (gn.context) vn.context = gn.context;
     if (parent) vn.parent = parent;

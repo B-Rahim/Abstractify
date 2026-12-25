@@ -34,7 +34,7 @@ describe('palettes and the Kind list', () => {
     expect(uml.find((c) => c.name === 'oval')!.label).toBe('Use case');
     expect(shapeChoices(all, 'Basic').find((c) => c.name === 'oval')!.label).toBe('Oval');
     // Every core shape is in some palette.
-    const inPalettes = new Set(['Basic', 'Advanced', 'UML', 'Sequence'].flatMap((p) => shapeChoices(all, p).map((c) => c.name)));
+    const inPalettes = new Set(['Basic', 'Flowchart', 'Advanced', 'UML', 'Sequence'].flatMap((p) => shapeChoices(all, p).map((c) => c.name)));
     expect([...inPalettes].sort()).toEqual(shapeChoices(all).map((c) => c.name).sort());
   });
 
@@ -49,16 +49,17 @@ describe('palettes and the Kind list', () => {
     expect(readDrag('icon::Database::database')).toEqual({ kind: 'icon', name: 'Database', attributes: [{ key: 'icon', value: 'database' }] });
   });
 
-  it('offers the same sections everywhere, none for sequences, and UML first on a class page', () => {
-    const names = (page: 'general' | 'class' | 'sequence') => pagePalettes(all, page).map((p) => p.name);
-    expect(names('general')).toEqual(['Basic', 'Advanced', 'UML']);
-    expect(names('class')).toEqual(['UML', 'Basic', 'Advanced']);
+  it('offers the same sections everywhere, none for sequences, and a page\'s own first', () => {
+    const names = (page: 'general' | 'flowchart' | 'class' | 'sequence') => pagePalettes(all, page).map((p) => p.name);
+    expect(names('general')).toEqual(['Basic', 'Flowchart', 'Advanced', 'UML']);
+    expect(names('class')).toEqual(['UML', 'Basic', 'Flowchart', 'Advanced']);
+    expect(names('flowchart')).toEqual(['Flowchart', 'Basic', 'Advanced', 'UML']);
     expect(pagePalettes(all, 'sequence')).toEqual(pagePalettes(all, 'general'));
   });
 
   it('offers only shapes for a kind, each once, and the current kind when it is something else', () => {
     const shapesOnly = kindGroups(all, { name: 'rectangle', label: 'Rectangle' });
-    expect(shapesOnly.map((g) => g.label)).toEqual(['Basic', 'Advanced', 'UML']);
+    expect(shapesOnly.map((g) => g.label)).toEqual(['Basic', 'Flowchart', 'Advanced', 'UML']);
     // A frame of a sequence can still be made another one.
     expect(kindGroups(all, { name: 'loop', label: 'Loop' }).find((g) => g.label === 'Sequence')!.kinds.map((k) => k.name)).toContain('alt');
     const names = shapesOnly.flatMap((g) => g.kinds.map((k) => k.name));

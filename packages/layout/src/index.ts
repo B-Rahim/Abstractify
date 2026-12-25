@@ -38,6 +38,8 @@ export interface SidecarView {
   folds?: Record<string, Fold>;
   /** Lines as they were before a container was opened or closed, to draw them so again. */
   routes?: KeptRoute[];
+  /** Laid out as a flowchart (ADR-0041). */
+  flow?: true;
 }
 
 /** What older versions stored; read, and upgraded on the next write. */
@@ -93,7 +95,9 @@ export async function layoutDiagram(written: Diagram, previous?: Sidecar | Sidec
     }
     const graph = buildViewGraph(diagram, id);
     const hash = structureHash(graph);
-    const old = prev.views[id];
+    // A page that became a flowchart is arranged as one, unless something on it was placed by hand.
+    const stored = prev.views[id];
+    const old = stored && graph.flow && !stored.flow && !stored.pinned?.length ? undefined : stored;
     let view: View;
     let pinned = old?.pinned ?? [];
     let sized = old?.sized ?? [];
@@ -130,7 +134,7 @@ export async function layoutDiagram(written: Diagram, previous?: Sidecar | Sidec
     if (view !== old?.view) view = keepOrder(view, old?.view.order);
     view = fitArrows(view);
     views.push(view);
-    sidecar.views[id] = { hash, view, ...(pinned.length ? { pinned } : {}), ...(sized.length ? { sized } : {}), ...(folds ? { folds } : {}), ...(routes?.length ? { routes } : {}) };
+    sidecar.views[id] = { hash, view, ...(pinned.length ? { pinned } : {}), ...(sized.length ? { sized } : {}), ...(folds ? { folds } : {}), ...(routes?.length ? { routes } : {}), ...(graph.flow ? { flow: true as const } : {}) };
   }
   return { views, sidecar, relaidOut, conflicts };
 }
@@ -143,7 +147,7 @@ export async function relayoutView(diagram: Diagram, sidecar: Sidecar, viewId: s
   const graph = buildViewGraph(diagram, viewId);
   // The draw order is a choice, not a position: Re-layout keeps it.
   const view = keepOrder(await layoutGraph(graph, diagram.file), sidecar.views[viewId]?.view.order);
-  return { ...sidecar, views: { ...sidecar.views, [viewId]: { hash: structureHash(graph), view } } };
+  return { ...sidecar, views: { ...sidecar.views, [viewId]: { hash: structureHash(graph), view, ...(graph.flow ? { flow: true as const } : {}) } } };
 }
 
 export { moveNodes, resizeNode, setAnchor, setBends, applyIdDeltas, type NodeMove } from './edit.js';
@@ -158,6 +162,7 @@ export { arrangeMoves, TIDY_GAP, type Arrange } from './arrange.js';
  */
 function structureHash(g: ViewGraph): string {
   const parts: string[] = [`v2|${g.id}|${LAYOUT_FINGERPRINT}`];
+  if (g.flow) parts.push('flowchart 1');
   const walk = (n: ViewGraph['roots'][number], depth: number) => {
     const el = n.element;
     const row: unknown[] = [depth, n.id, n.role, n.label, n.context, n.side, n.drillable, el?.shape, el?.tech, el?.kindLabel, [...n.ports.values()]];
@@ -167,6 +172,7 @@ function structureHash(g: ViewGraph): string {
     if (el && CLASS_SHAPES.has(el.shape) && fontSizeOf(el)) row.push(fontSizeOf(el));
     // A picture's Icon is bigger than a built-in one's.
     if (el?.shape === 'icon' && isImagePath(el.icon)) row.push('image');
+    if (n.lane) row.push('lane');
     parts.push(JSON.stringify(row));
     n.children.forEach((c) => walk(c, depth + 1));
   };

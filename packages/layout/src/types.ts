@@ -76,6 +76,8 @@ export interface ViewNode {
   width: number;
   height: number;
   ports: ViewPort[];
+  /** A lane of a flowchart: a frame in a row of lanes (ADR-0041). */
+  lane?: true;
   /** A sequence's participant (ADR-0027): its shape is the head, `head` high, with a lifeline under it. */
   /** `crosses`: where a message ends it, down from its top; it stops at the last one, unless a later message still reaches it. */
   lifeline?: { head: number; crosses?: number[] };

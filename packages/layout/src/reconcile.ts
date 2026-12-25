@@ -15,6 +15,7 @@
  * others are routed again around the nodes (route.ts).
  */
 import { CLASS_SHAPES } from '@abstractify/core';
+import { fitLanes } from './lanes.js';
 import { boundsOf, loopLabel, selfLoop } from './loop.js';
 import { routeEdges, labelAnchor, simplify, unkink, type Point, type Rect, type RouteEnd, type RouteRequest, type Side } from './route.js';
 import type { Anchor, View, ViewEdge, ViewNode, ViewPort } from './types.js';
@@ -107,6 +108,8 @@ export function reconcile(prev: View, pinned: ReadonlySet<string>, g: ViewGraph,
     return undefined;
   };
 
+  const lanes = new Set(fresh.nodes.filter((n) => n.lane).map((n) => n.id));
+  const laneOf = (id: string): string | undefined => [...lanes].find((l) => childUnder(l, id));
   const placed: string[] = [];
   const pushed: string[] = [];
   const conflicts: [string, string][] = [];
@@ -130,7 +133,8 @@ export function reconcile(prev: View, pinned: ReadonlySet<string>, g: ViewGraph,
         if (!pushed.includes(k.id)) pushed.push(k.id);
       }
     }
-    separate([...isSet], pushed, conflicts);
+    // Lanes find their places in their row at the end (lanes.ts).
+    separate([...isSet].filter((b) => !lanes.has(b.id)), pushed, conflicts);
 
     const neighbours = (b: Box) =>
       g.edges.flatMap((e) => {
@@ -158,6 +162,15 @@ export function reconcile(prev: View, pinned: ReadonlySet<string>, g: ViewGraph,
         const right = { x: n.x + n.w + GAP, y: n.y + (n.h - b.h) / 2 };
         const left = { x: n.x - GAP - b.w, y: n.y + (n.h - b.h) / 2 };
         ideals.push(...(out ? [below, right, above, left] : [above, left, below, right]));
+      }
+      if (!ideals.length && frame && lanes.has(frame)) {
+        // Its neighbours are in other lanes: beside them, in the middle of its own.
+        for (const e of g.edges) {
+          const other = childUnder(frame, e.source.id) === b.id ? e.target.id : childUnder(frame, e.target.id) === b.id ? e.source.id : undefined;
+          const lane = other && laneOf(other);
+          const n = lane ? boxes.get(childUnder(lane, other)!)! : undefined;
+          if (n?.kept) ideals.push({ x: (fb!.w - b.w) / 2, y: n.y + (n.h - b.h) / 2 });
+        }
       }
       if (!ideals.length) {
         // Unconnected: below everything, left-aligned.
@@ -354,7 +367,8 @@ function assemble(fresh: View, prev: View, boxes: Map<string, Box>, force: Reado
     if (!o || o.source !== e.source || o.target !== e.target) return e;
     return { ...e, ...(o.sourceAnchor ? { sourceAnchor: o.sourceAnchor } : {}), ...(o.targetAnchor ? { targetAnchor: o.targetAnchor } : {}), ...(o.bends ? { bends: o.bends } : {}) };
   });
-  return withRoutes({ ...fresh, nodes, edges }, prev, force);
+  const lanes = fitLanes({ ...fresh, nodes, edges }, prev);
+  return withRoutes(lanes.view, lanes.prev, new Set([...force, ...lanes.force]));
 }
 
 /**
@@ -381,8 +395,9 @@ export function withRoutes(input: View, prev: View | undefined, force: ReadonlyS
     return out;
   };
   // Its ends and the frames around them are not in its way; what is inside an end is behind that end's own box.
+  // Nor is a lane: lines go across it (ADR-0041).
   const inWay = (e: ViewEdge, n: ViewNode) =>
-    n.id !== e.source && n.id !== e.target && !ancestors(e.source).has(n.id) && !ancestors(e.target).has(n.id) && !(n.parent && (ancestors(n.id).has(e.source) || ancestors(n.id).has(e.target)));
+    !n.lane && n.id !== e.source && n.id !== e.target && !ancestors(e.source).has(n.id) && !ancestors(e.target).has(n.id) && !(n.parent && (ancestors(n.id).has(e.source) || ancestors(n.id).has(e.target)));
   const obstaclesFor = (e: ViewEdge): ViewNode[] => view.nodes.filter((n) => inWay(e, n));
   // Every line against every node, on every edit: what it touches first, then whether that is in its way.
   const crossed = (e: ViewEdge, pts: Point[]) => {
@@ -468,7 +483,14 @@ export function withRoutes(input: View, prev: View | undefined, force: ReadonlyS
       { id: `${e.id}\0tail`, line: e.id, source: at(b[b.length - 1]!), target, obstacles },
     ];
   });
-  const routes = routeEdges(reqs, { existing: [...kept.values()].map((e) => e.points) });
+  const flow = view.nodes.some((n) => n.lane);
+  if (flow) {
+    // Lines that can be straight first, then the short ones down the chart; what goes back up, or far, finds its way around them.
+    const middle = (r: Rect) => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 });
+    const cost = ({ source: { rect: a }, target: { rect: b } }: RouteRequest) => Math.abs(middle(a).x - middle(b).x) + Math.abs(middle(a).y - middle(b).y) + (Math.abs(middle(a).x - middle(b).x) > 1 && Math.abs(middle(a).y - middle(b).y) > 1 ? 1e4 : 0) + (middle(b).y < middle(a).y - 1 ? 1e6 : 0);
+    if (reqs.every((r) => !r.line)) reqs.sort((a, b) => cost(a) - cost(b));
+  }
+  const routes = routeEdges(reqs, { flow, existing: [...kept.values()].map((e) => e.points) });
   const edges = view.edges.map((original) => {
     const k = kept.get(original.id);
     if (k) return k;
@@ -485,6 +507,7 @@ export function withRoutes(input: View, prev: View | undefined, force: ReadonlyS
     }
     return out;
   });
+  if (flow) clearLabels(edges, view.nodes, new Set(todo.map((e) => e.id)));
   const xs = [...view.nodes.map((n) => n.x + n.width), ...edges.flatMap((e) => [...e.points.map((p) => p.x), ...(e.labelBox ? [e.labelBox.x + e.labelBox.width] : [])])];
   const ys = [...view.nodes.map((n) => n.y + n.height), ...edges.flatMap((e) => [...e.points.map((p) => p.y), ...(e.labelBox ? [e.labelBox.y + e.labelBox.height] : [])])];
   // The view starts at 0, or further left and up where a part was dragged there, with the margin around it.
@@ -497,6 +520,43 @@ export function withRoutes(input: View, prev: View | undefined, force: ReadonlyS
   const size = (want: number, was: number | undefined) => (was !== undefined && was >= want && was <= want + MARGIN ? was : want + MARGIN);
   const { x: _x, y: _y, ...rest } = view;
   return { ...rest, ...(ox ? { x: ox } : {}), ...(oy ? { y: oy } : {}), edges, width: size(need.w, (prev?.x ?? 0) === ox ? prev?.width : undefined), height: size(need.h, (prev?.y ?? 0) === oy ? prev?.height : undefined) };
+}
+
+/**
+ * A flowchart's labels go where they cover no other line, step or label: near
+ * the step their line leaves, where an answer is looked for (ADR-0041).
+ */
+function clearLabels(edges: ViewEdge[], nodes: ViewNode[], drawn: ReadonlySet<string>): void {
+  const steps = nodes.filter((n) => n.role !== 'frame');
+  for (const e of edges) {
+    const box = e.labelBox;
+    if (!box || e.points.length < 2 || !drawn.has(e.id)) continue;
+    const covers = (r: Rect, pad: number) => {
+      let cost = 0;
+      for (const n of steps) if (r.x < n.x + n.width + pad && n.x < r.x + r.width + pad && r.y < n.y + n.height + pad && n.y < r.y + r.height + pad) cost += 1000;
+      for (const o of edges) {
+        if (o === e) continue;
+        if (o.points.some((p, i) => i > 0 && segmentHits(o.points[i - 1]!, p, r))) cost += 400;
+        if (o.labelBox && r.x < o.labelBox.x + o.labelBox.width && o.labelBox.x < r.x + r.width && r.y < o.labelBox.y + o.labelBox.height && o.labelBox.y < r.y + r.height) cost += 400;
+      }
+      return cost;
+    };
+    let best: { x: number; y: number; cost: number } | undefined;
+    let gone = 0;
+    for (let i = 1; i < e.points.length; i++) {
+      const [a, b] = [e.points[i - 1]!, e.points[i]!];
+      const length = Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+      const own = a.x === b.x ? box.height : box.width;
+      for (const t of [0.5, 0.35, 0.65, 0.2, 0.8]) {
+        const x = Math.round(a.x + (b.x - a.x) * t - box.width / 2);
+        const y = Math.round(a.y + (b.y - a.y) * t - box.height / 2);
+        const cost = covers({ x, y, width: box.width, height: box.height }, 2) + (gone + length * t) * 0.3 + Math.abs(t - 0.5) * 60 + (length < own + 16 ? 200 : 0);
+        if (!best || cost < best.cost) best = { x, y, cost };
+      }
+      gone += length;
+    }
+    e.labelBox = { ...box, x: best!.x, y: best!.y };
+  }
 }
 
 /** Room a corner next to a box keeps from it when the box comes closer: the router's margin. */

@@ -3,7 +3,7 @@ import * as ast from './generated/ast.js';
 import { didYouMean, type Diagnostic, type SourceSpan } from './diagnostics.js';
 import { CONNECTION_KEYS, coreKinds, ELEMENT_KEYS, FRAGMENT_KINDS, KIND_KEYS, MESSAGE_KINDS, NOTE_SIDES, PAGE_TYPES, PORT_KEYS, STYLE_KEYS, type PageType } from './kinds.js';
 import { CLASS_SHAPES, RELATIONS } from './members.js';
-import type { AttrValue, Connection, Diagram, Element, Endpoint, KindInfo, Port, Project, StyleMap } from './model.js';
+import { walkElements, type AttrValue, type Connection, type Diagram, type Element, type Endpoint, type KindInfo, type Port, type Project, type StyleMap } from './model.js';
 import { parseFile, spanOf, type ParsedFile } from './parse.js';
 
 export interface SourceFile {
@@ -52,6 +52,9 @@ interface PendingConnection {
 export function buildProject(input: ProjectInput): Project {
   return new Builder({ ...input, root: normalizePath(input.root) }).build();
 }
+
+/** Shapes other than a decision that a flow leaves by several ways: a fork, and draw.io's junctions. */
+const SPLITS: ReadonlySet<string> = new Set(['bar', 'or', 'sum', 'switch', 'sort', 'collate']);
 
 class Builder {
   private diagnostics: Diagnostic[] = [];
@@ -196,11 +199,34 @@ class Builder {
     const connections = this.resolveConnections(pending);
     const diagram: Diagram = { file: pf.file, title: title || pf.file.replace(/\.abs$/, ''), elements: root.children, connections, tagStyles, ...(page ? { page } : {}) };
     const defs = this.buildDefinitions(pf, new Set(root.children.map((e) => e.id)));
+    if (page === 'flowchart') this.checkFlowchart(diagram);
+    else {
+      const lane = diagram.elements.find((e) => e.kind === 'lane');
+      if (lane) this.warn(lane.span, 'lane-outside-flowchart', 'this file has lanes but is not a flowchart page', 'Add `page: flowchart` under the title, or use a `container` when it is not a process.');
+    }
     if (defs.definitions.length) {
       diagram.definitions = defs.definitions;
       diagram.definitionConnections = defs.connections;
     }
     return diagram;
+  }
+
+  /**
+   * What makes a flowchart hard to read, as warnings (ADR-0041): an answer of a
+   * decision without its label, and a choice that is not drawn as a decision.
+   */
+  private checkFlowchart(d: Diagram): void {
+    const exits = new Map<string, Connection[]>();
+    for (const c of d.connections) if (c.direction === 'forward' && c.from.path !== c.to.path) exits.set(c.from.path, [...(exits.get(c.from.path) ?? []), c]);
+    for (const el of walkElements(d.elements)) {
+      const out = exits.get(el.path) ?? [];
+      if (out.length < 2 || el.children.length) continue;
+      if (el.shape === 'diamond') {
+        for (const c of out) if (!c.label) this.warn(c.span, 'unlabelled-answer', `this way out of the decision \`${el.id}\` has no label`, `Say which answer it is: \`${c.from.path} -> ${c.to.path} "yes"\`.`);
+      } else if (!SPLITS.has(el.shape)) {
+        this.warn(el.span, 'split-without-decision', `\`${el.id}\` has ${out.length} ways out but is not a decision`, 'Put a `diamond` with the question after it and label each answer, or a `bar` when all of them happen at once.');
+      }
+    }
   }
 
   /**
@@ -269,6 +295,7 @@ class Builder {
       el.shape = kind.shape;
       if (kind.icon) el.icon = kind.icon;
     }
+    if (node.kind === 'lane' && parent) this.error(span, 'misplaced-lane', `the lane \`${node.name}\` is inside \`${parent}\``, 'Lanes stand side by side at the top level of a file. Put the steps in the lane, and the lane in nothing.');
     // A sequence is one block in its parent's view; opening it shows the sequence (ADR-0027).
     if (node.kind === 'sequence') el.collapsed = true;
     if (node.label !== undefined && (node.kind === 'case' || FRAGMENT_KINDS.has(node.kind))) el.guard = node.label;
@@ -724,6 +751,10 @@ class Builder {
   private configSpan(): SourceSpan {
     const file = this.input.configFile ?? 'abstractify.yml';
     return { file, line: 1, column: 1, endLine: 1, endColumn: 1, offset: 0, endOffset: 0 };
+  }
+
+  private warn(span: SourceSpan, code: string, message: string, help: string): void {
+    this.diagnostics.push({ severity: 'warning', code, message, span, help });
   }
 
   private error(span: SourceSpan, code: string, message: string, help?: string): void {

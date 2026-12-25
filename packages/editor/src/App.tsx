@@ -278,6 +278,8 @@ export function App({ ws }: { ws: Workspace }) {
       const icon = attributes.find((a) => a.key === 'icon')?.value;
       const choice = choices.find((c) => c.name === kind);
       const label = named ?? paletteName ?? choice?.label ?? kind;
+      // Lanes stand beside each other: one dropped on another goes next to it (ADR-0041).
+      if (kind === 'lane' && !current.view) parent = '';
       const { id, path } = freshPath(parent, label);
       const r = ws.edit(file, [{ op: 'addElement', parent, id, kind, label }, ...attributes.map((a) => ({ op: 'setAttribute' as const, path, ...a }))], {
         status: `added ${label}`,
@@ -285,7 +287,7 @@ export function App({ ws }: { ws: Workspace }) {
         // Without a point (a picture picked from a file), the layout finds it a place.
         place: () => {
           if (!at) return undefined;
-          const [hw, hh] = kind === 'container' ? [100, 70] : !icon ? [70, 25] : /\.(png|jpe?g|gif|webp|svg)$/i.test(icon) ? [80, 71] : [40, 40];
+          const [hw, hh] = kind === 'container' ? [100, 70] : kind === 'lane' ? [100, 160] : !icon ? [70, 25] : /\.(png|jpe?g|gif|webp|svg)$/i.test(icon) ? [80, 71] : [40, 40];
           return { view: current.view, moves: [{ id: path, x: Math.round(at.x - hw), y: Math.round(at.y - hh) }] };
         },
       });
@@ -395,6 +397,7 @@ export function App({ ws }: { ws: Workspace }) {
    * up, and connected straight between the facing sides; dropped on the canvas,
    * where it was dropped.
    */
+  const flowchart = bundle.diagrams.find((d) => d.file === file)?.page === 'flowchart';
   const quickAdd = useCallback(
     (nodeId: string, side: 'top' | 'right' | 'bottom' | 'left', opts: { kind?: string; at?: { x: number; y: number }; relation?: string; reverse?: boolean; label?: string } = {}) => {
       setQuick(undefined);
@@ -403,8 +406,9 @@ export function App({ ws }: { ws: Workspace }) {
       const info = elementOf(from);
       if (!n || !from || !info || !view) return;
       const kind = opts.kind ?? info.kind;
-      const label = opts.label ?? choices.find((c) => c.name === kind)?.label ?? (kind === info.kind ? info.kindLabel : kind);
-      const parent = parentOf(from);
+      const label = opts.label ?? (flowchart ? shapeChoices(choices, 'Flowchart', true).find((c) => c.name === kind)?.label : undefined) ?? choices.find((c) => c.name === kind)?.label ?? (kind === info.kind ? info.kindLabel : kind);
+      // Let go in another lane, the new step is that lane's.
+      const parent = (opts.at && view.nodes.find((l) => l.lane && opts.at!.x >= l.x && opts.at!.x < l.x + l.width && opts.at!.y >= l.y && opts.at!.y < l.y + l.height)?.element) || parentOf(from);
       const { id, path } = freshPath(parent, label);
       // Dropped: centred there, by its own size if it is of the same kind, or by a new shape's usual one.
       const [w, h] = kind === info.kind ? [n.width, n.height] : kind === 'container' ? [200, 140] : [140, 50];
@@ -427,7 +431,7 @@ export function App({ ws }: { ws: Workspace }) {
         follow(path);
       }
     },
-    [nodeOf, elementOf, view, choices, freshPath, ws, file, current.view, follow],
+    [nodeOf, elementOf, view, choices, flowchart, freshPath, ws, file, current.view, follow],
   );
 
   // The DSL tab follows the diagram on the canvas.
@@ -1564,7 +1568,7 @@ export function App({ ws }: { ws: Workspace }) {
             {quick && editing && (
               <QuickPicker
                 key={`${quick.node} ${quick.side}`}
-                shapes={shapeChoices(choices, 'Basic')}
+                shapes={shapesFor === 'flowchart' ? shapeChoices(choices, 'Flowchart', true).filter((c) => c.name !== 'lane') : shapeChoices(choices, 'Basic')}
                 same={elementOf(nodeOf(quick.node)?.element)}
                 at={quick}
                 onPick={(kind) => quickAdd(quick.node, quick.side, { kind, ...(quick.at ? { at: quick.at } : {}) })}
@@ -1606,7 +1610,7 @@ export function App({ ws }: { ws: Workspace }) {
           {newPage && (
             <NewPageDialog
               suggest={(k) => {
-                const base = k === 'general' ? 'Page' : k === 'class' ? 'Classes' : 'Sequence';
+                const base = k === 'general' ? 'Page' : k === 'class' ? 'Classes' : k === 'flowchart' ? 'Flowchart' : 'Sequence';
                 const titles = new Set(bundle.diagrams.map((d) => d.title));
                 if (!titles.has(base)) return base;
                 for (let i = 2; ; i++) if (!titles.has(`${base} ${i}`)) return `${base} ${i}`;
@@ -1820,6 +1824,16 @@ function TextGlyph({ w, h }: { w: number; h: number }) {
   );
 }
 
+/** Two lanes of a flowchart, with their names in a band. */
+function LaneGlyph({ w, h }: { w: number; h: number }) {
+  return (
+    <g fill="none" stroke="currentColor" strokeWidth={1.3}>
+      <rect x={0.75} y={0.75} width={w - 1.5} height={h - 1.5} />
+      <path d={`M${w / 2} 0.75V${h - 0.75}M0.75 ${h * 0.28}H${w - 0.75}`} />
+    </g>
+  );
+}
+
 /** A class box with the colour and icon it will have (ADR-0040): the class kinds of the palette differ in nothing else. */
 function ClassTile({ c, w, h }: { c: Pick<KindChoice, 'shape' | 'stereotype'>; w: number; h: number }) {
   const type = classType(c.shape, c.stereotype);
@@ -1848,6 +1862,8 @@ function ShapeTile({ c }: { c: KindChoice }) {
             <rect x={0.75} y={0.75} width={w - 1.5} height={h - 1.5} rx={4} fill="none" stroke="currentColor" strokeWidth={1.3} strokeDasharray="3 2" />
             <line x1={0.75} y1={8} x2={w - 0.75} y2={8} stroke="currentColor" strokeWidth={1} />
           </>
+        ) : c.name === 'lane' ? (
+          <LaneGlyph w={w} h={h} />
         ) : c.name === 'text' ? (
           <TextGlyph w={w} h={h} />
         ) : CLASS_SHAPES.has(c.shape) ? (
@@ -1875,7 +1891,7 @@ function Library({ choices, page, disabled }: { choices: KindChoice[]; page: Pag
     } catch {
       /* not kept yet */
     }
-    return page === 'class' ? { UML: true, Basic: true } : { Basic: true, Advanced: localStorage.getItem('abstractify.advanced') === 'open' };
+    return page === 'class' ? { UML: true, Basic: true } : page === 'flowchart' ? { Flowchart: true, Basic: true } : { Basic: true, Advanced: localStorage.getItem('abstractify.advanced') === 'open' };
   });
   useEffect(() => localStorage.setItem(memory, JSON.stringify(open)), [memory, open]);
   const list = pagePalettes(choices, page);
@@ -2230,7 +2246,7 @@ function Picker({ choices, page, screen, onPick, onClose }: { choices: KindChoic
                 return (
                   <button key={`${c.name}:${c.label}`} role="option" aria-selected={n === i} aria-label={c.label} title={c.label} className={n === i ? 'active' : ''} onMouseDown={(e) => e.preventDefault()} onMouseEnter={() => setI(n)} onClick={() => onPick(c)}>
                     <svg width={36} height={30} viewBox={`${-(36 - tw * 0.7) / 2} ${-(30 - th * 0.7) / 2} 36 30`} aria-hidden="true">
-                      {c.name === 'text' ? <TextGlyph w={tw * 0.7} h={th * 0.7} /> : CLASS_SHAPES.has(c.shape) ? <ClassTile c={c} w={tw * 0.7} h={th * 0.7} /> : <ShapeOutline shape={c.name === 'container' ? 'rectangle' : c.shape} w={tw * 0.7} h={th * 0.7} fill="none" stroke="currentColor" strokeWidth={1.3} />}
+                      {c.name === 'text' ? <TextGlyph w={tw * 0.7} h={th * 0.7} /> : c.name === 'lane' ? <LaneGlyph w={tw * 0.7} h={th * 0.7} /> : CLASS_SHAPES.has(c.shape) ? <ClassTile c={c} w={tw * 0.7} h={th * 0.7} /> : <ShapeOutline shape={c.name === 'container' ? 'rectangle' : c.shape} w={tw * 0.7} h={th * 0.7} fill="none" stroke="currentColor" strokeWidth={1.3} />}
                     </svg>
                   </button>
                 );
@@ -2246,7 +2262,7 @@ function Picker({ choices, page, screen, onPick, onClose }: { choices: KindChoic
 }
 
 /** A part in the hierarchy, as it looks: its own picture, a chip for a module, else its shape. */
-function TreeIcon({ el }: { el: Pick<Element, 'icon' | 'instanceOf' | 'shape'> }) {
+function TreeIcon({ el }: { el: Pick<Element, 'icon' | 'instanceOf' | 'kind' | 'shape'> }) {
   if (el.icon && ICONS[el.icon])
     return (
       <svg className="t-icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -2264,7 +2280,7 @@ function TreeIcon({ el }: { el: Pick<Element, 'icon' | 'instanceOf' | 'shape'> }
   const [w, h] = TILE[el.shape] ?? [44, 30];
   return (
     <svg className="t-icon" viewBox={`0 0 ${w} ${h}`} aria-hidden="true">
-      {el.shape === 'text' ? <TextGlyph w={w} h={h} /> : <ShapeOutline shape={el.shape === 'container' || el.shape === 'sequence' ? 'rectangle' : el.shape} w={w} h={h} fill="none" stroke="currentColor" strokeWidth={1.2} />}
+      {el.shape === 'text' ? <TextGlyph w={w} h={h} /> : el.kind === 'lane' ? <LaneGlyph w={w} h={h} /> : <ShapeOutline shape={el.shape === 'container' || el.shape === 'sequence' ? 'rectangle' : el.shape} w={w} h={h} fill="none" stroke="currentColor" strokeWidth={1.2} />}
     </svg>
   );
 }

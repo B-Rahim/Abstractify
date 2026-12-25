@@ -1,0 +1,20 @@
+# Flowchart pages, with lanes
+
+Agents could draw a flowchart from ovals and diamonds, but it read badly: a loop ("no, again") lifted a later question above earlier steps, lines stopped short of the diamonds, and nothing showed who does a step (the user, 2026-12-25: "what lacks for the flow charts, so that the agent could write good flow charts").
+
+## Decision
+
+- **`page: flowchart`** is a page type beside `sequence` and `class` (ADR-0028). It is in the New page window, and under Flows in an exported file. A general page is laid out as before; one that becomes a flowchart is arranged again, unless something on it was placed by hand.
+- **Steps are read in the order they are written.** ELK breaks loops by that order (`cycleBreaking: MODEL_ORDER`), so only what goes back goes up.
+- **`lane "Guest" { ... }`** is a new kind: a column for one person or system. Lanes stand at the top level only, side by side, equally high, and always open. In the file a lane is an ordinary element with children, so paths, moving a step to another lane, copy and rename work as for a container.
+- **Lanes have their own layout** (`lanes.ts`). ELK's partitions go along the flow, not across it. Steps get rows by the longest way to them; a step handed to another lane goes beside the one before it when nothing stands between. Lines leave and arrive at the middles of sides, short ones are drawn first, and no two run over each other where that can be avoided. Labels stand near the step a line leaves.
+- **A dragged lane changes places** with the others; it never goes into one. A step dragged past a lane's side makes the lane wider.
+- **Lines reach the outline** of a diamond, circle or oval, on every page. This is drawing only: stored layouts did not change.
+- **`check` warns, it does not refuse**: an answer without a label, a step with several ways out that is no decision, lanes on a page that is no flowchart. These are the first warnings; the exit code stays 0. The guide asks agents to fix them.
+
+## Considered
+
+- **Containers as lanes.** They look alike in the text, but differ in size and stand anywhere; a reader sees groups, not who does what.
+- **Lanes as rows.** Common too. One direction keeps the text and the layout simple; rows can come later.
+- **A `lane:` key on each step** (Mermaid and PlantUML switch lanes in the middle of the steps). A step would be in no place of its own, and dragging it to another lane would not be a move.
+- **Warnings as errors.** A diagram in progress would not pass `check`, and the editor would refuse the first of two answers drawn.

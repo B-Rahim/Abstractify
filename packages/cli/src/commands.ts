@@ -13,12 +13,13 @@ export interface Output {
 
 export const console_: Output = { out: (l) => process.stdout.write(l + '\n'), err: (l) => process.stderr.write(l + '\n') };
 
-/** `abstractify check`: prints problems; exit code 1 if there are errors. */
+/** `abstractify check`: prints problems; exit code 1 if there are errors (warnings alone are fine). */
 export function check(dir: string, io: Output = console_): number {
   const project = loadProject(resolve(dir));
   for (const d of project.diagnostics) io.err(formatDiagnostic(d));
   const errors = project.diagnostics.filter((d) => d.severity === 'error').length;
-  io.out(summary(project, errors));
+  const warnings = project.diagnostics.length - errors;
+  io.out(summary(project, errors) + (warnings ? `, ${warnings} warning${warnings === 1 ? '' : 's'}` : ''));
   return errors ? 1 : 0;
 }
 

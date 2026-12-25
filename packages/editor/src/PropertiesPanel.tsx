@@ -416,7 +416,7 @@ export function ElementProperties({
   /** How each of them is drawn: a setting shows when it changes any of them. */
   shapes: { shape: string; role?: string | undefined; named?: boolean }[];
   /** The element as drawn in this view, for the line width and corner radius drawn when unset. */
-  node?: { role: string; height: number } | undefined;
+  node?: { role: string; height: number; lane?: true } | undefined;
   /** One DSL edit of this diagram: one undo step. */
   edit: Edit;
   /** The element's path changed (its id was edited). */
@@ -446,7 +446,7 @@ export function ElementProperties({
       count={stylePaths.length}
       drawn={{
         line: info.shape === 'fragment' && !node ? DRAWN_DEFAULTS.elementLine('frame') : DRAWN_DEFAULTS.elementLine(node?.role),
-        radius: node?.role === 'frame' && info.shape !== 'fragment' ? FRAME_RADIUS : node?.role === 'block' ? 0 : defaultRadius(info.shape, node?.height ?? 60),
+        radius: node?.role === 'frame' && info.shape !== 'fragment' && !node.lane ? FRAME_RADIUS : node?.role === 'block' ? 0 : defaultRadius(info.shape, node?.height ?? 60),
       }}
       applies={applies}
       onChange={(change, what) => {

@@ -123,11 +123,12 @@ export function palettes(choices: KindChoice[]): { name: string; items: KindChoi
 
 /**
  * The palettes the left panel shows: the same ones everywhere, UML first on a
- * class page. In a sequence any of their shapes is a participant.
+ * class page and Flowchart on a flowchart. In a sequence any of their shapes is a participant.
  */
 export function pagePalettes(choices: KindChoice[], page: PageKind): { name: string; items: KindChoice[] }[] {
   const all = palettes(choices);
-  return page === 'class' ? [...all.filter((p) => p.name === 'UML'), ...all.filter((p) => p.name !== 'UML')] : all;
+  const first = page === 'class' ? 'UML' : page === 'flowchart' ? 'Flowchart' : undefined;
+  return first ? [...all.filter((p) => p.name === first), ...all.filter((p) => p.name !== first)] : all;
 }
 
 /**
