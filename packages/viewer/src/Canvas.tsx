@@ -34,6 +34,7 @@ import { blockColors, shapeColors } from './shape-look';
 import { touchShapes } from './touch';
 import { CLASS_ICONS, classType, farSize, isTable, looseHeads, shownBox } from './class-look';
 import { FRAME_RADIUS, labelInsets, ShapeOutline, SILENT_SHAPES } from './shapes';
+import { LineList } from './LineList';
 import { IconGlyph, ImageGlyph, imageSrc, isImagePath } from './icons';
 
 interface CanvasActions {
@@ -237,6 +238,8 @@ const Editing = createContext<{
   resized?: (id: string) => Box | undefined;
   /** A sequence's view: shapes are renamed, but not moved or quick-added (ADR-0027). */
   inSequence?: boolean;
+  /** Reading: shows what a line for several connections stands for (ADR-0048). */
+  openLine?: ((edgeId: string, e: { clientX: number; clientY: number }) => void) | undefined;
 }>({ editing: undefined, dropTarget: undefined, viewId: '' });
 
 type NodeData = {
@@ -263,6 +266,8 @@ type EdgeData = {
   labelBox?: { x: number; y: number; width: number; height: number };
   info?: ConnectionInfo;
   state: 'normal' | 'dim' | 'lit' | 'selected';
+  /** What a line for several connections stands for, one per row (ADR-0048). */
+  several?: string;
   /** A sequence's message: the lifelines it passes do not run through its words. */
   overLines?: boolean;
 };
@@ -669,7 +674,14 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [!!editing, editing?.renaming, editing?.renameText, editing?.addRow, editing?.labeling],
   );
-  const editingCtx = useMemo(() => ({ editing: commands, dropTarget, viewId: view.id, startRewire, resized, inSequence }), [commands, dropTarget, view.id, startRewire, resized, inSequence]);
+  /** Reading: the line whose connections are listed, and where on the canvas. */
+  const [lineOpen, setLineOpen] = useState<{ id: string; x: number; y: number }>();
+  const listsLines = interactive && !editing;
+  const openLine = useCallback((id: string, e: { clientX: number; clientY: number }) => {
+    const r = wrap.current?.getBoundingClientRect();
+    if (r) setLineOpen({ id, x: Math.max(8, Math.min(e.clientX - r.left, r.width - 316)), y: Math.max(8, Math.min(e.clientY - r.top + 10, r.height - 160)) });
+  }, []);
+  const editingCtx = useMemo(() => ({ editing: commands, dropTarget, viewId: view.id, startRewire, resized, inSequence, openLine: listsLines ? openLine : undefined }), [commands, dropTarget, view.id, startRewire, resized, inSequence, listsLines, openLine]);
 
   const edges: Edge<EdgeData>[] = useMemo(
     () => {
@@ -680,7 +692,9 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
         return n?.role === 'element' && !n.lifeline ? { shape: bundle.elements[key(view.diagram, n.element ?? '')]?.shape ?? '', box: n } : undefined;
       };
       return sameEdge.current(shown.edges.map((e) => {
-        const info = bundle.connections[key(view.diagram, e.connection)];
+        const all = e.connections?.map((c) => bundle.connections[key(view.diagram, c)]).filter((c): c is ConnectionInfo => !!c);
+        // A line for several connections looks like a plain one, unless they all have the same style.
+        const info = all?.length ? lineOf(all, e) : bundle.connections[key(view.diagram, e.connection)];
         const state = !focus ? 'normal' : litEdges.has(e.id) ? 'lit' : 'dim';
         const color = state === 'lit' ? 'var(--accent)' : String(info?.style?.stroke ?? 'var(--edge)');
         const marker = { type: MarkerType.ArrowClosed, color, width: 16, height: 16 };
@@ -694,6 +708,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
         if (view.sequence) data.overLines = true;
         if (e.labelBox) data.labelBox = e.labelBox;
         if (info) data.info = info;
+        if (all) data.several = all.map((c) => c.label ?? 'no label').join('\n');
         const edge: Edge<EdgeData> = { id: e.id, source: e.source, target: e.target, type: 'abs', data, zIndex: sel ? 60 : 50, selectable: false, focusable: false };
         const atEnd = head(look.target);
         const atStart = head(look.source);
@@ -843,7 +858,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
       <HeadMarkers />
         <ReactFlow
         onMoveStart={(e) => {
-          if (e) userMoved.current = true;
+          if (e) (userMoved.current = true), setLineOpen(undefined);
         }}
         nodes={live}
         edges={edges}
@@ -965,7 +980,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
           if (to) editing.connect(state.fromNode.id, to, { source: anchorOf(state.fromHandle?.id), target: toAnchor }, { source: portOf(state.fromHandle?.id), target: toPort });
         }}
         connectOnClick={false}
-        onEdgeClick={(_, edge) => (editing?.selectArrow(undefined), editing?.selectEdge(edge.id))}
+        onEdgeClick={(e, edge) => (view.edges.find((x) => x.id === edge.id)?.connections ? listsLines && openLine(edge.id, e) : setLineOpen(undefined), editing?.selectArrow(undefined), editing?.selectEdge(edge.id))}
         onEdgeDoubleClick={(_, edge) => editing?.startLabel?.(edge.id)}
         onNodeContextMenu={(e, n) => {
           if (!editing) return;
@@ -996,7 +1011,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
         minZoom={minZoom}
         maxZoom={3}
         proOptions={{ hideAttribution: true }}
-        onPaneClick={() => (actions?.select(undefined), editing?.selectEdge(undefined), editing?.selectArrow(undefined))}
+        onPaneClick={() => (setLineOpen(undefined), actions?.select(undefined), editing?.selectEdge(undefined), editing?.selectArrow(undefined))}
         onNodeClick={(e, n) => {
           // Editing: React Flow's selection (click, Ctrl+click, Shift+click, box) is the selection; a stub still goes to its part.
           if (editing && (tool === 'hand' || (n.data as NodeData).node.role !== 'stub')) return (editing.selectEdge(undefined), editing.selectArrow(undefined));
@@ -1043,6 +1058,14 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
           </ViewportPortal>
         )}
       </ReactFlow>
+      {lineOpen && (
+        <div className="line-popup" role="dialog" aria-label="Connections on this line" style={{ left: lineOpen.x, top: lineOpen.y }}>
+          <LineList
+            lines={(view.edges.find((e) => e.id === lineOpen.id)?.connections ?? []).flatMap((c) => bundle.connections[key(view.diagram, c)] ?? [])}
+            nameOf={(path) => bundle.elements[key(view.diagram, path)]?.label.replace(/\n/g, ' ') ?? path}
+          />
+        </div>
+      )}
       </div>
       </Editing.Provider>
     </Actions.Provider>
@@ -2180,8 +2203,16 @@ function SelectedLine({ path }: { path: string }) {
   return <path className="abs-line-selection" d={path} strokeWidth={1 / zoom} strokeDasharray={3 / zoom} />;
 }
 
+/** How a line for several connections looks: what they have in common. */
+function lineOf(all: ConnectionInfo[], e: { direction: ConnectionInfo['direction'] }): ConnectionInfo {
+  const { type: _, fromLabel: __, toLabel: ___, ...first } = all[0]!;
+  const style = Object.fromEntries(Object.entries(first.style).filter(([k, v]) => all.every((c) => c.style[k] === v)));
+  return { ...first, style, look: { source: e.direction === 'both' ? 'arrow' : 'none', target: e.direction === 'none' ? 'none' : 'arrow', dashed: all.every((c) => c.look.dashed) } };
+}
+
 export function AbsEdge({ id, data, markerEnd, markerStart }: EdgeProps<Edge<EdgeData>>) {
-  const editing = useContext(Editing)?.editing;
+  const ctx = useContext(Editing);
+  const editing = ctx?.editing;
   if (!data) return null;
   const { points, info, state, label, labelBox } = data;
   const path = roundedPath(points, 7);
@@ -2214,16 +2245,18 @@ export function AbsEdge({ id, data, markerEnd, markerStart }: EdgeProps<Edge<Edg
       {label && labelBox && editing?.labeling !== id && (
         <EdgeLabelRenderer>
           <div
-            className={`edge-label state-${state}`}
+            className={`edge-label state-${state}${data.several ? ' several' : ''}`}
             style={{ ...words, ...(data.overLines ? { zIndex: 1000 } : {}), transform: `translate(-50%, -50%) translate(${labelBox.x + labelBox.width / 2}px, ${labelBox.y + labelBox.height / 2}px)` }}
-            title={info?.type ? `${label} (${info.type})` : label}
+            title={data.several ? data.several : info?.type ? `${label} (${info.type})` : label}
             {...(editing
               ? {
                   onClick: () => (editing.selectArrow(undefined), editing.selectEdge(id)),
                   onDoubleClick: () => editing.startLabel?.(id),
                   onContextMenu: (e: React.MouseEvent) => (e.preventDefault(), e.stopPropagation(), editing.contextMenu({ kind: 'edge', id }, { x: e.clientX, y: e.clientY })),
                 }
-              : {})}
+              : data.several && ctx?.openLine
+                ? { onClick: (e: React.MouseEvent) => ctx.openLine!(id, e) }
+                : {})}
           >
             {label}
           </div>

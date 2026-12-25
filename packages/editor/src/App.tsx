@@ -4,6 +4,7 @@ import { RelationGlyph, relationLabel, TABLE_CHOICES } from './relations';
 import type { ElementInfo } from '@abstractify/viewer/data';
 import type { Arrange, OrderChange } from '@abstractify/layout';
 import { Details, Search } from '@abstractify/viewer/app';
+import { LineList } from '@abstractify/viewer/line-list';
 import { ARROW_MIME, Canvas, KIND_MIME, type CanvasEditing, type CanvasHandle, type ContextTarget } from '@abstractify/viewer/canvas';
 import { key, readHash, writeHash, type ArrowEnd, type Place } from '@abstractify/viewer/data';
 import { Present } from '@abstractify/viewer/present';
@@ -72,6 +73,9 @@ export function App({ ws }: { ws: Workspace }) {
   const focusSeq = useRef(0);
   const searchRef = useRef<HTMLInputElement>(null);
   const [selectedEdge, setSelectedEdge] = useState<string>();
+  /** On a line for several connections (ADR-0048): the one picked from its list. */
+  const [pickedConn, setPickedConn] = useState<string>();
+  useEffect(() => setPickedConn(undefined), [selectedEdge]);
   const [selectedArrow, setSelectedArrow] = useState<string>();
   // The Pages and Hierarchy sections under the shapes: each open unless the user closed it (remembered).
   const [pagesOpen, setPagesOpen] = useState(() => localStorage.getItem('abstractify.pages') !== 'closed');
@@ -607,8 +611,9 @@ export function App({ ws }: { ws: Workspace }) {
         const relation = betweenTables(from, to) ? 'one-to-many' : undefined;
         through(endpoint(from, ports?.source), endpoint(to, ports?.target), 'forward', (p) => {
           const answer = answerFrom(from);
+          const shared = view?.grouped && view.edges.some((e) => [e.source, e.target].sort().join() === [from, to].sort().join());
           const drawn = ws.edit(file, [{ op: 'connect', from: p.from, to: p.to, ...(answer ? { label: answer } : {}), ...(relation ? { relation } : {}) }], {
-            status: `connected ${endLabel(from, ports?.source)} → ${endLabel(to, ports?.target)}${viaText(p)}`,
+            status: `connected ${endLabel(from, ports?.source)} → ${endLabel(to, ports?.target)}${viaText(p)}${shared ? ', on the line already there' : ''}`,
             setup: p.setup,
             // Where the line was drawn from and to, once the new connection is laid out.
             place: (r) => {
@@ -651,6 +656,8 @@ export function App({ ws }: { ws: Workspace }) {
       labeling: labeling?.id,
       labelText: labeling?.text,
       startLabel(id) {
+        // A line for several connections has no label of its own: each is named in its list.
+        if (view?.edges.find((e) => e.id === id)?.connections) return;
         setLabeling({ id });
       },
       setLineLabel(id, label) {
@@ -687,6 +694,8 @@ export function App({ ws }: { ws: Workspace }) {
         }
         const to = elementAt(nodeId);
         if (!to) return;
+        // Which of its connections would go there? Every line is drawn on its own to choose (View menu).
+        if (edge.connections) return saving.say({ text: 'Several connections share this line. View > One line between two boxes shows each, to move one' });
         // Another node: the connection itself changes (text), and its ends keep their points.
         const other: 'source' | 'target' = end === 'source' ? 'target' : 'source';
         const otherAnchor = end === 'source' ? edge.targetAnchor : edge.sourceAnchor;
@@ -890,8 +899,11 @@ export function App({ ws }: { ws: Workspace }) {
     }
     if (selectedEdge) {
       const edge = view?.edges.find((e) => e.id === selectedEdge);
+      const one = edge?.connections?.find((c) => c === pickedConn);
+      if (edge?.connections && !one && !confirm(`Delete all ${edge.connections.length} connections on this line?`)) return;
       setSelectedEdge(undefined);
-      if (edge) ws.edit(file, [{ op: 'deleteConnection', id: edge.connection }], { status: 'deleted a connection' });
+      if (edge?.connections) ws.edit(file, (one ? [one] : edge.connections).map((id) => ({ op: 'deleteConnection' as const, id })), { status: one ? 'deleted a connection' : `deleted ${edge.connections.length} connections` });
+      else if (edge) ws.edit(file, [{ op: 'deleteConnection', id: edge.connection }], { status: 'deleted a connection' });
       return;
     }
     // Every selected part (one edit, so one undo later); a part inside another selected one goes with it.
@@ -907,7 +919,7 @@ export function App({ ws }: { ws: Workspace }) {
     if (inside > 0 && !refused && !confirm(`Delete ${what} and the ${inside} element${inside > 1 ? 's' : ''} inside ${paths.length === 1 ? 'it' : 'them'}?`)) return;
     const r = ws.edit(file, paths.map((path) => ({ op: 'deleteElement' as const, path })), { status: `deleted ${what}` });
     if (r.ok) follow(undefined);
-  }, [editing, selectedEdge, selectedArrow, view, ws, file, selectedPaths, frameOf, elementOf, bundle, current.view, diagramModel, follow]);
+  }, [editing, selectedEdge, pickedConn, selectedArrow, view, ws, file, selectedPaths, frameOf, elementOf, bundle, current.view, diagramModel, follow]);
 
   /** Copy: the selection as DSL text (for the clipboard); where its elements sit is kept here for Paste. */
   const copySelection = useCallback((): string | undefined => {
@@ -1132,7 +1144,7 @@ export function App({ ws }: { ws: Workspace }) {
         const line = selectedEdge ?? selectedArrow;
         if (!mod && !e.altKey && e.key.length === 1 && e.key !== ' ' && line && !editableSelection.length && !labeling) {
           e.preventDefault();
-          setLabeling({ id: line, text: e.key });
+          if (!view?.edges.find((x) => x.id === line)?.connections) setLabeling({ id: line, text: e.key });
           return;
         }
       }
@@ -1232,6 +1244,13 @@ export function App({ ws }: { ws: Workspace }) {
       // A route shaped by hand goes back to the router's (ADR-0024).
       const shaped = !!view?.edges.find((e) => e.id === t.id)?.bends?.length;
       const conn = view?.edges.find((e) => e.id === t.id)?.connection;
+      if (view?.edges.find((e) => e.id === t.id)?.connections)
+        return [
+          { label: 'Show every line', run: () => void ws.setLines(file, current.view, 'all') },
+          { label: 'Reset route', disabled: !shaped, run: () => ws.bend(file, current.view, t.id, undefined) },
+          'separator',
+          del,
+        ];
       return [
         { label: 'Edit label', shortcut: 'F2', run: () => editing?.startLabel?.(t.id) },
         ...(conn ? [{ label: isBetweenTables(conn) ? 'One or many…' : 'What it means (UML)…', run: () => setRelPick({ connection: conn, screen: menu.screen }) }] : []),
@@ -1400,7 +1419,10 @@ export function App({ ws }: { ws: Workspace }) {
   // ------------------------------------------------------------ properties panel
   /** The selected element as written (inline style, tech…), for the properties panel. */
   const selectedEl = selectedInfo && diagramModel ? findIn(diagramModel.elements, selectedInfo.path) : undefined;
-  const selectedConn = selectedEdge && diagramModel ? diagramModel.connections.find((c) => c.id === view?.edges.find((e) => e.id === selectedEdge)?.connection) : undefined;
+  const selectedLine = selectedEdge ? view?.edges.find((e) => e.id === selectedEdge) : undefined;
+  const lineConns = selectedLine?.connections;
+  const connId = lineConns ? lineConns.find((c) => c === pickedConn) : selectedLine?.connection;
+  const selectedConn = connId && diagramModel ? diagramModel.connections.find((c) => c.id === connId) : undefined;
   /** A style change applies to the whole selection, the main element first: one edit, so one undo step. */
   const stylePaths = selectedInfo ? [selectedInfo.path, ...editableSelection.map((id) => nodeOf(id)?.element).filter((p): p is string => !!p && p !== selectedInfo.path && !!elementOf(p))] : [];
   const editDiagram = (ops: EditOp[], status: string) => ws.edit(file, ops, { status });
@@ -1511,6 +1533,8 @@ export function App({ ws }: { ws: Workspace }) {
       name: 'View',
       items: () => [
         { label: 'Present', shortcut: 'F5', disabled: !canPresent, run: () => setPresenting(current.file) },
+        'separator',
+        { label: 'One line between two boxes', checked: !!view?.grouped, disabled: !editing || !view || !!view.sequence || flowchart, run: () => (setSelectedEdge(undefined), void ws.setLines(file, current.view, view?.grouped ? 'all' : 'grouped')) },
         'separator',
         { label: 'Grid', shortcut: 'Ctrl+Shift+G', checked: !!canvas.current?.grid(), disabled: !editing, run: () => canvas.current?.toggleGrid() },
         'separator',
@@ -1806,8 +1830,18 @@ export function App({ ws }: { ws: Workspace }) {
               edit={editDiagram}
               tables={isBetweenTables(selectedConn.id)}
               onRelate={(r) => relate(selectedConn.id, r)}
-              onClose={() => setSelectedEdge(undefined)}
+              onClose={() => (lineConns ? setPickedConn(undefined) : setSelectedEdge(undefined))}
             />
+          ) : lineConns ? (
+            <div className="details">
+              <h2 className="d-title">{lineConns.length} connections</h2>
+              <p className="muted">They share this line. Pick one to change it.</p>
+              <LineList
+                lines={lineConns.flatMap((c) => bundle.connections[key(current.file, c)] ?? [])}
+                nameOf={(path) => elementOf(path)?.label.replace(/\n/g, ' ') ?? path}
+                onPick={setPickedConn}
+              />
+            </div>
           ) : selectedInfo ? (
             <Details
               info={selectedInfo}

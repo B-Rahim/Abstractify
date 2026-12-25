@@ -250,6 +250,7 @@ async function layoutGraphIn(g: ViewGraph, diagram: string, direction: 'DOWN' | 
         direction: ge.connection.direction,
         points: points.map((p) => ({ x: round(p.x), y: round(p.y) })),
       };
+      if (ge.connections) ve.connections = ge.connections;
       if (ge.sourcePort) ve.sourcePort = ge.sourcePort;
       if (ge.targetPort) ve.targetPort = ge.targetPort;
       if (ge.connection.label) {

@@ -9,7 +9,7 @@ import { applyFolds, hiddenIds, pruneFolds, rememberFolds, type Fold, type KeptR
 import { fitArrows } from './arrows.js';
 import { keepOrder } from './order.js';
 import { labelsOnLines, simplerLines } from './simpler.js';
-import { buildViewGraph, viewIds, type ViewGraph } from './views.js';
+import { buildViewGraph, crowded, viewIds, type ViewGraph } from './views.js';
 
 export * from './types.js';
 export { buildViewGraph, viewIds } from './views.js';
@@ -43,7 +43,15 @@ export interface SidecarView {
   flow?: true;
   /** Its lines were made simpler (ADR-0046): done once for a view an older version stored, so no edit changes a line it does not touch. 2: its labels are on their lines too (ADR-0047). */
   simpler?: true | 2;
+  /** One line between two boxes, or every line (ADR-0048). Decided when the page is first laid out; after that only by the user. */
+  lines?: 'grouped' | 'all';
+  /** The page as it was drawn the other way, for when the user goes back to it. */
+  other?: SidecarView;
 }
+
+/** Nothing on it was placed, sized or shaped by hand. */
+const untouched = (v: SidecarView) =>
+  !v.pinned?.length && !v.sized?.length && !v.folds && !v.view.arrows?.length && !v.view.order?.length && !v.view.edges.some((e) => e.bends || e.sourceAnchor || e.targetAnchor);
 
 /** What older versions stored; read, and upgraded on the next write. */
 interface SidecarV1 {
@@ -96,10 +104,17 @@ export async function layoutDiagram(written: Diagram, previous?: Sidecar | Sidec
       sidecar.views[id] = { hash: 'sequence', view };
       continue;
     }
-    const graph = buildViewGraph(diagram, id);
+    let graph = buildViewGraph(diagram, id);
+    let stored = prev.views[id];
+    // A crowded page gets one line between two boxes, once: a page drawn by hand, or that grows later, stays as it is (ADR-0048).
+    const lines = graph.flow ? 'all' : (stored?.lines ?? ((!stored || untouched(stored)) && crowded(diagram, id, graph) ? 'grouped' : 'all'));
+    let other = stored?.other;
+    if (lines === 'grouped') {
+      graph = buildViewGraph(diagram, id, true);
+      if (stored && !stored.lines) (other = { ...stored, lines: 'all' }), (stored = undefined);
+    }
     const hash = structureHash(graph);
     // A page that became a flowchart is arranged as one, unless something on it was placed by hand.
-    const stored = prev.views[id];
     const old = stored && graph.flow && !stored.flow && !stored.pinned?.length ? undefined : stored;
     let view: View;
     let pinned = old?.pinned ?? [];
@@ -139,7 +154,7 @@ export async function layoutDiagram(written: Diagram, previous?: Sidecar | Sidec
     if (view !== old?.view) view = keepOrder(view, old?.view.order);
     view = fitArrows(view);
     views.push(view);
-    sidecar.views[id] = { hash, view, ...(pinned.length ? { pinned } : {}), ...(sized.length ? { sized } : {}), ...(folds ? { folds } : {}), ...(routes?.length ? { routes } : {}), ...(graph.flow ? { flow: true as const } : {}), simpler: 2 };
+    sidecar.views[id] = { hash, view, ...(pinned.length ? { pinned } : {}), ...(sized.length ? { sized } : {}), ...(folds ? { folds } : {}), ...(routes?.length ? { routes } : {}), ...(graph.flow ? { flow: true as const } : {}), simpler: 2, lines, ...(other ? { other } : {}) };
   }
   return { views, sidecar, relaidOut, conflicts };
 }
@@ -149,8 +164,8 @@ export async function layoutDiagram(written: Diagram, previous?: Sidecar | Sidec
  * The next `layoutDiagram` reuses the result.
  */
 export async function relayoutView(written: Diagram, sidecar: Sidecar, viewId: string): Promise<Sidecar> {
-  const graph = buildViewGraph(withDefinitions(written), viewId);
   const old = sidecar.views[viewId];
+  const graph = buildViewGraph(withDefinitions(written), viewId, old?.lines === 'grouped');
   // A size, the draw order and loose arrows are choices, not positions: they stay.
   const byId = new Map(old?.view.nodes.map((n) => [n.id, n]) ?? []);
   const sized = new Set<string>();
@@ -166,9 +181,25 @@ export async function relayoutView(written: Diagram, sidecar: Sidecar, viewId: s
   let view = keepOrder(await layoutGraph(graph, written.file), old?.view.order);
   if (old?.view.arrows?.length) view = { ...view, arrows: old.view.arrows };
   view = fitArrows(view);
-  return { ...sidecar, views: { ...sidecar.views, [viewId]: { hash: structureHash(graph), view, ...(sized.size ? { sized: [...sized] } : {}), ...(graph.flow ? { flow: true as const } : {}), simpler: 2 } } };
+  return { ...sidecar, views: { ...sidecar.views, [viewId]: { hash: structureHash(graph), view, ...(sized.size ? { sized: [...sized] } : {}), ...(graph.flow ? { flow: true as const } : {}), simpler: 2, ...(old?.lines ? { lines: old.lines } : {}), ...(old?.other ? { other: old.other } : {}) } } };
 }
 
+/**
+ * Draws a page with one line between two boxes, or with every line
+ * (ADR-0048). Each way keeps its own arrangement: going back finds it again.
+ * The next `layoutDiagram` brings that one up to date with the text.
+ */
+export async function setLines(written: Diagram, sidecar: Sidecar, viewId: string, lines: 'grouped' | 'all'): Promise<Sidecar> {
+  const entry = sidecar.views[viewId];
+  if (!entry || (entry.lines ?? 'all') === lines) return sidecar;
+  const { other, ...now } = entry;
+  const put = (v: SidecarView): Sidecar => ({ ...sidecar, views: { ...sidecar.views, [viewId]: { ...v, lines, other: { ...now, lines: lines === 'all' ? 'grouped' : 'all' } } } });
+  if (other) return put(other);
+  const graph = buildViewGraph(withDefinitions(written), viewId, lines === 'grouped');
+  return put({ hash: structureHash(graph), view: fitArrows(await layoutGraph(graph, written.file)), simpler: 2 });
+}
+
+export { crowded } from './views.js';
 export { moveNodes, resizeNode, setAnchor, setBends, applyIdDeltas, type NodeMove } from './edit.js';
 export { anchorPoint, anchorable } from './reconcile.js';
 export { addArrow, fitArrows, moveArrow, removeArrows, setArrowEnd, setArrowLook } from './arrows.js';
@@ -199,6 +230,7 @@ function structureHash(g: ViewGraph): string {
   for (const e of g.edges) {
     const row: unknown[] = ['e', e.id, e.source.id, e.sourcePort, e.target.id, e.targetPort, e.connection.label, e.connection.direction];
     if (e.connection.relation) row.push(e.connection.relation);
+    if (e.connections) row.push(e.connections);
     // A label's size follows its text's.
     if (e.connection.label && fontSizeOf(e.connection)) row.push(fontSizeOf(e.connection));
     parts.push(JSON.stringify(row));

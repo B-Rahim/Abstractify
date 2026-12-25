@@ -1,5 +1,5 @@
 import { applyEdits, buildProject, copyElements, throughPorts, type Connection, type CopyResult, type Diagnostic, type Diagram, type EditOp, type EditResult, type Endpoint, type Project, type SourceFile, type ThroughPorts } from '@abstractify/core';
-import { addArrow, applyIdDeltas, arrangeMoves, type Arrange, buildBundle, followText, mergeLayouts, nothingLost, relayoutView, type Lost, moveArrow, moveNodes, removeArrows, reorderNodes, resizeNode, setAnchor, setBends, type OrderChange, setArrowEnd, setArrowLook, upgradeSidecar, type Anchor, type ArrowEnd, type ArrowLook, type NodeMove, type Sidecar, type View, type ViewerBundle } from '@abstractify/layout';
+import { addArrow, applyIdDeltas, arrangeMoves, type Arrange, buildBundle, followText, mergeLayouts, nothingLost, relayoutView, setLines, type Lost, moveArrow, moveNodes, removeArrows, reorderNodes, resizeNode, setAnchor, setBends, type OrderChange, setArrowEnd, setArrowLook, upgradeSidecar, type Anchor, type ArrowEnd, type ArrowLook, type NodeMove, type Sidecar, type View, type ViewerBundle } from '@abstractify/layout';
 import type { Change, LayoutFor, Snapshot, WriteResult } from './api';
 import { mergeTexts } from './merge';
 import { pageText } from './page-kinds';
@@ -671,6 +671,21 @@ export class EditorModel {
       // Something changed meanwhile: arrange that instead.
       if (this.sidecars[file] !== sc || this.files.get(file) !== text) continue;
       return this.changeLayout(file, 'arranged the flowchart', next);
+    }
+  }
+
+  /** Draws a page with one line between two boxes, or with every line (ADR-0048). Layout only, and one undo step. */
+  async setLines(file: string, view: string, lines: 'grouped' | 'all'): Promise<void> {
+    this.flushTyping();
+    for (let i = 0; i < 5; i++) {
+      await this.built;
+      const sc = this.sidecars[file];
+      const text = this.files.get(file);
+      const diagram = this.last?.project.diagrams.find((d) => d.file === file);
+      if (!sc?.views[view] || !diagram || this.state?.stale.length) return;
+      const next = await setLines(diagram, sc, view, lines);
+      if (this.sidecars[file] !== sc || this.files.get(file) !== text) continue;
+      return this.changeLayout(file, lines === 'grouped' ? 'drew one line between boxes' : 'drew every line', next);
     }
   }
 
