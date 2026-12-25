@@ -35,7 +35,7 @@ import { IconGlyph, ICONS, setImageResolver } from '@abstractify/viewer/icons';
 setImageResolver(imageUrl);
 import { ArrowProperties, ConnectionProperties, DiagramProperties, ElementProperties } from './PropertiesPanel';
 import { columnAt, groupOps, groupParent, moveColumn, noteLinks, ungroupOps } from './sequence';
-import type { AnchorSet } from './model';
+import { deleteConnections, type AnchorSet } from './model';
 import type { Workspace } from './workspace';
 
 /** What a sequence's frame can be made, on its right-click menu (ADR-0028). */
@@ -902,7 +902,7 @@ export function App({ ws }: { ws: Workspace }) {
       const one = edge?.connections?.find((c) => c === pickedConn);
       if (edge?.connections && !one && !confirm(`Delete all ${edge.connections.length} connections on this line?`)) return;
       setSelectedEdge(undefined);
-      if (edge?.connections) ws.edit(file, (one ? [one] : edge.connections).map((id) => ({ op: 'deleteConnection' as const, id })), { status: one ? 'deleted a connection' : `deleted ${edge.connections.length} connections` });
+      if (edge?.connections) ws.edit(file, deleteConnections(one ? [one] : edge.connections), { status: one ? 'deleted a connection' : `deleted ${edge.connections.length} connections` });
       else if (edge) ws.edit(file, [{ op: 'deleteConnection', id: edge.connection }], { status: 'deleted a connection' });
       return;
     }
