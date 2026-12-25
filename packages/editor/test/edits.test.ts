@@ -3,7 +3,7 @@ import { ADVANCED_SHAPES, buildProject, type ProjectInput } from '@abstractify/c
 import { readFileSync } from 'node:fs';
 
 const LIBS = { file: 'libraries.abs', text: readFileSync(new URL('../../core/test/fixtures/libraries.abs', import.meta.url), 'utf8') };
-import { dragOf, kindChoices, kindGroups, moduleName, pagePalettes, readDrag, shapeChoices } from '../src/edits';
+import { dragOf, kindChoices, kindGroups, moduleName, nextAnswer, ownPalette, pagePalettes, readDrag, shapeChoices } from '../src/edits';
 
 describe('shapeChoices', () => {
   it('offers each core shape exactly once, and no domain kinds or modules', () => {
@@ -55,6 +55,7 @@ describe('palettes and the Kind list', () => {
     expect(names('class')).toEqual(['UML', 'Basic', 'Flowchart', 'Advanced']);
     expect(names('flowchart')).toEqual(['Flowchart', 'Basic', 'Advanced', 'UML']);
     expect(pagePalettes(all, 'sequence')).toEqual(pagePalettes(all, 'general'));
+    for (const page of ['general', 'flowchart', 'class', 'sequence'] as const) expect(ownPalette(page)).toBe(names(page)[0]);
   });
 
   it('offers only shapes for a kind, each once, and the current kind when it is something else', () => {
@@ -86,5 +87,15 @@ describe('moduleName', () => {
     expect(moduleName('Mobile app', new Set(['MobileApp']))).toBe('MobileApp2');
     expect(moduleName('3D viewer', new Set())).toBe('M3DViewer');
     expect(moduleName('—', new Set())).toBe('Module');
+  });
+});
+
+describe('nextAnswer (what a line out of a decision says)', () => {
+  it('says yes, then no, in the letters used', () => {
+    expect([nextAnswer([]), nextAnswer(['yes']), nextAnswer(['no']), nextAnswer(['Yes']), nextAnswer(['NO'])]).toEqual(['yes', 'no', 'yes', 'No', 'YES']);
+  });
+
+  it('leaves other answers alone', () => {
+    expect([nextAnswer(['yes', 'no']), nextAnswer(['paid']), nextAnswer([undefined]), nextAnswer(['constructor'])]).toEqual([undefined, undefined, undefined, undefined]);
   });
 });

@@ -38,7 +38,7 @@ Revisit if routing quality complaints come up on dense diagrams.
 
 **Sidecar version 2.** Each view stores `{ hash, view, pinned? }`, so pins are per view: an element can appear in several views. Version 1 files are read and upgraded on the next write.
 
-**When ELK runs.** Only for a view's first layout, for "Re-layout" (`relayoutView`, which also forgets the pins), and when an edit adds something that needs ELK:
+**When ELK runs.** Only for a view's first layout, for "Re-layout" (`relayoutView`, which also forgets the pins; Arrange flowchart, ADR-0043), and when an edit adds something that needs ELK:
 - a new port;
 - a node with ports whose content grew;
 - a frame none of whose children existed before.

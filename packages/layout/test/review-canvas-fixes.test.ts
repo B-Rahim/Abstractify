@@ -115,13 +115,14 @@ describe('resize: sized through structural edits', () => {
     expect(s2.views['']!.sized ?? []).not.toContain('web');
   });
 
-  it('Re-layout drops sizes and anchors', async () => {
+  it('Re-layout drops anchors and keeps sizes (ADR-0043)', async () => {
     const s0 = await lay(TEXT);
     const web = node(s0, 'web');
     let s = resizeNode(s0, '', 'web', { ...web, width: 300 });
     s = setAnchor(s, '', 'web->api', 'source', { side: 'bottom', at: 0.25 });
     const r = await relayoutView(diagram(TEXT), s, '');
-    expect(r.views['']!.sized).toBeUndefined();
+    expect(r.views['']!.sized).toEqual(['web']);
+    expect(node(r, 'web').width).toBe(300);
     expect(edge(r, 'web->api').sourceAnchor).toBeUndefined();
   });
 });

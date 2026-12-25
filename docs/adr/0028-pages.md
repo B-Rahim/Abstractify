@@ -29,7 +29,7 @@ checkout = sequence "Checkout" {
 - **Class page:** the UML shapes come first, open.
 - **General page:** Basic first.
 
-The left panel remembers what is folded for each kind of page, and starts at its top when the kind changes: UML folded on a general page is still open on a class page (2026-12-24, the user saw the general shapes on top of a new class page).
+A page starts with only its own section of the left panel open: UML on a class page, Flowchart on a flowchart, Basic on a general page and a sequence (which has no section of its own). What is opened or folded by hand stays so for that page until the editor is closed (2026-12-25, the user's request; before, it was remembered for each kind of page).
 
 **There is no Sequence section** (2026-12-24, the user's request, in steps). Its tiles were plain boxes and a plain arrow, which Basic has already. A sequence, on its own page or opened inside another, offers the same shapes as a general page: any shape dropped on it is a participant (icons and technologies too), a note is a note and the arrow is a message. A frame is put around a message with its right-click menu, where the frame's own menu then makes it a loop, alt, opt, par, break or critical. The hand-drawn pieces (lifeline, activation, destroy, the plain fragment) and the fragments stay in the language, and in the Kind list of an element that is one of them.
 

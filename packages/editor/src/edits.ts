@@ -127,8 +127,24 @@ export function palettes(choices: KindChoice[]): { name: string; items: KindChoi
  */
 export function pagePalettes(choices: KindChoice[], page: PageKind): { name: string; items: KindChoice[] }[] {
   const all = palettes(choices);
-  const first = page === 'class' ? 'UML' : page === 'flowchart' ? 'Flowchart' : undefined;
-  return first ? [...all.filter((p) => p.name === first), ...all.filter((p) => p.name !== first)] : all;
+  const first = ownPalette(page);
+  return [...all.filter((p) => p.name === first), ...all.filter((p) => p.name !== first)];
+}
+
+/** The section a page is about, the only one open when the page is first shown. A sequence is drawn with the Basic shapes. */
+export const ownPalette = (page: PageKind): string => (page === 'class' ? 'UML' : page === 'flowchart' ? 'Flowchart' : 'Basic');
+
+/**
+ * What the next line out of a decision says, from what the lines it has say:
+ * "yes" first, then "no". Nothing once the answers are others (three ways out,
+ * other words, or a label taken away).
+ */
+export function nextAnswer(given: readonly (string | undefined)[]): string | undefined {
+  if (!given.length) return 'yes';
+  if (given.length > 1) return undefined;
+  const had = given[0]?.trim() ?? '';
+  const other = /^yes$/i.test(had) ? 'no' : /^no$/i.test(had) ? 'yes' : undefined;
+  return other && (had === had.toLowerCase() ? other : had === had.toUpperCase() ? other.toUpperCase() : other[0]!.toUpperCase() + other.slice(1));
 }
 
 /**
@@ -185,6 +201,58 @@ export function pickerStep(at: number, key: string, rows: number, tiles: number,
 
 /** Space between a shape and the one a quick-add arrow puts beside it (draw.io leaves about this much). */
 export const QUICK_GAP = 60;
+
+/** Between two rows of a flowchart, and two steps in one row, as its layout leaves them (`lanes.ts`). */
+export const FLOW_GAP = { row: 56, beside: 60 };
+
+type Spot = { x: number; y: number };
+type Size = { width: number; height: number };
+const FLOW_MARGIN = 10;
+const hits = (at: Spot, size: Size, others: readonly Box[]) =>
+  others.filter((n) => at.x < n.x + n.width + FLOW_MARGIN && at.x + size.width + FLOW_MARGIN > n.x && at.y < n.y + n.height + FLOW_MARGIN && at.y + size.height + FLOW_MARGIN > n.y);
+
+/**
+ * The same on a flowchart: the next free row under the step, or beside it.
+ * Under a decision that has a step there already, the other answer goes beside
+ * that one, in its row.
+ */
+export function flowSpot(nodes: readonly Box[], source: Box, side: 'top' | 'right' | 'bottom' | 'left', size: Size, decision = false): Spot {
+  const siblings = nodes.filter((n) => n.id !== source.id && n.parent === source.parent);
+  const beside = side === 'left' || side === 'right';
+  const at: Spot = {
+    x: side === 'right' ? source.x + source.width + FLOW_GAP.beside : side === 'left' ? source.x - FLOW_GAP.beside - size.width : source.x + (source.width - size.width) / 2,
+    y: side === 'bottom' ? source.y + source.height + FLOW_GAP.row : side === 'top' ? source.y - FLOW_GAP.row - size.height : source.y + (source.height - size.height) / 2,
+  };
+  for (let i = 0; i < 50; i++) {
+    const there = hits(at, size, siblings);
+    if (!there.length) break;
+    if (side === 'left') at.x = Math.min(...there.map((n) => n.x)) - FLOW_GAP.beside - size.width;
+    else if (beside || (decision && side === 'bottom')) {
+      if (!beside) at.y = there[0]!.y + (there[0]!.height - size.height) / 2;
+      at.x = Math.max(...there.map((n) => n.x + n.width)) + FLOW_GAP.beside;
+    } else if (side === 'top') at.y = Math.min(...there.map((n) => n.y)) - FLOW_GAP.row - size.height;
+    else at.y = Math.max(...there.map((n) => n.y + n.height)) + FLOW_GAP.row;
+  }
+  return { x: Math.round(at.x), y: Math.round(at.y) };
+}
+
+/**
+ * Where a step let go at `y` in another lane goes: the middle of that lane,
+ * level with the step it comes from when let go about there, and under what is
+ * in the way.
+ */
+export function laneSpot(nodes: readonly Box[], lane: Box, source: Box, y: number, size: Size): Spot {
+  const level = source.y + source.height / 2;
+  const middle = Math.abs(y - level) < FLOW_GAP.row / 2 + size.height / 2 ? level : y;
+  const at = { x: lane.x + (lane.width - size.width) / 2, y: middle - size.height / 2 };
+  const inside = nodes.filter((n) => n.parent === lane.id);
+  for (let i = 0; i < 50; i++) {
+    const there = hits(at, size, inside);
+    if (!there.length) break;
+    at.y = Math.max(...there.map((n) => n.y + n.height)) + FLOW_GAP.row;
+  }
+  return { x: Math.round(at.x), y: Math.round(at.y) };
+}
 
 /**
  * Where a quick-add arrow puts a new part of the source's size: beside the

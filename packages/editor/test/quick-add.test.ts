@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pickerStep, QUICK_GAP, quickSpot } from '../src/edits';
+import { FLOW_GAP, flowSpot, laneSpot, pickerStep, QUICK_GAP, quickSpot } from '../src/edits';
 
 const src = { id: 'a', x: 100, y: 100, width: 140, height: 50 };
 
@@ -33,5 +33,27 @@ describe('pickerStep (arrow keys in the shape picker)', () => {
   it('goes through the relations above a class, then into the grid and back', () => {
     const go = (at: number, key: string) => pickerStep(at, key, 4, 12, 5);
     expect([go(0, 'ArrowUp'), go(0, 'ArrowDown'), go(3, 'ArrowDown'), go(4, 'ArrowUp'), go(4, 'ArrowDown')]).toEqual([0, 1, 4, 3, 9]);
+  });
+});
+
+describe('flowSpot and laneSpot (adding a step to a flowchart)', () => {
+  const size = { width: 100, height: 40 };
+  const under = { id: 'b', x: 100, y: 200, width: 140, height: 50 };
+
+  it('takes the next free row under the step, centred on it', () => {
+    expect(flowSpot([src], src, 'bottom', size)).toEqual({ x: 120, y: 150 + FLOW_GAP.row });
+    expect(flowSpot([src, under], src, 'bottom', size)).toEqual({ x: 120, y: 250 + FLOW_GAP.row });
+  });
+
+  it('puts the other answer of a decision beside the first, in its row', () => {
+    expect(flowSpot([src, under], src, 'bottom', size, true)).toEqual({ x: 240 + FLOW_GAP.beside, y: 205 });
+  });
+
+  it('goes to the middle of the lane it is let go in, level with the step it comes from', () => {
+    const lane = { id: 'l', x: 400, y: 0, width: 200, height: 600 };
+    expect(laneSpot([src, lane], lane, src, 135, size)).toEqual({ x: 450, y: 105 });
+    expect(laneSpot([src, lane], lane, src, 320, size)).toEqual({ x: 450, y: 300 });
+    const there = { id: 'l.a', parent: 'l', x: 440, y: 100, width: 120, height: 50 };
+    expect(laneSpot([src, lane, there], lane, src, 135, size)).toEqual({ x: 450, y: 150 + FLOW_GAP.row });
   });
 });
