@@ -1670,7 +1670,7 @@ export function App({ ws }: { ws: Workspace }) {
             {quick && editing && (
               <QuickPicker
                 key={`${quick.node} ${quick.side}`}
-                shapes={shapesFor === 'flowchart' ? shapeChoices(choices, 'Flowchart', true).filter((c) => c.name !== 'lane') : [...(shapesFor === 'entity' ? shapeChoices(choices, 'Entities') : []), ...shapeChoices(choices, 'Basic')]}
+                shapes={shapesFor === 'flowchart' ? shapeChoices(choices, 'Flowchart', true).filter((c) => c.name !== 'lane') : [...(shapesFor === 'entity' ? shapeChoices(choices, 'Entities') : []), ...shapeChoices(choices, 'Basic').filter((c) => c.name !== 'person')]}
                 same={elementOf(nodeOf(quick.node)?.element)}
                 at={quick}
                 onPick={(kind) => quickAdd(quick.node, quick.side, { kind, ...(quick.at ? { at: quick.at } : {}) })}

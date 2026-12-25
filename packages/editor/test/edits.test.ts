@@ -33,6 +33,9 @@ describe('palettes and the Kind list', () => {
     const uml = shapeChoices(all, 'UML');
     expect(uml.find((c) => c.name === 'oval')!.label).toBe('Use case');
     expect(shapeChoices(all, 'Basic').find((c) => c.name === 'oval')!.label).toBe('Oval');
+    // A person is dragged from the Icons; the kind can still be chosen.
+    expect(basic).toContain('person');
+    expect(shapeChoices(all, 'Basic', true).map((c) => c.name)).not.toContain('person');
     // Every core shape is in some palette.
     const inPalettes = new Set(['Basic', 'Flowchart', 'Advanced', 'UML', 'Entities', 'Sequence'].flatMap((p) => shapeChoices(all, p).map((c) => c.name)));
     expect([...inPalettes].sort()).toEqual(shapeChoices(all).map((c) => c.name).sort());
