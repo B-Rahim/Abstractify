@@ -1015,7 +1015,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
         {editing && <ToolBar tool={tool} onTool={setTool} grid={grid} onGrid={toggleGrid} onFit={() => ((userMoved.current = false), fitAll())} extra={tools} />}
         {onStatus && <StatusReport onStatus={onStatus} grid={grid} wrap={wrap} />}
         {(hints.guides.length > 0 || hints.gaps.length > 0) && <Guides guides={hints.guides} gaps={hints.gaps} />}
-        {selecting && !view.sequence && editing && <QuickArrows editing={editing} />}
+        {selecting && !view.sequence && editing && <QuickArrows editing={editing} chosen={chosen.size === 1 ? [...chosen][0] : undefined} isClass={(id) => nodes.some((n) => n.id === id && n.data.node.role !== 'stub' && !!n.data.info?.classBox)} />}
         {/* Stays mounted while an end is dragged: the handle holds the pointer capture. */}
         {view.sequence && editing?.sequence && <SequenceTools view={view} tools={editing.sequence} pointer={pointer} selectEdge={editing.selectEdge} menu={editing.contextMenu} startLabel={editing.startLabel} />}
         {editing?.labeling && <LineLabel key={editing.labeling} view={shown} editing={editing} />}
@@ -1401,7 +1401,6 @@ export function NodeBody({ id, data, width: liveW, height: liveH }: NodeProps<No
           look={look}
           edit={canEdit ? editing?.editRows : undefined}
           request={canEdit && editing?.addRow?.node === node.id ? editing.addRow : undefined}
-          bar={canEdit && state === 'selected' ? editing?.requestRow : undefined}
         />
       )}
       {box && <div className="class-far" style={{ ...look, fontSize: farSize(node.label, node.width, node.height) }}>{node.label}</div>}
@@ -1430,18 +1429,16 @@ export function NodeBody({ id, data, width: liveW, height: liveH }: NodeProps<No
  * A class box's field and method rows, left-aligned under its name (ADR-0026).
  * While editing: double-click a row to change it; Enter saves it and opens the
  * next one (StarUML's Quick Edit, Visual Paradigm), an empty row is removed,
- * Alt+Up/Down moves it, Escape cancels. The + on a part adds a row at its end.
+ * Alt+Up/Down moves it, Escape cancels. New rows: `ClassBar`.
  */
-function ClassRows({ box, nodeId, look, edit, request, bar }: {
+function ClassRows({ box, nodeId, look, edit, request }: {
   box: NonNullable<ElementInfo['classBox']>;
   nodeId: string;
   /** How the class's text looks: the rows take its font and colour. Italic and underline stay the name's, as on a row they mean abstract and static. */
   look: React.CSSProperties;
   edit?: ((nodeId: string, part: 'fields' | 'methods', rows: string[]) => void) | undefined;
-  /** A new row asked for from outside (the menu, Ctrl+Enter). */
+  /** A new row asked for from outside (the buttons under the class, the menu, Ctrl+Enter). */
   request?: { part: 'fields' | 'methods'; seq: number } | undefined;
-  /** Set while the class is selected: the "+ Field / + Method" bar under it. */
-  bar?: ((nodeId: string, part: 'fields' | 'methods') => void) | undefined;
 }) {
   // The row being edited: an existing one, or a new one at `index` (`fresh`).
   const [at, setAt] = useState<{ part: 'fields' | 'methods'; index: number; fresh: boolean }>();
@@ -1490,37 +1487,11 @@ function ClassRows({ box, nodeId, look, edit, request, bar }: {
         </div>
       );
     });
-  const add = (part: 'fields' | 'methods', y: number) =>
-    edit && (
-      <button
-        className="class-add nodrag"
-        style={{ top: y }}
-        title={part === 'fields' ? 'Add a field' : 'Add a method'}
-        aria-label={part === 'fields' ? 'Add a field' : 'Add a method'}
-        onPointerDown={(e) => e.stopPropagation()}
-        onClick={(e) => (e.stopPropagation(), setAt({ part, index: box[part].length, fresh: true }))}
-      >
-        +
-      </button>
-    );
   return (
     <div className="class-rows" style={{ color: look.color, fontFamily: look.fontFamily, ...(box.row !== 18 ? { fontSize: box.row / 1.5, lineHeight: `${box.row}px` } : {}) }}>
       {rows('fields')}
       {rows('methods')}
       {at?.fresh && <RowBox key={`new-${at.part}-${at.index}`} top={top(at.part) + at.index * box.row} height={box.row} initial="" placeholder={at.part === 'fields' ? '-name: Type' : '+name(): Type'} onDone={save} />}
-      {add('fields', box.head + 0.5)}
-      {add('methods', box.divider + 0.5)}
-      {bar && !at && (
-        // Under a selected class: adding a row, where it is easy to find (draw.io's and StarUML's Add attribute).
-        <div className="class-bar nodrag nopan" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
-          <button title="Add a field (Ctrl+Enter)" onClick={(e) => (e.stopPropagation(), bar(nodeId, 'fields'))}>
-            + Field
-          </button>
-          <button title="Add a method (Ctrl+Shift+Enter)" onClick={(e) => (e.stopPropagation(), bar(nodeId, 'methods'))}>
-            + Method
-          </button>
-        </div>
-      )}
     </div>
   );
 }
@@ -1570,7 +1541,7 @@ function QuickAnchor({ side }: { side: Anchor['side'] }) {
  * above everything, so no shape or line covers them, and the shape itself stays
  * where it is in the draw order: hovering never brings it to the front.
  */
-function QuickArrows({ editing }: { editing: CanvasEditing }) {
+function QuickArrows({ editing, chosen, isClass }: { editing: CanvasEditing; /** The one selected shape. */ chosen: string | undefined; isClass: (id: string) => boolean }) {
   const here = useRef<HTMLSpanElement>(null);
   // The same size on screen at any zoom (draw.io): small enough to miss at low zoom otherwise, and clear of the resize line.
   const { zoom } = useViewport();
@@ -1596,12 +1567,19 @@ function QuickArrows({ editing }: { editing: CanvasEditing }) {
   }, []);
   const node = useInternalNode<Node<NodeData>>(id ?? '');
   const mark = <span ref={here} hidden />;
-  if (!id || !node) return mark;
+  // The class pointed at, else the selected one. Far out, where rows are not shown, only the selected one.
+  const adding = editing.requestRow && (id && isClass(id) && (id === chosen || zoom >= FAR) ? id : chosen && isClass(chosen) ? chosen : undefined);
+  const bar = adding && (
+    <ViewportPortal>
+      <ClassBar id={adding} zoom={zoom} onAdd={(part) => editing.requestRow!(adding, part)} />
+    </ViewportPortal>
+  );
+  if (!id || !node) return <>{mark}{bar}</>;
   const { x, y } = node.internals.positionAbsolute;
   const [w, h] = [node.measured.width ?? 0, node.measured.height ?? 0];
   const { state, solo } = node.data;
   // A selected shape's round handles sit on its sides: the arrows leave them their room.
-  const cls = `quick-arrows${state === 'selected' ? ' of-selected' : ''}${solo && cramped(w * zoom, h * zoom) ? ' marks-out' : ''}`;
+  const cls = `quick-arrows${state === 'selected' ? ' of-selected' : ''}${solo && cramped(w * zoom, h * zoom) ? ' marks-out' : ''}${adding === id ? ' over-bar' : ''}`;
   /** A press on an arrow is a press on its anchor in the node, where React Flow starts a connection. */
   const press = (side: Anchor['side'], e: React.MouseEvent | React.TouchEvent) => {
     e.stopPropagation();
@@ -1613,6 +1591,7 @@ function QuickArrows({ editing }: { editing: CanvasEditing }) {
   return (
     <>
     {mark}
+    {bar}
     <ViewportPortal>
       <div className={cls} style={{ transform: `translate(${x}px, ${y}px)`, width: w, height: h, '--qz': zoom } as React.CSSProperties}>
         {(['top', 'right', 'bottom', 'left'] as const).map((side) => (
@@ -1638,6 +1617,30 @@ function QuickArrows({ editing }: { editing: CanvasEditing }) {
       </div>
     </ViewportPortal>
     </>
+  );
+}
+
+/**
+ * Under a class: adding a row, by name (StarUML's Add Attribute and Add
+ * Operation). In the arrows' layer, above every shape, and the same size on
+ * screen at any zoom. It counts as a quick arrow for the pointer: going to it
+ * does not leave the class.
+ */
+function ClassBar({ id, zoom, onAdd }: { id: string; zoom: number; onAdd: (part: 'fields' | 'methods') => void }) {
+  const node = useInternalNode<Node<NodeData>>(id);
+  if (!node) return null;
+  const { x, y } = node.internals.positionAbsolute;
+  const [w, h] = [node.measured.width ?? 0, node.measured.height ?? 0];
+  const out = node.data.solo && cramped(w * zoom, h * zoom);
+  return (
+    <div className={`quick-arrows class-bar nodrag nopan${out ? ' marks-out' : ''}`} style={{ transform: `translate(${x}px, ${y + h}px) scale(${1 / zoom})` }} onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+      <button title="Add a field (Ctrl+Enter)" onClick={(e) => (e.stopPropagation(), onAdd('fields'))}>
+        + Field
+      </button>
+      <button title="Add a method (Ctrl+Shift+Enter)" onClick={(e) => (e.stopPropagation(), onAdd('methods'))}>
+        + Method
+      </button>
+    </div>
   );
 }
 
@@ -2548,7 +2551,7 @@ export function PeekIcon() {
 }
 
 /** Marks of editing, not of the diagram: left out of a picture of it. */
-const NOT_IN_PICTURE = ['react-flow__handle', 'react-flow__resize-control', 'abs-selection', 'abs-line-selection', 'abs-handle', 'abs-point', 'abs-quick', 'quick-arrows', 'edge-end', 'edge-seg', 'icon-btn', 'fold-btn', 'snap-guides', 'snap-gap', 'rewire-line', 'seq-tools', 'seq-preview', 'class-add', 'block-actions'];
+const NOT_IN_PICTURE = ['react-flow__handle', 'react-flow__resize-control', 'abs-selection', 'abs-line-selection', 'abs-handle', 'abs-point', 'abs-quick', 'quick-arrows', 'edge-end', 'edge-seg', 'icon-btn', 'fold-btn', 'snap-guides', 'snap-gap', 'rewire-line', 'seq-tools', 'seq-preview', 'block-actions'];
 
 /**
  * The whole view as a picture at 100 %, on the sheet's background: an SVG of
