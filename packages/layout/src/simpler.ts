@@ -91,16 +91,28 @@ function* paths(p: Point[], slides: { source: boolean; target: boolean }): Gener
   }
 }
 
-/** A place on the path for a label, as near as possible to where it was; none when it would cover something. */
+/** Between places tried for a label, and between a label and its line's ends. */
+const LABEL = { every: 8, end: 12 };
+
+/**
+ * A place on the path for a label, as near as possible to where it was, with
+ * the line seen on both sides of it where a stretch is long enough. None when
+ * it would cover something.
+ */
 function labelOn(path: Point[], was: Rect, labels: Rect[], shapes: Rect[], lines: Box[]): Rect | undefined {
   let best: Rect | undefined;
   let least = Infinity;
   for (let i = 1; i < path.length; i++) {
     const [a, b] = [path[i - 1]!, path[i]!];
-    for (const t of [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8]) {
-      const x = Math.round(a.x + (b.x - a.x) * t - was.width / 2);
-      const y = Math.round(a.y + (b.y - a.y) * t - was.height / 2);
-      const far = Math.abs(x - was.x) + Math.abs(y - was.y);
+    const length = span(a, b);
+    const half = (upright(a, b) ? was.height : was.width) / 2;
+    // On a stretch shorter than the label the line would disappear under it.
+    const short = length < 2 * (half + LABEL.end);
+    const from = short ? length / 2 : half + LABEL.end;
+    for (let at = from; at <= length - from + 0.01; at += LABEL.every) {
+      const x = Math.round(a.x + Math.sign(b.x - a.x) * at - was.width / 2);
+      const y = Math.round(a.y + Math.sign(b.y - a.y) * at - was.height / 2);
+      const far = Math.abs(x - was.x) + Math.abs(y - was.y) + (short ? 400 : 0);
       if (far >= least) continue;
       const box: Box = [x, y, x + was.width, y + was.height];
       if (labels.some((o) => near(box, o, 3)) || shapes.some((o) => near(box, o, 3)) || lines.some(([x0, y0, x1, y1]) => x1 > box[0] && x0 < box[2] && y1 > box[1] && y0 < box[3])) continue;
@@ -111,6 +123,38 @@ function labelOn(path: Point[], was: Rect, labels: Rect[], shapes: Rect[], lines
   return best;
 }
 
+/** Whether the line runs through the middle of its label, give or take a pixel. */
+function isOn(l: Rect, path: Point[]): boolean {
+  const c = { x: l.x + l.width / 2, y: l.y + l.height / 2 };
+  return boxesOf(path).some(([x0, y0, x1, y1]) => c.x >= x0 - 1.5 && c.x <= x1 + 1.5 && c.y >= y0 - 1.5 && c.y <= y1 + 1.5);
+}
+
+/**
+ * The view with every label on its line (ADR-0047): one beside it moves to the
+ * nearest place on it where it covers nothing, and stays when there is none.
+ */
+export function labelsOnLines(view: View): View {
+  if (view.sequence || view.nodes.some((n) => n.lane)) return view;
+  const shapes = view.nodes.filter((n) => n.role !== 'frame');
+  const segs = view.edges.map((e) => boxesOf(e.points));
+  const edges = [...view.edges];
+  let changed = false;
+  edges.forEach((e, i) => {
+    if (!e.labelBox || e.source === e.target || !orthogonal(e.points) || isOn(e.labelBox, e.points)) return;
+    const labelBox = labelOn(
+      e.points,
+      e.labelBox,
+      edges.flatMap((o, k) => (k !== i && o.labelBox ? [o.labelBox] : [])),
+      shapes,
+      segs.flatMap((s, k) => (k === i ? [] : s)),
+    );
+    if (!labelBox) return;
+    edges[i] = { ...e, labelBox };
+    changed = true;
+  });
+  return changed ? { ...view, edges } : view;
+}
+
 /**
  * The view with simpler lines. Boxes, lines shaped by hand and lines from a box
  * to itself stay as they are. An end slides less than `STEP` along its side,
@@ -118,7 +162,7 @@ function labelOn(path: Point[], was: Rect, labels: Rect[], shapes: Rect[], lines
  * meets its box mid-side.
  */
 export function simplerLines(view: View, round: ReadonlySet<string> = new Set()): View {
-  if (view.sequence || view.nodes.some((n) => n.lane) || !view.edges.some((e) => e.points.length > 3)) return view;
+  if (view.sequence || view.nodes.some((n) => n.lane)) return view;
   const byId = new Map(view.nodes.map((n) => [n.id, n]));
   const around = (id: string): ViewNode[] => {
     const out: ViewNode[] = [];
@@ -204,5 +248,5 @@ export function simplerLines(view: View, round: ReadonlySet<string> = new Set())
     }
     if (!more) break;
   }
-  return changed ? { ...view, edges } : view;
+  return labelsOnLines(changed ? { ...view, edges } : view);
 }

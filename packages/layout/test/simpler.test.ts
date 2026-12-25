@@ -2,7 +2,7 @@
 import { buildProject } from '@abstractify/core';
 import { describe, expect, it } from 'vitest';
 import { layoutDiagram, moveNodes, type Sidecar, type View, type ViewEdge, type ViewNode } from '../src/index.js';
-import { simplerLines } from '../src/simpler.js';
+import { labelsOnLines, simplerLines } from '../src/simpler.js';
 
 const node = (id: string, x: number, y: number, more: Partial<ViewNode> = {}): ViewNode => ({ id, role: 'element', label: id, drillable: false, x, y, width: 100, height: 50, ports: [], ...more });
 const edge = (source: string, target: string, points: [number, number][], more: Partial<ViewEdge> = {}): ViewEdge => ({ id: `${source}->${target}`, connection: `${source}->${target}`, source, target, direction: 'forward', points: points.map(([x, y]) => ({ x, y })), ...more });
@@ -67,14 +67,54 @@ describe('stored diagrams', () => {
     const next = await layoutDiagram(diagram, s);
     expect(next.views[0]!.edges[0]!.points).toHaveLength(2);
     expect(next.views[0]!.nodes).toEqual(old.view.nodes);
-    expect(next.sidecar.views['']!.simpler).toBe(true);
+    expect(next.sidecar.views['']!.simpler).toBe(2);
     // Done already: what is stored is what is drawn.
-    s.views['']!.simpler = true;
+    s.views['']!.simpler = 2;
     expect((await layoutDiagram(diagram, s)).views[0]!.edges[0]!.points).toEqual(crooked);
   });
 
   it('an edit keeps the mark', async () => {
     const { sidecar } = await layoutDiagram(diagram);
-    expect(moveNodes(sidecar, '', [{ id: 'a', x: 300, y: 300 }]).views['']!.simpler).toBe(true);
+    expect(moveNodes(sidecar, '', [{ id: 'a', x: 300, y: 300 }]).views['']!.simpler).toBe(2);
+  });
+});
+
+// ADR-0047.
+describe('labels', () => {
+  const a = node('a', 100, 0);
+  const b = node('b', 100, 300);
+  const line: [number, number][] = [[150, 50], [150, 300]];
+  const beside = { x: 160, y: 160, width: 60, height: 16 };
+  const middle = (v: View) => v.edges[0]!.labelBox!.x + 30;
+
+  it('move onto their line', () => {
+    expect(middle(labelsOnLines(view([a, b], [edge('a', 'b', line, { label: 'x', labelBox: beside })])))).toBe(150);
+  });
+
+  it('keep off boxes, lines and other labels, and stay when there is no room', () => {
+    const busy = [edge('a', 'b', line, { label: 'x', labelBox: beside }), edge('c', 'd', [[0, 168], [400, 168]])];
+    const l = labelsOnLines(view([a, b], busy)).edges[0]!.labelBox!;
+    expect(l.x + 30).toBe(150);
+    expect(l.y > 168 || l.y + l.height < 168).toBe(true);
+    const full = view([a, b, node('c', 115, 60, { height: 230 })], [edge('a', 'b', line, { label: 'x', labelBox: beside })]);
+    expect(labelsOnLines(full)).toBe(full);
+  });
+
+  it('are on their lines in a new layout, and in one version 0.5 stored', async () => {
+    const text = 'a = rectangle "A"\nb = rectangle "B"\nc = rectangle "C"\na -> b "first"\na -> c "second"\nb -> c "third"\n';
+    const d = buildProject({ name: 't', root: 'a.abs', files: [{ file: 'a.abs', text }], libraries: [] }).diagrams[0]!;
+    const { sidecar, views } = await layoutDiagram(d);
+    const on = (e: ViewEdge) => {
+      const c = { x: e.labelBox!.x + e.labelBox!.width / 2, y: e.labelBox!.y + e.labelBox!.height / 2 };
+      return e.points.some((p, i, all) => i > 0 && c.x >= Math.min(p.x, all[i - 1]!.x) - 1.5 && c.x <= Math.max(p.x, all[i - 1]!.x) + 1.5 && c.y >= Math.min(p.y, all[i - 1]!.y) - 1.5 && c.y <= Math.max(p.y, all[i - 1]!.y) + 1.5);
+    };
+    expect(views[0]!.edges.every(on)).toBe(true);
+    const s = structuredClone(sidecar) as Sidecar;
+    s.views['']!.simpler = true;
+    const e = s.views['']!.view.edges[0]!;
+    e.labelBox = { ...e.labelBox!, x: e.labelBox!.x + 40, y: e.labelBox!.y + 14 };
+    const next = await layoutDiagram(d, s);
+    expect(next.views[0]!.edges.every(on)).toBe(true);
+    expect(next.sidecar.views['']!.simpler).toBe(2);
   });
 });

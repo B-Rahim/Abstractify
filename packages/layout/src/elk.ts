@@ -198,7 +198,7 @@ async function layoutGraphIn(g: ViewGraph, diagram: string, direction: 'DOWN' | 
     const from = elkIdOf(e.source, e.sourcePort);
     const to = elkIdOf(e.target, e.targetPort);
     const edge: ElkExtendedEdge = { id: e.id, sources: [up ? to : from], targets: [up ? from : to] };
-    if (e.connection.label) edge.labels = [{ text: e.connection.label, ...edgeLabelSize(e.connection) }];
+    if (e.connection.label) edge.labels = [{ text: e.connection.label, ...edgeLabelSize(e.connection), layoutOptions: { 'elk.edgeLabels.inline': 'true' } }];
     (owner ? elkNodes.get(owner.id)! : root).edges!.push(edge);
   }
 

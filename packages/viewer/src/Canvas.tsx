@@ -718,12 +718,12 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
   /** Fit the view; one with no shapes yet (a sequence with only a frame) fits its own size. */
   const fitAll = (duration = 0) => {
     const v = latest.current;
-    // In the editor: room for the tools (or a message) at the top, and for the open/close button outside a container's top right corner.
+    // In a viewer: room for its hint line at the bottom. In the editor: room for the tools (or a message) at the top, and for the open/close button outside a container's top right corner.
     const r = wrap.current?.getBoundingClientRect();
     // Measured here, not by React Flow: it hears of a new size of the canvas later than this does.
     if (v.nodes.length && r?.width && r.height) {
       const side = { x: Math.max(24, r.width * 0.03), y: Math.max(24, r.height * 0.03) };
-      const pad = editing || onStatus ? { top: 72, right: 40, bottom: side.y, left: side.x } : { top: side.y, right: side.x, bottom: side.y, left: side.x };
+      const pad = editing || onStatus ? { top: 72, right: 40, bottom: side.y, left: side.x } : { top: side.y, right: side.x, bottom: interactive && !spotlight ? Math.max(side.y, HINT_ROOM) : side.y, left: side.x };
       void flow.setViewport(fitTo(contentBox(v), r, pad, minZoom, spotlight ? PRESENT_ZOOM : 1.1), { duration });
     }
     else if (v.width && v.height) void flow.fitBounds({ x: 0, y: 0, width: v.width, height: v.height }, { padding: 0.06 });
@@ -1419,7 +1419,7 @@ export function NodeBody({ id, data, width: liveW, height: liveH }: NodeProps<No
         />
       )}
       {box && <div className="class-far" style={{ ...look, fontSize: farSize(node.label, node.width, node.height) }}>{node.label}</div>}
-      <div className={`node-text ${node.role === 'block' ? 'block-text' : ''}${box ? ' class-head' : ''}`} style={box ? { height: box.head, bottom: 'auto' } : textStyle} hidden={silent}>
+      <div className={`node-text ${node.role === 'block' ? 'block-text' : ''}${underPorts(node) ? ' under-ports' : ''}${box ? ' class-head' : ''}`} style={box ? { height: box.head, bottom: 'auto' } : textStyle} hidden={silent}>
         {box?.stereotype && <div className="class-stereo">«{box.stereotype}»</div>}
         {editing?.renaming === node.id ? <RenameBox initial={node.label} typed={editing.renameText} onDone={(v) => editing.rename(node.id, v)} /> : <div className="node-label" style={box?.stereotype === 'abstract' ? { fontStyle: 'italic', ...look } : look}>{node.label}</div>}
         {sub && <div className="node-sub" style={smallLook(style, 11)}>{sub}</div>}
@@ -1844,6 +1844,12 @@ function frameStyle(style: Record<string, unknown>, auto: boolean): React.CSSPro
   if (style.opacity !== undefined) s.opacity = Number(style.opacity);
   return s as React.CSSProperties;
 }
+
+/** A block whose name goes below the names of the ports on its top side: when it has some, and the room. */
+const underPorts = (n: ViewNode) => n.role === 'block' && n.ports.some((p) => p.side === 'top') && n.height >= (n.ports.some((p) => p.side === 'bottom') ? 86 : 66);
+
+/** The viewer's hint line (`.hint`) with a little room above it. */
+const HINT_ROOM = 48;
 
 function Ports({ node, outside = false }: { node: ViewNode; outside?: boolean }) {
   return (
