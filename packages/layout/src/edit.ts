@@ -26,8 +26,10 @@ export interface NodeMove {
  * moves with it, routes inside it keep their shape; frames grow to keep moved
  * nodes inside (a node is kept within its frame's padding); edges whose ends
  * moved, or that a moved node now covers, are routed again.
+ * With `preview`, while they are still being dragged: only the lines follow.
+ * Frames and lanes make room on release, as the canvas draws them unchanged until then.
  */
-export function moveNodes(sidecar: Sidecar, viewId: string, moves: NodeMove[]): Sidecar {
+export function moveNodes(sidecar: Sidecar, viewId: string, moves: NodeMove[], preview = false): Sidecar {
   const entry = sidecar.views[viewId];
   if (!entry) throw new Error(`no layout for view \`${viewId}\``);
   const nodes = new Map(entry.view.nodes.map((n) => [n.id, { ...n, ports: n.ports.map((p) => ({ ...p })) }]));
@@ -81,7 +83,7 @@ export function moveNodes(sidecar: Sidecar, viewId: string, moves: NodeMove[]): 
     if (e.labelBox) out.labelBox = { ...e.labelBox, x: e.labelBox.x + a.dx, y: e.labelBox.y + a.dy };
     return out;
   });
-  return finish(sidecar, viewId, entry, nodes, shifted, force, { pinned: moves.map((m) => m.id) });
+  return finish(sidecar, viewId, entry, nodes, shifted, force, { pinned: moves.map((m) => m.id) }, preview);
 }
 
 /** Smallest size a resized node may take. */
@@ -212,7 +214,11 @@ function marked(bends: ViewEdge['bends'], a: { x: number; y: number }, b: { x: n
  * children inside (never shrink), routes are drawn again where needed, and the
  * touched nodes are recorded as pinned (and sized).
  */
-function finish(sidecar: Sidecar, viewId: string, entry: SidecarView, nodes: Map<string, ViewNode>, input: ViewEdge[], force: Set<string>, mark: { pinned: string[]; sized?: string[] }): Sidecar {
+function finish(sidecar: Sidecar, viewId: string, entry: SidecarView, nodes: Map<string, ViewNode>, input: ViewEdge[], force: Set<string>, mark: { pinned: string[]; sized?: string[] }, preview = false): Sidecar {
+  if (preview) {
+    const next = { ...entry.view, nodes: [...nodes.values()], edges: keepEnds(entry.view, nodes, input) };
+    return { ...sidecar, views: { ...sidecar.views, [viewId]: { ...entry, view: fitArrows(withRoutes(next, next, force)) } } };
+  }
   // Positions before frames grow: routes are compared against this.
   const beforeGrowth = [...nodes.values()].map((n) => ({ ...n }));
   const children = new Map<string, ViewNode[]>();

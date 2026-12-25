@@ -8,7 +8,7 @@ Agents could draw a flowchart from ovals and diamonds, but it read badly: a loop
 - **Steps are read in the order they are written.** ELK breaks loops by that order (`cycleBreaking: MODEL_ORDER`), so only what goes back goes up.
 - **`lane "Guest" { ... }`** is a new kind: a column for one person or system. Lanes stand at the top level only, side by side, equally high, and always open. In the file a lane is an ordinary element with children, so paths, moving a step to another lane, copy and rename work as for a container.
 - **Lanes have their own layout** (`lanes.ts`). ELK's partitions go along the flow, not across it. Steps get rows by the longest way to them; a step handed to another lane goes beside the one before it when nothing stands between. Lines leave and arrive at the middles of sides, short ones are drawn first, and no two run over each other where that can be avoided. Labels stand near the step a line leaves.
-- **A dragged lane changes places** with the others; it never goes into one. A step dragged past a lane's side makes the lane wider.
+- **A dragged lane changes places** with the others; it never goes into one. A step dragged past a lane's side makes the lane wider. The step stays where it is dropped and the lanes on that side make room; while it is dragged only its lines follow (2026-12-25: lanes that made room during the drag took the lines off the steps).
 - **Lines reach the outline** of a diamond, circle or oval, on every page. This is drawing only: stored layouts did not change.
 - **`check` warns, it does not refuse**: an answer without a label, a step with several ways out that is no decision, lanes on a page that is no flowchart. These are the first warnings; the exit code stays 0. The guide asks agents to fix them.
 
