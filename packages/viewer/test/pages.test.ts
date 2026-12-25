@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { ViewerBundle } from '../src/data';
-import { pageGroups, pageHome, shownPlace } from '../src/pages';
+import { pageGroups, pageHome, pageRows, shownPlace } from '../src/pages';
 
 const page = (file: string, kind?: 'sequence' | 'class') => ({ file, title: file, ...(kind ? { page: kind } : {}) });
 const shown = (pages: ReturnType<typeof page>[]) => pageGroups(pages).map((g) => `${g.label}: ${g.pages.map((d) => d.file).join(' ')}`);
 
-describe('the tabs of an exported project', () => {
+describe('the page menus of an exported project', () => {
   it('sets the pages apart by kind, an overview before its details', () => {
     expect(shown([page('system.abs'), page('classes-camera.abs', 'class'), page('classes.abs', 'class'), page('deploy.abs'), page('photo.abs', 'sequence')])).toEqual([
       'Architecture: system.abs deploy.abs',
@@ -20,6 +20,25 @@ describe('the tabs of an exported project', () => {
 
   it('is one group when all pages are of one kind', () => {
     expect(pageGroups([page('b.abs'), page('a.abs')])).toHaveLength(1);
+  });
+});
+
+describe('the rows of a page menu', () => {
+  const titled = (file: string, title: string) => ({ file, title, page: 'class' as const });
+  const [group] = pageGroups([titled('types.abs', 'Main types'), titled('classes.abs', 'Backend classes'), titled('classes-camera.abs', 'Classes: camera')]);
+
+  it('puts details under their overview, without the menu\'s name', () => {
+    expect(pageRows(group!).map((r) => [r.label, r.overview, r.detail])).toEqual([
+      ['Main types', false, false],
+      ['Backend classes', true, false],
+      ['Camera', false, true],
+    ]);
+  });
+
+  it('finds pages by any part of their title', () => {
+    expect(pageRows(group!, ' CAM').map((r) => r.file)).toEqual(['classes-camera.abs']);
+    expect(pageRows(group!, 'backend')).toMatchObject([{ overview: false }]);
+    expect(pageRows(group!, 'zzz')).toEqual([]);
   });
 });
 
