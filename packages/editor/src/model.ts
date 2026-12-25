@@ -8,6 +8,9 @@ import { pageText } from './page-kinds';
 export const sidecarFile = (file: string) => file.replace(/\.abs$/, '') + '.layout.json';
 export const diagramOf = (sidecar: string) => sidecar.replace(/\.layout\.json$/, '.abs');
 
+/** Deletes the connections one line stands for (ADR-0048), given in the order of the text. Last first: the others that go the same way (`a->b#2`) get a new number when one before them goes. */
+export const deleteConnections = (ids: string[]): EditOp[] => [...ids].reverse().map((id) => ({ op: 'deleteConnection', id }));
+
 export interface ModelState {
   project: Project;
   bundle: ViewerBundle;
