@@ -35,6 +35,8 @@ export interface GraphPort {
 export interface GraphEdge {
   id: string;
   connection: Connection;
+  /** Several connections drawn as one line (ADR-0048): all of them, `connection` stands for the first. */
+  connections?: string[];
   source: GraphNode;
   sourcePort?: string;
   target: GraphNode;
@@ -58,7 +60,8 @@ export function viewIds(diagram: Diagram): string[] {
   return ids;
 }
 
-export function buildViewGraph(diagram: Diagram, viewId: string): ViewGraph {
+/** `grouped`: one line between two boxes, however many connections there are, and one box per outside part (ADR-0048). */
+export function buildViewGraph(diagram: Diagram, viewId: string, grouped = false): ViewGraph {
   const index = new Map<string, GraphNode>();
   const container = viewId ? findElement(diagram.elements, viewId) : undefined;
   if (viewId && !container) throw new Error(`no container \`${viewId}\` in ${diagram.file}`);
@@ -102,6 +105,7 @@ export function buildViewGraph(diagram: Diagram, viewId: string): ViewGraph {
     if (!node) return undefined;
     if (p === ep.path) return ep.port ? { node, port: ep.port } : { node };
     // The end is hidden inside a collapsed block: it attaches to an inferred port.
+    if (grouped) return { node };
     const key = `in:${ep.path}${ep.port ? '.' + ep.port : ''}`;
     return { node, port: key, inferred: { id: key, label: endLabel(diagram, ep), explicit: false, inner: ep.path } };
   };
@@ -109,7 +113,8 @@ export function buildViewGraph(diagram: Diagram, viewId: string): ViewGraph {
     if (end.inferred && !end.node.ports.has(end.inferred.id)) end.node.ports.set(end.inferred.id, end.inferred);
   };
 
-  const stubFor = (ep: Endpoint, isSource: boolean): GraphNode => {
+  const stubFor = (end: Endpoint, isSource: boolean): GraphNode => {
+    const ep = grouped ? { path: outsidePart(end.path, viewId) } : end;
     const key = `stub:${ep.path}${ep.port ? '.' + ep.port : ''}`;
     let stub = stubs.get(key);
     if (!stub) {
@@ -145,7 +150,53 @@ export function buildViewGraph(diagram: Diagram, viewId: string): ViewGraph {
     edges.push(e);
   }
 
-  return { id: viewId, title: container ? container.label : '', roots, edges, ...(diagram.page === 'flowchart' ? { flow: true as const } : {}) };
+  return { id: viewId, title: container ? container.label : '', roots, edges: grouped ? oneLineEach(edges) : edges, ...(diagram.page === 'flowchart' ? { flow: true as const } : {}) };
+}
+
+/** The part an outside end belongs to, seen from this view: the largest one the view is not inside of. */
+function outsidePart(path: string, viewId: string): string {
+  const [a, b] = [path.split('.'), viewId.split('.')];
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  return a.slice(0, i + 1).join('.');
+}
+
+/** One line for the connections between the same two boxes. Ports a module declares stay apart: they are its pins. */
+function oneLineEach(edges: GraphEdge[]): GraphEdge[] {
+  const groups = new Map<string, GraphEdge[]>();
+  for (const e of edges) {
+    const ends = [JSON.stringify([e.source.id, e.sourcePort]), JSON.stringify([e.target.id, e.targetPort])];
+    const key = e.source === e.target ? e.id : ends.sort().join();
+    groups.set(key, [...(groups.get(key) ?? []), e]);
+  }
+  return [...groups.values()].map((all) => {
+    const first = all[0]!;
+    if (all.length === 1) return first;
+    const same = (e: GraphEdge) => e.source === first.source && e.sourcePort === first.sourcePort;
+    const both = all.some((e) => e.connection.direction === 'both');
+    const there = both || all.some((e) => e.connection.direction === 'forward' && same(e));
+    const back = both || all.some((e) => e.connection.direction === 'forward' && !same(e));
+    const named = all.find((e) => e.connection.label)?.connection.label;
+    const { relation: _, ...rest } = first.connection;
+    const line: GraphEdge = {
+      ...first,
+      connections: all.map((e) => e.connection.id),
+      connection: { ...rest, label: named ? `${named} +${all.length - 1}` : `${all.length} connections`, direction: there && back ? 'both' : there || back ? 'forward' : 'none' },
+    };
+    if (there || !back) return line;
+    // The first one says no direction, and the others come back: the line points their way.
+    const { sourcePort, targetPort, ...turned } = line;
+    return { ...turned, source: first.target, target: first.source, ...(targetPort ? { sourcePort: targetPort } : {}), ...(sourcePort ? { targetPort: sourcePort } : {}) };
+  });
+}
+
+/** From here on a page is crowded, when one line between two boxes takes a quarter of its lines away. */
+const CROWDED = 30;
+
+/** Whether a page is easier to read with one line between two boxes. Not where each line says what it means: flowcharts, class and entity diagrams. */
+export function crowded(diagram: Diagram, viewId: string, full: ViewGraph): boolean {
+  if (full.flow || full.edges.length < CROWDED || full.edges.some((e) => e.connection.relation)) return false;
+  return buildViewGraph(diagram, viewId, true).edges.length <= full.edges.length * 0.75;
 }
 
 /** "UART" for a port, otherwise the element's label. */

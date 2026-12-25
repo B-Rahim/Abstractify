@@ -174,6 +174,7 @@ kbd { border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; }
 .node-label { white-space: pre-line; font-weight: 600; font-size: 13px; line-height: 1.2; overflow-wrap: anywhere; }
 .node-sub { font-size: 11px; color: var(--muted); line-height: 1.2; overflow-wrap: anywhere; }
 .block-text { justify-content: flex-start; padding-top: 12px !important; }
+.block-text.under-ports { padding-top: 28px !important; }
 /* A class box (ADR-0026): the name part on top, then rows of fields and methods. */
 :is(.shape-class, .shape-interface, .shape-entity, .shape-link-table) {
   --class-edge: color-mix(in srgb, var(--class-hue) 75%, var(--node-bg));
@@ -251,6 +252,18 @@ kbd { border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; }
   background: var(--bg); color: var(--muted); white-space: pre; text-align: center; transition: opacity 0.15s;
 }
 .edge-label.state-dim { opacity: 0.15; }
+/* One line for several connections (ADR-0048): its label opens the list. */
+.edge-label.several { cursor: pointer; }
+.edge-label.several:hover { color: var(--accent); }
+.line-list { list-style: none; margin: 0; padding: 0; }
+.line-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; padding: 5px 0; }
+.line-list li + li { border-top: 1px solid var(--line); }
+.line-name { font-weight: 600; }
+.line-ends { flex-basis: 100%; color: var(--muted); font-size: 12px; }
+.line-popup {
+  position: absolute; z-index: 20; width: 300px; max-height: 60%; overflow-y: auto; padding: 5px 12px; font-size: 13px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 6px; box-shadow: var(--shadow);
+}
 /* Text by a line's end: a multiplicity such as 0..* (ADR-0026). */
 .edge-end-label { position: absolute; pointer-events: none; font-size: 11px; line-height: 1; color: var(--muted); white-space: nowrap; }
 .edge-end-label.state-dim { opacity: 0.15; }

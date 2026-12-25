@@ -16,6 +16,8 @@ export interface View {
   /** Parents before children, so renderers can draw frames first. */
   nodes: ViewNode[];
   edges: ViewEdge[];
+  /** Drawn with one line between two boxes (ADR-0048). Only in what the viewer gets; the sidecar has `lines`. */
+  grouped?: true;
   /** Loose arrows drawn on the canvas (layout only, not in the DSL). */
   arrows?: Arrow[];
   /** Draw order, once the user changed it: every node id back to front, a container right before its contents (order.ts). */
@@ -111,6 +113,8 @@ export interface ViewEdge {
   id: string;
   /** Model connection this edge draws. */
   connection: string;
+  /** Several connections drawn as this one line (ADR-0048), `connection` first. */
+  connections?: string[];
   source: string;
   sourcePort?: string;
   target: string;

@@ -120,7 +120,7 @@ export async function buildBundle(project: Project, sidecars: Record<string, Sid
     for (const c of d.connections) noteFontSize(c, lineStyle(c)['font-size']);
     const { views, sidecar } = await layoutDiagram(d, sidecars[d.file]);
     outSidecars[d.file] = sidecar;
-    for (const v of views) bundle.views[viewKey(d.file, v.id)] = v;
+    for (const v of views) bundle.views[viewKey(d.file, v.id)] = sidecar.views[v.id]?.lines === 'grouped' ? { ...v, grouped: true } : v;
 
     const home = new Map<string, string>();
     const assignHome = (els: typeof d.elements, view: string) => {

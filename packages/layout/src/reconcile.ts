@@ -709,5 +709,7 @@ function resizedLabel(old: NonNullable<ViewEdge['labelBox']>, now: { width: numb
   }
   const x = near.x <= old.x ? old.x : near.x >= old.x + old.width ? old.x + old.width - now.width : cx - now.width / 2;
   const y = near.y <= old.y ? old.y : near.y >= old.y + old.height ? old.y + old.height - now.height : cy - now.height / 2;
-  return { x: Math.round(x), y: Math.round(y), width: now.width, height: now.height };
+  // Half pixels go up as it grows and down as it shrinks: back at its size, it is back at its place.
+  const whole = (v: number, grows: boolean) => (grows ? Math.round(v) : Math.ceil(v - 0.5));
+  return { x: whole(x, now.width > old.width), y: whole(y, now.height > old.height), width: now.width, height: now.height };
 }

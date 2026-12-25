@@ -198,7 +198,7 @@ async function layoutGraphIn(g: ViewGraph, diagram: string, direction: 'DOWN' | 
     const from = elkIdOf(e.source, e.sourcePort);
     const to = elkIdOf(e.target, e.targetPort);
     const edge: ElkExtendedEdge = { id: e.id, sources: [up ? to : from], targets: [up ? from : to] };
-    if (e.connection.label) edge.labels = [{ text: e.connection.label, ...edgeLabelSize(e.connection) }];
+    if (e.connection.label) edge.labels = [{ text: e.connection.label, ...edgeLabelSize(e.connection), layoutOptions: { 'elk.edgeLabels.inline': 'true' } }];
     (owner ? elkNodes.get(owner.id)! : root).edges!.push(edge);
   }
 
@@ -250,6 +250,7 @@ async function layoutGraphIn(g: ViewGraph, diagram: string, direction: 'DOWN' | 
         direction: ge.connection.direction,
         points: points.map((p) => ({ x: round(p.x), y: round(p.y) })),
       };
+      if (ge.connections) ve.connections = ge.connections;
       if (ge.sourcePort) ve.sourcePort = ge.sourcePort;
       if (ge.targetPort) ve.targetPort = ge.targetPort;
       if (ge.connection.label) {

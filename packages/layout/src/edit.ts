@@ -382,14 +382,17 @@ export function applyIdDeltas(sidecar: Sidecar, idDeltas: Record<string, string 
   const mapEdges = (list: ViewEdge[], ids?: ReadonlySet<string>): ViewEdge[] => {
     const edges: ViewEdge[] = [];
     for (const e of list) {
-      const c = conn(e.connection);
+      // A line for several connections stays while one of them does.
+      const all = e.connections?.map(conn).filter((x): x is string => x !== null);
+      const c = all ? (all[0] ?? null) : conn(e.connection);
       const s = id(e.source);
       const t = id(e.target);
       if (c === null || s === null || t === null || (ids && (!ids.has(s) || !ids.has(t)))) continue;
       const portId = (p: string | undefined) => (p === undefined ? undefined : p.includes(':') ? id(p) : p);
       const sp = portId(e.sourcePort);
       const tp = portId(e.targetPort);
-      edges.push({ ...e, id: conn(e.id) ?? e.id, connection: c, source: s, target: t, ...(sp ? { sourcePort: sp } : {}), ...(tp ? { targetPort: tp } : {}) });
+      const { connections: _, ...rest } = e;
+      edges.push({ ...rest, id: all ? c : conn(e.id) ?? e.id, connection: c, ...(all && all.length > 1 ? { connections: all } : {}), source: s, target: t, ...(sp ? { sourcePort: sp } : {}), ...(tp ? { targetPort: tp } : {}) });
     }
     return edges;
   };
@@ -412,10 +415,7 @@ export function applyIdDeltas(sidecar: Sidecar, idDeltas: Record<string, string 
     return out;
   };
 
-  const views: Record<string, SidecarView> = {};
-  for (const [key, v] of Object.entries(sidecar.views)) {
-    const vid = key === '' ? '' : path(key);
-    if (vid === null) continue;
+  const mapView = (vid: string, v: SidecarView): SidecarView => {
     const nodes = mapNodes(v.view.nodes);
     const ids = new Set(nodes.map((n) => n.id));
     const edges = mapEdges(v.view.edges, ids);
@@ -433,7 +433,12 @@ export function applyIdDeltas(sidecar: Sidecar, idDeltas: Record<string, string 
     const sized = v.sized?.map(id).filter((p): p is string => p !== null && known.has(p));
     const order = v.view.order?.map(id).filter((p): p is string => p !== null && ids.has(p));
     const { order: _, ...rest } = v.view;
-    views[vid] = { hash: v.hash, view: { ...rest, id: vid, nodes, edges, ...(arrows ? { arrows } : {}), ...(order?.length ? { order } : {}) }, ...(pinned?.length ? { pinned } : {}), ...(sized?.length ? { sized } : {}), ...(folds ? { folds } : {}), ...(routes?.length ? { routes } : {}), ...(v.simpler ? { simpler: true as const } : {}) };
+    return { hash: v.hash, view: { ...rest, id: vid, nodes, edges, ...(arrows ? { arrows } : {}), ...(order?.length ? { order } : {}) }, ...(pinned?.length ? { pinned } : {}), ...(sized?.length ? { sized } : {}), ...(folds ? { folds } : {}), ...(routes?.length ? { routes } : {}), ...(v.simpler ? { simpler: v.simpler } : {}), ...(v.lines ? { lines: v.lines } : {}), ...(v.other ? { other: mapView(vid, v.other) } : {}) };
+  };
+  const views: Record<string, SidecarView> = {};
+  for (const [key, v] of Object.entries(sidecar.views)) {
+    const vid = key === '' ? '' : path(key);
+    if (vid !== null) views[vid] = mapView(vid, v);
   }
   return { ...sidecar, views };
 }

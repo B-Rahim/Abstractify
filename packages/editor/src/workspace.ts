@@ -30,6 +30,7 @@ export interface Workspace extends ModelState {
   reorder(file: string, view: string, ids: string[], how: OrderChange): void;
   arrange(file: string, view: string, ids: string[], how: Arrange): void;
   arrangeAll(file: string, view: string): Promise<void>;
+  setLines(file: string, view: string, lines: 'grouped' | 'all'): Promise<void>;
   /** A file's current text (what the DSL panel shows). */
   text(file: string): string | undefined;
   /** The project's DSL files. */
@@ -121,6 +122,7 @@ export function useWorkspace(): { ws?: Workspace; error?: string } {
       reorder: (file, view, ids, how) => m.reorder(file, view, ids, how),
       arrange: (file, view, ids, how) => m.arrange(file, view, ids, how),
       arrangeAll: (file, view) => m.arrangeAll(file, view),
+      setLines: (file, view, lines) => m.setLines(file, view, lines),
       nudge: (file, view, ids, dx, dy) => m.nudge(file, view, ids, dx, dy),
       text: (file) => m.text(file),
       fileNames: () => m.fileNames(),

@@ -52,6 +52,7 @@ export function measureView(g: ViewGraph, diagram: string, prev: View): View | u
   const edges: ViewEdge[] = g.edges.map((e) => {
     const ve: ViewEdge = { id: e.id, connection: e.connection.id, source: e.source.id, target: e.target.id, direction: e.connection.direction, points: [] };
     if (roundLoop(e)) ve.round = true;
+    if (e.connections) ve.connections = e.connections;
     if (e.sourcePort) ve.sourcePort = e.sourcePort;
     if (e.targetPort) ve.targetPort = e.targetPort;
     if (e.connection.label) {
