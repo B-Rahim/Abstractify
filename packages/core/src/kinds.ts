@@ -115,8 +115,9 @@ export interface PaletteItem {
 export const SHAPE_CATEGORIES: readonly { name: string; items: readonly PaletteItem[] }[] = [
   {
     name: 'Basic',
+    // No Person tile (the user's request, 2026-12-25): the Icons have one. The kind stays, for text and for shapes that are one.
     // An icon is dragged from the Icons and Technologies palettes, its picture chosen; listed here for the Kind list.
-    items: [...['rectangle', 'rounded', 'circle', 'oval', 'diamond', 'hexagon', 'cylinder', 'parallelogram', 'document', 'cloud', 'person', 'package', 'queue', 'note', 'text', 'container'].map((kind) => ({ kind })), { kind: 'icon', tile: false as const }],
+    items: [...['rectangle', 'rounded', 'circle', 'oval', 'diamond', 'hexagon', 'cylinder', 'parallelogram', 'document', 'cloud', 'package', 'queue', 'note', 'text', 'container'].map((kind) => ({ kind })), { kind: 'icon', tile: false as const }, { kind: 'person', tile: false as const }],
   },
   {
     // draw.io's Flowchart library, with the names these shapes have there.
