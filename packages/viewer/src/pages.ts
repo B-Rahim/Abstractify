@@ -1,6 +1,7 @@
 import { key, type Place, type ViewerBundle } from './data';
 
 type Page = ViewerBundle['diagrams'][number];
+const name = (d: Page) => d.file.replace(/\.abs$/, '');
 
 /** The view a page opens on: a sequence page opens in its sequence, unless something else stands beside it (ADR-0028). */
 export function pageHome(bundle: ViewerBundle, file: string): string {
@@ -17,7 +18,7 @@ export function shownPlace(bundle: ViewerBundle, p: Place): Place {
   return p.selected && p.selected !== home ? { file: p.file, view: home, selected: p.selected } : { file: p.file, view: home };
 }
 
-/** The pages of one kind: a tab of the exported viewer. */
+/** The pages of one kind: a menu of the exported viewer. */
 export interface PageGroup {
   label: string;
   pages: Page[];
@@ -30,7 +31,6 @@ export interface PageGroup {
 export function pageGroups(diagrams: Page[]): PageGroup[] {
   const groups: PageGroup[] = [];
   const main = diagrams[0];
-  const name = (d: Page) => d.file.replace(/\.abs$/, '');
   for (const [label, kind] of [['Architecture', undefined], ['Flows', 'sequence'], ['Classes', 'class']] as const) {
     const pages = diagrams.filter((d) => d.page === kind);
     if (!pages.length) continue;
@@ -38,4 +38,34 @@ export function pageGroups(diagrams: Page[]): PageGroup[] {
     groups.push({ label, pages });
   }
   return groups.sort((a, b) => Number(b.pages.includes(main!)) - Number(a.pages.includes(main!)));
+}
+
+/** A page in its group's menu. */
+export interface PageRow {
+  file: string;
+  title: string;
+  /** The title without the group's own name in front: `Camera`, for `Classes: camera` in Classes. */
+  label: string;
+  /** `classes-camera` is a detail of `classes`, which is its overview. */
+  detail: boolean;
+  overview: boolean;
+}
+
+/** The rows of a group's menu; with `find`, only the pages whose title holds it, and no levels. */
+export function pageRows(group: PageGroup, find = ''): PageRow[] {
+  const q = find.trim().toLowerCase();
+  const prefix = `${group.label}: `.toLowerCase();
+  const under = (a: Page, b: Page) => a !== b && name(a).startsWith(`${name(b)}-`);
+  return group.pages
+    .filter((d) => d.title.toLowerCase().includes(q))
+    .map((d) => {
+      const rest = d.title.toLowerCase().startsWith(prefix) ? d.title.slice(prefix.length).trim() : '';
+      return {
+        file: d.file,
+        title: d.title,
+        label: rest ? rest[0]!.toUpperCase() + rest.slice(1) : d.title,
+        detail: !q && group.pages.some((o) => under(d, o)),
+        overview: !q && group.pages.some((o) => under(o, d)),
+      };
+    });
 }

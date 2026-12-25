@@ -43,4 +43,8 @@ The left panel remembers what is folded for each kind of page, and starts at its
 
 ## In the exported viewer
 
-The export showed every page in one list; with 22 pages, architecture and class pages were mixed. The kinds are now tabs in its top bar, Architecture, Flows (`page: sequence`) and Classes (`page: class`), and the list holds only the pages of the open tab. The tab of the main page comes first, and an overview comes before its details (`classes` before `classes-camera`). A tab returns to the page last open in it. A project with pages of one kind has no tabs. A sequence page opens in its sequence, as in the editor; if something else stands beside the sequence, it opens on the top level, so that nothing is out of reach.
+The export showed every page in one list; with 22 pages, architecture and class pages were mixed. The kinds are now menus in its top bar, Architecture, Flows (`page: sequence`) and Classes (`page: class`), that drop down as the editor's File, View and Arrange do, with a mark at the open page. The menu of the main page comes first. An overview comes before its details, which are indented under it (`classes`, then `classes-camera`), and a title does not repeat its menu's name (`Classes: camera` is Camera). A menu of more than ten pages has a box to find one. A project with pages of one kind has one menu, Pages.
+
+They were first tabs beside one list (2026-12-25). The user had to click a tab, then look for the list elsewhere; a menu shows its pages where one clicks. A list of all pages, always open at the left, takes room from the diagram, and an export is for reading.
+
+A sequence page opens in its sequence, as in the editor; if something else stands beside the sequence, it opens on the top level, so that nothing is out of reach.

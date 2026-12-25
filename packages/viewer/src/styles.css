@@ -60,12 +60,24 @@ code, kbd { font-family: var(--mono); font-size: 0.88em; }
 }
 .brand { display: flex; align-items: center; gap: 10px; }
 .project { font-weight: 600; white-space: nowrap; }
-.kinds { display: flex; align-self: stretch; gap: 2px; }
-.kind { background: none; border: 0; border-bottom: 2px solid transparent; padding: 3px 8px; color: var(--bar-dim); cursor: pointer; font: inherit; }
-.kind:hover { background: var(--hover); color: var(--bar-ink); }
+.kinds { display: flex; align-self: stretch; margin: -5px 0; }
+.kind { display: flex; align-items: center; gap: 6px; padding: 0 9px; background: none; border: solid transparent; border-width: 2px 0; color: var(--bar-dim); cursor: pointer; font: inherit; }
+.kind:hover, .kind.on { background: var(--hover); color: var(--bar-ink); }
 .kind.current { color: var(--bar-ink); font-weight: 600; border-bottom-color: var(--accent); }
-.kind:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.diagram-pick { height: 26px; background: var(--field); color: var(--bar-ink); border: 1px solid var(--line); border-radius: 3px; padding: 0 6px; font: inherit; }
+.kind:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.kind-arrow { width: 5px; height: 5px; border: solid currentColor; border-width: 0 1.4px 1.4px 0; transform: translateY(-1.5px) rotate(45deg); opacity: 0.75; }
+/* As the editor's menus (.context-menu). */
+.page-menu { position: fixed; z-index: 60; min-width: 200px; max-width: min(340px, calc(100vw - 8px)); max-height: calc(100vh - 60px); overflow-y: auto; padding: 4px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; box-shadow: var(--shadow); font-size: 12px; }
+.page-menu button { display: flex; align-items: center; gap: 6px; width: 100%; height: 24px; padding: 0 10px 0 6px; border: 0; border-radius: 3px; background: none; color: inherit; font: inherit; text-align: left; white-space: nowrap; cursor: pointer; }
+.page-menu button.detail { padding-left: 20px; }
+.page-menu button.overview { font-weight: 600; }
+.page-menu button:is(:hover, :focus) { background: var(--accent); color: var(--accent-ink); outline: none; }
+.page-check { flex: none; width: 12px; color: var(--accent); font-weight: 400; }
+.page-menu button:is(:hover, :focus) .page-check { color: inherit; }
+.page-name { overflow: hidden; text-overflow: ellipsis; }
+.page-menu input { width: 100%; height: 24px; margin-bottom: 4px; padding: 0 7px; border: 1px solid var(--line); border-radius: 3px; background: var(--field); color: inherit; font: inherit; }
+.page-menu input:focus { outline: none; border-color: var(--accent); }
+.page-menu p { margin: 4px 8px; color: var(--muted); }
 .crumbs { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; flex: 1 1 260px; }
 .crumb-wrap { display: inline-flex; align-items: center; }
 .crumb { background: none; border: 0; padding: 3px 6px; border-radius: 3px; color: var(--bar-dim); cursor: pointer; font-size: inherit; }
