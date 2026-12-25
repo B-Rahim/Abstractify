@@ -19,7 +19,8 @@ import { Workspace, type Change } from './workspace.js';
  *   PUT  /api/file     `{ file, text, base, for? }`: write if the file is still at `base`
  *                      (and, for a layout, its diagram text is still at `for.version`);
  *                      409 with the current text otherwise
- *   DELETE /api/file   `{ file, base }`: delete a page (and its layout) if it is still at `base`
+ *   DELETE /api/file   `{ file, base, next? }`: delete a page (and its layout) if it is still at `base`;
+ *                      `next` is the page that takes the main page's place, when that one is deleted
  *   PUT  /api/image    `{ name, data }` (base64): save a picture in `images/`; answers `{ file }`
  *   GET  /api/export   the project as one self-contained viewer page (File > Export as HTML), as `abstractify export` writes it;
  *                      with `?include=project` the project itself is in it too (ADR-0037)
@@ -239,20 +240,22 @@ export async function serve(dir: string | undefined, opts: ServeOptions, io: Out
     }
     if (url.pathname === '/api/file' && req.method === 'DELETE') {
       if (!/^application\/json\b/.test(req.headers['content-type'] ?? '')) return json(res, 415, { error: 'send JSON' });
-      let msg: { file?: unknown; base?: unknown };
+      let msg: { file?: unknown; base?: unknown; next?: unknown };
       try {
         msg = JSON.parse(await readBody(req, 64 * 1024)) as typeof msg;
       } catch {
         return json(res, 400, { error: 'invalid JSON' });
       }
-      if (typeof msg.file !== 'string' || typeof msg.base !== 'string') return json(res, 400, { error: 'expected { file, base }' });
+      if (typeof msg.file !== 'string' || typeof msg.base !== 'string' || (msg.next !== undefined && typeof msg.next !== 'string')) return json(res, 400, { error: 'expected { file, base, next? }' });
       let r: ReturnType<Workspace['remove']>;
       try {
-        r = ws.remove(msg.file, msg.base);
+        r = ws.remove(msg.file, msg.base, msg.next);
       } catch (e) {
         return json(res, 500, { ok: false, error: `could not delete ${msg.file}: ${e instanceof Error ? e.message : String(e)}` });
       }
-      if (r.ok) send(p, { file: msg.file, text: null, version: null, by: String(req.headers['x-abstractify-client'] ?? '') || 'unknown' });
+      const by = String(req.headers['x-abstractify-client'] ?? '') || 'unknown';
+      if (r.ok) send(p, { file: msg.file, text: null, version: null, by });
+      if (r.ok && r.settings) send(p, { file: 'abstractify.yml', ...r.settings, by });
       return json(res, r.ok ? 200 : 'conflict' in r ? 409 : 400, r);
     }
     if (url.pathname === '/api/image' && req.method === 'PUT') {

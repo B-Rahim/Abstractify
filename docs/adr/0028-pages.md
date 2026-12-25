@@ -8,7 +8,7 @@ The user drew sequences by hand and could not get the tidy result the text gives
 
 - **New page** asks for the kind (General, Class diagram, Sequence diagram, with pictures), Blank or Example, and a name. The file is named after the page (`checkout-flow.abs`), next to the main page.
 - **Duplicate** copies the text and the hand-made layout, under "Copy of …".
-- **Delete** asks first and cannot be undone; it deletes the file and its layout. The main page cannot be deleted. The server deletes only the version the editor last saw (`DELETE /api/file { file, base }`), as writes do.
+- **Delete** asks first and cannot be undone; it deletes the file and its layout. **The main page can be deleted too** (2026-12-25; the user expected it, as in draw.io): the next page by file name takes its place, and the server writes that in `abstractify.yml` (`next` in the request), leaving the rest of it as it is. The only page is emptied instead: a blank page takes its place, and Undo brings the old one back. The server deletes only the version the editor last saw (`DELETE /api/file { file, base, next? }`), as writes do.
 
 **The type is written in the file**, next to the title, so text and canvas agree and an agent can make one:
 

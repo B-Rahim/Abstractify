@@ -2,6 +2,7 @@ import { applyEdits, buildProject, copyElements, throughPorts, type Connection, 
 import { addArrow, applyIdDeltas, arrangeMoves, type Arrange, buildBundle, followText, mergeLayouts, nothingLost, type Lost, moveArrow, moveNodes, removeArrows, reorderNodes, resizeNode, setAnchor, setBends, type OrderChange, setArrowEnd, setArrowLook, upgradeSidecar, type Anchor, type ArrowEnd, type ArrowLook, type NodeMove, type Sidecar, type View, type ViewerBundle } from '@abstractify/layout';
 import type { Change, LayoutFor, Snapshot, WriteResult } from './api';
 import { mergeTexts } from './merge';
+import { pageText } from './page-kinds';
 
 /** Layout sidecar of a diagram file: `system.abs` → `system.layout.json` (as the CLI names it). */
 export const sidecarFile = (file: string) => file.replace(/\.abs$/, '') + '.layout.json';
@@ -115,8 +116,8 @@ function applyPlacement(sc: Sidecar, p: Placement): Sidecar | undefined {
 
 export interface Io {
   write(file: string, text: string, base: string | null, layoutFor?: LayoutFor): Promise<WriteResult>;
-  /** Deletes a page and its layout (pages bar). */
-  remove?(file: string, base: string): Promise<WriteResult>;
+  /** Deletes a page and its layout (pages bar); `next` takes its place as the main page. */
+  remove?(file: string, base: string, next?: string): Promise<WriteResult>;
 }
 
 /**
@@ -724,14 +725,32 @@ export class EditorModel {
     return true;
   }
 
-  /** Deletes a page and its layout on the server; the editor follows once it is gone. */
+  /**
+   * Deletes a page and its layout on the server; the editor follows once it is
+   * gone. When it is the main page, the next one takes its place. The only page
+   * is emptied instead (draw.io puts a blank one in its place), which Undo takes back.
+   */
   async removePage(file: string): Promise<WriteResult> {
     this.flushTyping();
-    await this.queue; // its saves first: deleting against an old version would be refused
+    await this.flush(); // the saves first: deleting against an old version would be refused
+    const project = this.last?.project;
+    const next = project?.diagrams.map((d) => d.file).filter((f) => f !== file).sort()[0];
+    if (project && next === undefined) {
+      const text = pageText('general', 'Page', false);
+      if (this.files.get(file) !== text) {
+        this.record(file, 'deleting the page');
+        this.settled(file);
+        this.putText(file, text, undefined);
+        await this.rebuild('deleted the page: a blank one takes its place');
+      }
+      return { ok: true, version: this.versions[file] ?? '' };
+    }
+    const main = project?.root === file;
     const base = this.versions[file];
     if (!this.io.remove || base === undefined) return { ok: false, error: `${file} is not saved yet` };
-    const r = await this.io.remove(file, base);
+    const r = await this.io.remove(file, base, main ? next : undefined);
     if (r.ok) {
+      if (main) this.snap = { ...this.snap, project: { ...this.snap.project, root: next! } };
       this.forget(file);
       this.files.delete(file);
       delete this.versions[file];

@@ -1,7 +1,7 @@
 import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
-import { parse as parseYaml } from 'yaml';
-import { buildProject, type SourceFile } from './build.js';
+import { isScalar, parse as parseYaml, parseDocument } from 'yaml';
+import { buildProject, normalizePath, type SourceFile } from './build.js';
 import type { Project } from './model.js';
 
 export interface ProjectConfig {
@@ -19,6 +19,19 @@ export function readConfig(dir: string): ProjectConfig {
     libraries: Array.isArray(raw.libraries) ? raw.libraries.map(String) : [],
   };
 }
+
+/** The text of `abstractify.yml` with another main page; the rest, comments included, stays as written. */
+export function withRoot(yml: string, root: string): string {
+  const doc = parseDocument(yml);
+  if (doc.errors.length) throw doc.errors[0]!;
+  const now = doc.get('root', true);
+  if (isScalar(now) && typeof now.value === 'string' && now.range) return yml.slice(0, now.range[0]) + JSON.stringify(root) + yml.slice(now.range[1]);
+  doc.set('root', root);
+  return doc.toString();
+}
+
+/** Whether `file` is the main page the settings name (`./main.abs` is `main.abs`). */
+export const isRoot = (config: Pick<ProjectConfig, 'root'>, file: string): boolean => normalizePath(config.root) === normalizePath(file);
 
 /** Every `.abs` file under `dir`, with paths relative to it (forward slashes). */
 export function readSources(dir: string): SourceFile[] {

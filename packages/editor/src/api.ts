@@ -119,12 +119,12 @@ export async function exportHtml(include: boolean): Promise<{ ok: true; html: st
 /** Where the editor shows a picture of the project from: this server. */
 export const imageUrl = (path: string) => `/api/image?file=${encodeURIComponent(path)}&project=${projectId()}&token=${encodeURIComponent(token())}`;
 
-/** Deletes a page (and its layout) if it is still at `base`. */
-export async function removeFile(file: string, base: string): Promise<WriteResult> {
+/** Deletes a page (and its layout) if it is still at `base`; `next` takes its place as the main page. */
+export async function removeFile(file: string, base: string, next?: string): Promise<WriteResult> {
   const res = await fetch('/api/file', {
     method: 'DELETE',
     headers: headers(true),
-    body: JSON.stringify({ file, base }),
+    body: JSON.stringify({ file, base, ...(next === undefined ? {} : { next }) }),
   });
   try {
     return (await res.json()) as WriteResult;

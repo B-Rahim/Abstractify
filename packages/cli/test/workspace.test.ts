@@ -39,7 +39,7 @@ describe('workspace', () => {
     expect(readFileSync(join(dir, 'main.abs'), 'utf8')).toBe('a = rectangle\nb = rectangle\n');
   });
 
-  it('deletes a page with its layout, never the main page, and only at the version seen (pages)', () => {
+  it('deletes a page with its layout, the main page only when another takes its place, and only at the version seen (pages)', () => {
     const dir = project({ 'abstractify.yml': YML, 'main.abs': 'a = rectangle\n', 'flow.abs': 'b = rectangle\n', 'flow.layout.json': '{}' });
     const ws = new Workspace(dir);
     const v = ws.snapshot().versions;
@@ -50,6 +50,40 @@ describe('workspace', () => {
     expect(ws.remove('flow.abs', v['flow.abs']!).ok).toBe(true);
     expect(existsSync(join(dir, 'flow.abs'))).toBe(false);
     expect(existsSync(join(dir, 'flow.layout.json'))).toBe(false);
+  });
+
+  it('deletes the main page when another page takes its place, and changes only that in the settings', () => {
+    const dir = project({ 'abstractify.yml': '# ours\nname: t\nroot: ./main.abs # first\nlibraries: [hw]\n', 'main.abs': 'a = rectangle\n', 'main.layout.json': '{}', 'flow.abs': 'b = rectangle\n' });
+    const ws = new Workspace(dir);
+    const v = ws.snapshot().versions['main.abs']!;
+    const yml = () => readFileSync(join(dir, 'abstractify.yml'), 'utf8');
+    for (const next of [undefined, 'main.abs', './main.abs', 'none.abs', '../x.abs', 'main.layout.json']) expect(ws.remove('main.abs', v, next).ok).toBe(false);
+    expect(ws.remove('main.abs', 'stale', 'flow.abs')).toMatchObject({ conflict: true });
+    expect(yml()).toContain('./main.abs');
+    const text = '# ours\nname: t\nroot: "flow.abs" # first\nlibraries: [hw]\n';
+    expect(ws.remove('main.abs', v, 'flow.abs')).toEqual({ ok: true, version: '', settings: { text, version: versionOf(text) } });
+    expect(yml()).toBe(text);
+    expect(existsSync(join(dir, 'main.abs'))).toBe(false);
+    expect(existsSync(join(dir, 'main.layout.json'))).toBe(false);
+    expect(ws.snapshot().project.root).toBe('flow.abs');
+  });
+
+  it('names the new main page also without settings, and leaves broken settings alone', () => {
+    const files = { 'main.abs': 'a = rectangle\n', 'flow.abs': 'b = rectangle\n' };
+    const bare = project(files);
+    const ws = new Workspace(bare);
+    expect(ws.remove('main.abs', ws.snapshot().versions['main.abs']!, 'flow.abs').ok).toBe(true);
+    expect(ws.snapshot().project.root).toBe('flow.abs');
+    for (const yml of ['name: t\n', 'name: t\nroot:\n']) {
+      const w = new Workspace(project({ ...files, 'abstractify.yml': yml }));
+      expect(w.remove('main.abs', w.snapshot().versions['main.abs']!, 'flow.abs').ok).toBe(true);
+      expect(w.snapshot().project).toMatchObject({ name: 't', root: 'flow.abs' });
+    }
+    const dir = project({ ...files, 'abstractify.yml': 'root: [\n' });
+    const w = new Workspace(dir);
+    expect(w.remove('main.abs', w.snapshot().versions['main.abs']!, 'flow.abs')).toMatchObject({ ok: false, error: expect.stringContaining('abstractify.yml has an error') });
+    expect(existsSync(join(dir, 'main.abs'))).toBe(true);
+    expect(readFileSync(join(dir, 'abstractify.yml'), 'utf8')).toBe('root: [\n');
   });
 
   it('creates a new file only when told it does not exist yet', () => {
