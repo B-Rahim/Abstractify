@@ -195,6 +195,15 @@
 .quick-left { right: calc(100% + var(--start)); justify-items: start; }
 .quick-top { bottom: calc(100% + var(--start)); align-items: start; }
 .quick-bottom { top: calc(100% + var(--start)); align-items: end; }
+/* The buttons under a class: past the round handles, in screen pixels (Canvas.tsx scales them back). The arrow that points down goes below them. */
+.quick-arrows.class-bar { transform-origin: 0 0; padding-top: 12px; }
+.quick-arrows.class-bar.marks-out { padding-top: 20px; }
+.editing.tool-select:not(.aiming) .class-bar { display: flex; gap: 4px; }
+.editing .react-flow:has(.class-row-input, .react-flow__node.dragging) .class-bar { display: none !important; }
+.class-bar button { height: 22px; padding: 0 8px; border: 1px solid var(--accent); border-radius: 3px; background: var(--node-bg); color: var(--accent); font: 600 11.5px/20px var(--font); cursor: pointer; white-space: nowrap; pointer-events: auto; }
+.class-bar button:hover { background: var(--accent); color: var(--accent-ink); }
+.over-bar > .quick-bottom { --start: calc(38px / var(--qz, 1)); --long: var(--size); }
+.over-bar.marks-out > .quick-bottom { --start: calc(46px / var(--qz, 1)); }
 
 /* Smart guides while dragging. */
 .snap-guides line { stroke: var(--mark); stroke-dasharray: none; }
