@@ -2,7 +2,7 @@ import type { AstNode } from 'langium';
 import * as ast from './generated/ast.js';
 import { didYouMean, type Diagnostic, type SourceSpan } from './diagnostics.js';
 import { CONNECTION_KEYS, coreKinds, ELEMENT_KEYS, FRAGMENT_KINDS, KIND_KEYS, MESSAGE_KINDS, NOTE_SIDES, PAGE_TYPES, PORT_KEYS, STYLE_KEYS, type PageType } from './kinds.js';
-import { CLASS_SHAPES, RELATIONS } from './members.js';
+import { CLASS_SHAPES, ENTITY_SHAPES, parseColumn, RELATIONS } from './members.js';
 import { walkElements, type AttrValue, type Connection, type Diagram, type Element, type Endpoint, type KindInfo, type Port, type Project, type StyleMap } from './model.js';
 import { parseFile, spanOf, type ParsedFile } from './parse.js';
 
@@ -52,6 +52,9 @@ interface PendingConnection {
 export function buildProject(input: ProjectInput): Project {
   return new Builder({ ...input, root: normalizePath(input.root) }).build();
 }
+
+/** A table's name to compare: `Order lines`, `order_line` and `OrderLine` are the same. */
+const tableName = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '').replace(/s$/, '');
 
 /** Shapes other than a decision that a flow leaves by several ways: a fork, and draw.io's junctions. */
 const SPLITS: ReadonlySet<string> = new Set(['bar', 'or', 'sum', 'switch', 'sort', 'collate']);
@@ -199,6 +202,7 @@ class Builder {
     const connections = this.resolveConnections(pending);
     const diagram: Diagram = { file: pf.file, title: title || pf.file.replace(/\.abs$/, ''), elements: root.children, connections, tagStyles, ...(page ? { page } : {}) };
     const defs = this.buildDefinitions(pf, new Set(root.children.map((e) => e.id)));
+    this.checkEntities(diagram);
     if (page === 'flowchart') this.checkFlowchart(diagram);
     else {
       const lane = diagram.elements.find((e) => e.kind === 'lane');
@@ -225,6 +229,26 @@ class Builder {
         for (const c of out) if (!c.label) this.warn(c.span, 'unlabelled-answer', `this way out of the decision \`${el.id}\` has no label`, `Say which answer it is: \`${c.from.path} -> ${c.to.path} "yes"\`.`);
       } else if (!SPLITS.has(el.shape)) {
         this.warn(el.span, 'split-without-decision', `\`${el.id}\` has ${out.length} ways out but is not a decision`, 'Put a `diamond` with the question after it and label each answer, or a `bar` when all of them happen at once.');
+      }
+    }
+  }
+
+  /**
+   * A foreign key says that a line belongs there (ADR-0044). The table it
+   * points to is known when it is named after it (`customer_id`); any other
+   * needs a line to some table.
+   */
+  private checkEntities(d: Diagram): void {
+    const tables = [...walkElements(d.elements)].filter((e) => ENTITY_SHAPES.has(e.shape));
+    const linked = (a: string, b?: string) => d.connections.some((c) => (c.from.path === a && (b === undefined || c.to.path === b)) || (c.to.path === a && (b === undefined || c.from.path === b)));
+    for (const el of tables) {
+      for (const f of (el.fields ?? []).map(parseColumn)) {
+        if (!f.keys?.includes('FK')) continue;
+        const named = tableName(f.name.replace(/_?id$/i, ''));
+        const to = named ? tables.find((t) => tableName(t.id) === named || tableName(t.label) === named) : undefined;
+        if (linked(el.path, to?.path)) continue;
+        const from = to?.path ?? 'the_other_table';
+        this.warn(el.span, 'foreign-key-without-line', `\`${el.id}\` has the foreign key \`${f.name}\` but no line to ${to ? `\`${to.path}\`` : 'another table'}`, `Draw it from the one to the many: \`${from} -> ${el.path} { relation: one-to-many }\`.`);
       }
     }
   }
@@ -411,8 +435,10 @@ class Builder {
             this.error(
               this.span(pf, a),
               'invalid-value',
-              `unknown relation \`${String(typeof v === 'object' ? '' : v)}\`.${didYouMean(String(v), RELATIONS)}`,
-              `Relations: ${RELATIONS.join(', ')}. Write it without quotes, e.g. \`relation: composition\`.`,
+              `unknown relation \`${String(typeof v === 'object' ? '' : v)}\`.${v === 'many-to-one' ? '' : didYouMean(String(v), RELATIONS)}`,
+              v === 'many-to-one'
+                ? 'Turn the line around: write it from the one to the many, with `relation: one-to-many`.'
+                : `Relations: ${RELATIONS.join(', ')}. Write it without quotes, e.g. \`relation: composition\`.`,
             );
           break;
         }
@@ -496,6 +522,10 @@ class Builder {
         case 'methods': {
           if (!CLASS_SHAPES.has(el.shape)) {
             this.error(this.span(pf, a), 'invalid-attribute', `\`${a.key}\` is drawn only on a class box, and \`${el.id}\` is a ${el.shape}`, `Use a class-like kind (${[...CLASS_SHAPES].join(', ')}), or put the text in \`description\`.`);
+            break;
+          }
+          if (a.key === 'methods' && ENTITY_SHAPES.has(el.shape)) {
+            this.error(this.span(pf, a), 'invalid-attribute', `\`${el.id}\` is a table, which has only \`fields\``, 'Use a `class` for something with methods.');
             break;
           }
           const v = this.value(a.value);

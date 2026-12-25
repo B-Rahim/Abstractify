@@ -32,7 +32,7 @@ import { GRID, linksOf, snapBox, snapResize, type Box, type Gap, type Guide, typ
 import { dropParent, key, type Anchor, type Arrow, type ConnectionInfo, type ElementInfo, type View, type ViewNode, type ViewerBundle } from './data';
 import { blockColors, shapeColors } from './shape-look';
 import { touchShapes } from './touch';
-import { CLASS_ICONS, classType, farSize, shownBox } from './class-look';
+import { CLASS_ICONS, classType, farSize, isTable, looseHeads, shownBox } from './class-look';
 import { FRAME_RADIUS, labelInsets, ShapeOutline, SILENT_SHAPES } from './shapes';
 import { IconGlyph, ImageGlyph, imageSrc, isImagePath } from './icons';
 
@@ -93,7 +93,7 @@ export interface CanvasEditing {
   /** Picture files dragged in from the computer (draw.io): each becomes an Icon showing it. */
   dropFiles?(files: File[], at: { x: number; y: number }, parent: string): void;
   /** A loose arrow was dropped from the library (drag data `application/x-abstractify-arrow`), starting here. */
-  dropArrow(at: { x: number; y: number }): void;
+  dropArrow(at: { x: number; y: number }, relation?: string): void;
   /** An end of a loose arrow was dragged: onto a node (at a connection point, or floating), or to a point. */
   moveArrowEnd(arrowId: string, end: 'source' | 'target', to: DropTarget | { x: number; y: number }): void;
   /** A loose arrow was dragged by its line. */
@@ -815,7 +815,9 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
           if (editing && e.dataTransfer.types.includes(ARROW_MIME)) {
             e.preventDefault();
             const at = pointer(e);
-            return editing.dropArrow({ x: Math.round(at.x), y: Math.round(at.y) });
+            // A palette's line may bring its meaning (`one-to-many`).
+            const line = e.dataTransfer.getData(ARROW_MIME);
+            return editing.dropArrow({ x: Math.round(at.x), y: Math.round(at.y) }, line === 'arrow' ? undefined : line);
           }
           const files = [...e.dataTransfer.files].filter((f) => f.type.startsWith('image/'));
           if (editing?.dropFiles && files.length) {
@@ -1010,7 +1012,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
             // In a class box, below its name: a new field or method in the part under the pointer.
             const { node, info } = n.data as NodeData;
             const y = pointer(e).y - node.y;
-            if (editing?.requestRow && info?.classBox && y > classRowsFrom(info.classBox)) return editing.requestRow(n.id, y < info.classBox.divider || (!info.classBox.fields.length && !info.classBox.methods.length) ? 'fields' : 'methods');
+            if (editing?.requestRow && info?.classBox && y > classRowsFrom(info.classBox)) return editing.requestRow(n.id, isTable(info.shape) || y < info.classBox.divider || (!info.classBox.fields.length && !info.classBox.methods.length) ? 'fields' : 'methods');
             editing?.startRename(n.id);
           }
         }}
@@ -1025,7 +1027,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
         {editing && <ToolBar tool={tool} onTool={setTool} grid={grid} onGrid={toggleGrid} onFit={() => ((userMoved.current = false), fitAll())} extra={tools} />}
         {onStatus && <StatusReport onStatus={onStatus} grid={grid} wrap={wrap} />}
         {(hints.guides.length > 0 || hints.gaps.length > 0) && <Guides guides={hints.guides} gaps={hints.gaps} />}
-        {selecting && !view.sequence && editing && <QuickArrows editing={editing} chosen={chosen.size === 1 ? [...chosen][0] : undefined} isClass={(id) => nodes.some((n) => n.id === id && n.data.node.role !== 'stub' && !!n.data.info?.classBox)} />}
+        {selecting && !view.sequence && editing && <QuickArrows editing={editing} chosen={chosen.size === 1 ? [...chosen][0] : undefined} isClass={(id) => nodes.some((n) => n.id === id && n.data.node.role !== 'stub' && !!n.data.info?.classBox)} hasMethods={(id) => !nodes.some((n) => n.id === id && isTable(n.data.info?.shape))} />}
         {/* Stays mounted while an end is dragged: the handle holds the pointer capture. */}
         {view.sequence && editing?.sequence && <SequenceTools view={view} tools={editing.sequence} pointer={pointer} selectEdge={editing.selectEdge} menu={editing.contextMenu} startLabel={editing.startLabel} />}
         {editing?.labeling && <LineLabel key={editing.labeling} view={shown} editing={editing} />}
@@ -1409,6 +1411,7 @@ export function NodeBody({ id, data, width: liveW, height: liveH }: NodeProps<No
       {box && (
         <ClassRows
           box={box}
+          table={isTable(shape)}
           nodeId={node.id}
           look={look}
           edit={canEdit ? editing?.editRows : undefined}
@@ -1443,8 +1446,10 @@ export function NodeBody({ id, data, width: liveW, height: liveH }: NodeProps<No
  * next one (StarUML's Quick Edit, Visual Paradigm), an empty row is removed,
  * Alt+Up/Down moves it, Escape cancels. New rows: `ClassBar`.
  */
-function ClassRows({ box, nodeId, look, edit, request }: {
+function ClassRows({ box, table, nodeId, look, edit, request }: {
   box: NonNullable<ElementInfo['classBox']>;
+  /** A table of an entity diagram: its rows have key marks, and no visibility. */
+  table: boolean;
   nodeId: string;
   /** How the class's text looks: the rows take its font and colour. Italic and underline stay the name's, as on a row they mean abstract and static. */
   look: React.CSSProperties;
@@ -1493,7 +1498,12 @@ function ClassRows({ box, nodeId, look, edit, request }: {
           title={edit ? `${m.text}: double-click to edit` : m.text}
           onDoubleClick={edit ? (e) => (e.stopPropagation(), setAt({ part, index: i, fresh: false })) : undefined}
         >
-          <span className="class-vis" style={own}>{m.visibility ?? ''}</span>
+          {!table && <span className="class-vis" style={own}>{m.visibility ?? ''}</span>}
+          {!!box.keys && (
+            <span className="class-keys" style={{ width: box.keys }}>
+              {m.keys?.map((k) => <b key={k}>{k}</b>)}
+            </span>
+          )}
           <span className="class-name">{m.name}</span>
           {m.type && <span className="class-type" style={own}>{m.type}</span>}
         </div>
@@ -1503,7 +1513,7 @@ function ClassRows({ box, nodeId, look, edit, request }: {
     <div className="class-rows" style={{ color: look.color, fontFamily: look.fontFamily, ...(box.row !== 18 ? { fontSize: box.row / 1.5, lineHeight: `${box.row}px` } : {}) }}>
       {rows('fields')}
       {rows('methods')}
-      {at?.fresh && <RowBox key={`new-${at.part}-${at.index}`} top={top(at.part) + at.index * box.row} height={box.row} initial="" placeholder={at.part === 'fields' ? '-name: Type' : '+name(): Type'} onDone={save} />}
+      {at?.fresh && <RowBox key={`new-${at.part}-${at.index}`} top={top(at.part) + at.index * box.row} height={box.row} initial="" placeholder={table ? 'name: type FK' : at.part === 'fields' ? '-name: Type' : '+name(): Type'} onDone={save} />}
     </div>
   );
 }
@@ -1553,7 +1563,7 @@ function QuickAnchor({ side }: { side: Anchor['side'] }) {
  * above everything, so no shape or line covers them, and the shape itself stays
  * where it is in the draw order: hovering never brings it to the front.
  */
-function QuickArrows({ editing, chosen, isClass }: { editing: CanvasEditing; /** The one selected shape. */ chosen: string | undefined; isClass: (id: string) => boolean }) {
+function QuickArrows({ editing, chosen, isClass, hasMethods }: { editing: CanvasEditing; /** The one selected shape. */ chosen: string | undefined; isClass: (id: string) => boolean; hasMethods: (id: string) => boolean }) {
   const here = useRef<HTMLSpanElement>(null);
   // The same size on screen at any zoom (draw.io): small enough to miss at low zoom otherwise, and clear of the resize line.
   const { zoom } = useViewport();
@@ -1583,7 +1593,7 @@ function QuickArrows({ editing, chosen, isClass }: { editing: CanvasEditing; /**
   const adding = editing.requestRow && (id && isClass(id) && (id === chosen || zoom >= FAR) ? id : chosen && isClass(chosen) ? chosen : undefined);
   const bar = adding && (
     <ViewportPortal>
-      <ClassBar id={adding} zoom={zoom} onAdd={(part) => editing.requestRow!(adding, part)} />
+      <ClassBar id={adding} zoom={zoom} methods={hasMethods(adding)} onAdd={(part) => editing.requestRow!(adding, part)} />
     </ViewportPortal>
   );
   if (!id || !node) return <>{mark}{bar}</>;
@@ -1638,7 +1648,7 @@ function QuickArrows({ editing, chosen, isClass }: { editing: CanvasEditing; /**
  * screen at any zoom. It counts as a quick arrow for the pointer: going to it
  * does not leave the class.
  */
-function ClassBar({ id, zoom, onAdd }: { id: string; zoom: number; onAdd: (part: 'fields' | 'methods') => void }) {
+function ClassBar({ id, zoom, methods, onAdd }: { id: string; zoom: number; /** A table has none. */ methods: boolean; onAdd: (part: 'fields' | 'methods') => void }) {
   const node = useInternalNode<Node<NodeData>>(id);
   if (!node) return null;
   const { x, y } = node.internals.positionAbsolute;
@@ -1649,9 +1659,11 @@ function ClassBar({ id, zoom, onAdd }: { id: string; zoom: number; onAdd: (part:
       <button title="Add a field (Ctrl+Enter)" onClick={(e) => (e.stopPropagation(), onAdd('fields'))}>
         + Field
       </button>
-      <button title="Add a method (Ctrl+Shift+Enter)" onClick={(e) => (e.stopPropagation(), onAdd('methods'))}>
-        + Method
-      </button>
+      {methods && (
+        <button title="Add a method (Ctrl+Shift+Enter)" onClick={(e) => (e.stopPropagation(), onAdd('methods'))}>
+          + Method
+        </button>
+      )}
     </div>
   );
 }
@@ -2111,11 +2123,12 @@ function Arrows({ arrows, editing, rewire, start, pointer }: { arrows: Arrow[]; 
             ...(st['stroke-dash'] !== undefined && Number(st['stroke-dash']) > 0 ? { strokeDasharray: `${Number(st['stroke-dash'])} ${Number(st['stroke-dash'])}` } : {}),
             ...(st.opacity !== undefined ? { opacity: Number(st.opacity) } : {}),
           };
-          const dir = a.direction ?? 'forward';
+          const heads = looseHeads(a.direction ?? 'forward', a.relation);
+          const headOf = (h: string) => `url(#abs-${h === 'arrow' ? 'arrowhead' : `head-${h}`})`;
           const { color, ...words } = lineLabelLook(st);
           return (
             <g key={a.id} className={`abs-arrow${on ? ' selected' : ''}`} data-arrow={a.id}>
-              <line className="arrow-line" x1={p.x} y1={p.y} x2={q.x} y2={q.y} style={line} {...(dir !== 'none' ? { markerEnd: 'url(#abs-arrowhead)' } : {})} {...(dir === 'both' ? { markerStart: 'url(#abs-arrowhead)' } : {})} />
+              <line className="arrow-line" x1={p.x} y1={p.y} x2={q.x} y2={q.y} style={line} {...(heads.target !== 'none' ? { markerEnd: headOf(heads.target) } : {})} {...(heads.source !== 'none' ? { markerStart: headOf(heads.source) } : {})} />
               {on && <SelectedLine path={`M${p.x},${p.y} L${q.x},${q.y}`} />}
               {a.label && editing?.labeling !== a.id && (
                 <text className="arrow-label" style={{ ...words, ...(color ? { fill: color } : {}) }} x={(p.x + q.x) / 2} y={(p.y + q.y) / 2 - 6} textAnchor="middle">
@@ -2509,6 +2522,7 @@ export function SequenceFrame({ frame: f, info, selected, onSelect, onMenu }: { 
 
 /** The heads a line can have besides the classic closed arrow (ADR-0026). Each takes the line's colour. */
 function HeadMarkers() {
+  const foot = { fill: 'none', stroke: 'context-stroke', strokeWidth: 1.8 };
   const m = (id: string, body: React.ReactNode, size = 16) => (
     <marker id={`abs-head-${id}`} viewBox="0 0 20 20" refX="19" refY="10" markerWidth={size} markerHeight={size} markerUnits="userSpaceOnUse" orient="auto-start-reverse">
       {body}
@@ -2521,6 +2535,12 @@ function HeadMarkers() {
         {m('triangle', <path d="M2,2 L19,10 L2,18 z" style={{ fill: 'var(--bg)' }} stroke="context-stroke" strokeWidth="1.5" />, 18)}
         {m('diamond', <path d="M1,10 L10,4.5 L19,10 L10,15.5 z" style={{ fill: 'var(--bg)' }} stroke="context-stroke" strokeWidth="1.5" />, 22)}
         {m('filled-diamond', <path d="M1,10 L10,4.5 L19,10 L10,15.5 z" fill="context-stroke" stroke="context-stroke" strokeWidth="1.5" />, 22)}
+        {/* Crow's feet (ADR-0044): the toes on the table's edge, the mark of "none" or "one" behind them. */}
+        {m('crowfoot', <path d="M4,10 L19,3 M4,10 L19,17 M4,10 H19" {...foot} />)}
+        {m('cf-one-required', <path d="M9,4 V16 M14,4 V16" {...foot} />)}
+        {m('cf-one', <><circle cx="6" cy="10" r="4" style={{ fill: 'var(--bg)' }} stroke="context-stroke" strokeWidth="1.8" /><path d="M14,4 V16" {...foot} /></>)}
+        {m('cf-many', <><circle cx="4.5" cy="10" r="3.5" style={{ fill: 'var(--bg)' }} stroke="context-stroke" strokeWidth="1.8" /><path d="M8,10 L19,3 M8,10 L19,17" {...foot} /></>)}
+        {m('cf-many-required', <path d="M6,4 V16 M7,10 L19,3 M7,10 L19,17" {...foot} />)}
       </defs>
     </svg>
   );

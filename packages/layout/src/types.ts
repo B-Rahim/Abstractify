@@ -161,6 +161,8 @@ export interface Arrow {
   label?: string;
   /** Arrowheads: at the target (default), at both ends, or none. */
   direction?: 'forward' | 'both' | 'none';
+  /** What it will mean once it connects two tables, and so its heads (ADR-0044). */
+  relation?: string;
   /** Line style, with the DSL's keys: `stroke`, `stroke-width`, `stroke-dash`, `opacity`. */
   style?: Record<string, string | number | boolean>;
 }

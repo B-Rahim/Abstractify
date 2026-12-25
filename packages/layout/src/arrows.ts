@@ -66,12 +66,12 @@ function withArrows(sidecar: Sidecar, viewId: string, f: (arrows: Arrow[]) => Ar
 }
 
 /** Adds a loose arrow; returns the sidecar and the new arrow's id. */
-export function addArrow(sidecar: Sidecar, viewId: string, source: ArrowEnd, target: ArrowEnd): { sidecar: Sidecar; id: string } {
+export function addArrow(sidecar: Sidecar, viewId: string, source: ArrowEnd, target: ArrowEnd, relation?: string): { sidecar: Sidecar; id: string } {
   const taken = new Set((sidecar.views[viewId]?.view.arrows ?? []).map((a) => a.id));
   let n = taken.size + 1;
   while (taken.has(`arrow-${n}`)) n++;
   const id = `arrow-${n}`;
-  return { sidecar: withArrows(sidecar, viewId, (as) => [...as, { id, source, target }]), id };
+  return { sidecar: withArrows(sidecar, viewId, (as) => [...as, { id, source, target, ...(relation ? { relation } : {}) }]), id };
 }
 
 /** Moves one end of an arrow: to a point, or onto a node. */
@@ -96,6 +96,8 @@ export function setArrowLook(sidecar: Sidecar, viewId: string, id: string, look:
         else delete out.label;
       }
       if ('direction' in look) {
+        // Plain heads again: what it would mean between two tables goes with its own heads.
+        delete out.relation;
         if (look.direction && look.direction !== 'forward') out.direction = look.direction;
         else delete out.direction;
       }

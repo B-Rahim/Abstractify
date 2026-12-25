@@ -1,6 +1,6 @@
 import type { Connection, Diagnostic, EditOp, Element, Endpoint, Project, ThroughPorts } from '@abstractify/core';
-import { CLASS_SHAPES, findElement, NEW_PORT, RELATIONS, withDefinitions } from '@abstractify/core';
-import { RelationGlyph, relationLabel } from './relations';
+import { CLASS_RELATIONS, CLASS_SHAPES, ENTITY_SHAPES, findElement, NEW_PORT, withDefinitions } from '@abstractify/core';
+import { RelationGlyph, relationLabel, TABLE_CHOICES } from './relations';
 import type { ElementInfo } from '@abstractify/viewer/data';
 import type { Arrange, OrderChange } from '@abstractify/layout';
 import { Details, Search } from '@abstractify/viewer/app';
@@ -15,10 +15,10 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { BottomPanel, type PanelTab } from './BottomPanel';
 import { definitionOf as moduleView, insideOf, levelsTo, openedFrom, type Level } from './levels';
 import { ConfirmDialog, NewPageDialog, PagesBar, type PageTab } from './Pages';
-import { copyTitle, pageFile, pageText, retitle, type PageKind } from './page-kinds';
+import { copyTitle, PAGE_NAMES, pageFile, pageText, retitle, type PageKind } from './page-kinds';
 import type { TextFocus } from './DslEditor';
 import { clipOf, pasteMoves, type Clip } from './clipboard';
-import { childIds, dragOf, dropParent, kindChoices, matchKinds, moduleName, flowSpot, laneSpot, nextAnswer, ownPalette, pagePalettes, parentOf, pickerStep, quickSpot, readDrag, shapeChoices, slug, uniqueId, type KindChoice } from './edits';
+import { childIds, dragOf, dropParent, firstRows, kindChoices, matchKinds, moduleName, flowSpot, laneSpot, nextAnswer, ownPalette, pagePalettes, parentOf, pickerStep, quickSpot, readDrag, shapeChoices, slug, uniqueId, type KindChoice } from './edits';
 import { ContextMenu, type MenuItem } from './ContextMenu';
 import { IconPalette } from './IconPalette';
 import { exportHtml, imageUrl, uploadImage } from './api';
@@ -281,7 +281,7 @@ export function App({ ws }: { ws: Workspace }) {
       // Lanes stand beside each other: one dropped on another goes next to it (ADR-0041).
       if (kind === 'lane' && !current.view) parent = '';
       const { id, path } = freshPath(parent, label);
-      const r = ws.edit(file, [{ op: 'addElement', parent, id, kind, label }, ...attributes.map((a) => ({ op: 'setAttribute' as const, path, ...a }))], {
+      const r = ws.edit(file, [{ op: 'addElement', parent, id, kind, label }, ...[...attributes, ...firstRows(kind)].map((a) => ({ op: 'setAttribute' as const, path, ...a }))], {
         status: `added ${label}`,
         // Centred on the drop point; the layout keeps it there (pinned). An icon is about 80 x 80, a picture 160 x 142, an empty container 200 x 140.
         // Without a point (a picture picked from a file), the layout finds it a place.
@@ -403,6 +403,35 @@ export function App({ ws }: { ws: Workspace }) {
     (path: string) => (flowchart && elementOf(path)?.shape === 'diamond' ? nextAnswer((diagramModel?.connections ?? []).filter((c) => c.from.path === path).map((c) => c.label)) : undefined),
     [flowchart, elementOf, diagramModel],
   );
+  /** Both are tables of an entity diagram (ADR-0044): a line between them says how many. */
+  const betweenTables = useCallback((a: string, b: string) => [a, b].every((p) => ENTITY_SHAPES.has(elementOf(p)?.shape ?? '')), [elementOf]);
+  const isBetweenTables = useCallback(
+    (connection: string) => {
+      const c = bundle.connections[key(current.file, connection)];
+      return !!c && betweenTables(c.from, c.to);
+    },
+    [bundle, current.file, betweenTables],
+  );
+  /** Says what a line means. "Many to one" turns it around: the text has the one first. */
+  const relate = useCallback(
+    (id: string, relation: string | undefined) => {
+      const turn = relation === 'many-to-one';
+      const c = bundle.connections[key(current.file, id)];
+      const edge = view?.edges.find((e) => e.connection === id);
+      const end = (path: string, port: string | undefined) => (port ? { path, port } : { path });
+      const ops: EditOp[] = [{ op: 'setConnectionAttribute', id, key: 'relation', ...(relation ? { value: turn ? 'one-to-many' : relation } : {}) }];
+      if (turn && c) ops.push({ op: 'reconnect', id, from: end(c.to, c.toPort), to: end(c.from, c.fromPort) });
+      ws.edit(file, ops, {
+        status: relation ? `made the line ${relationLabel(relation).toLowerCase()}` : 'made it a plain line',
+        place: (r) => {
+          const connection = r.connectionDeltas[id] ?? id;
+          const anchors: AnchorSet[] = turn ? [...(edge?.targetAnchor ? [{ connection, end: 'source' as const, anchor: edge.targetAnchor }] : []), ...(edge?.sourceAnchor ? [{ connection, end: 'target' as const, anchor: edge.sourceAnchor }] : [])] : [];
+          return anchors.length ? { view: current.view, anchors } : undefined;
+        },
+      });
+    },
+    [bundle, current.file, current.view, view, ws, file],
+  );
   const quickAdd = useCallback(
     (nodeId: string, side: 'top' | 'right' | 'bottom' | 'left', opts: { kind?: string; at?: { x: number; y: number }; relation?: string; reverse?: boolean; label?: string } = {}) => {
       setQuick(undefined);
@@ -417,6 +446,8 @@ export function App({ ws }: { ws: Workspace }) {
       const parent = lane?.element || parentOf(from);
       const other = lane && lane.id !== n.parent && !from.startsWith(`${lane.id}.`) ? lane : undefined;
       const { id, path } = freshPath(parent, label);
+      // Two tables are related as one to many until said otherwise.
+      const relation = opts.relation ?? (ENTITY_SHAPES.has(info.shape) && ENTITY_SHAPES.has(kind) ? 'one-to-many' : undefined);
       // Dropped: centred there, by its own size if it is of the same kind, or by a new shape's usual one.
       const [w, h] = kind === info.kind ? [n.width, n.height] : kind === 'container' ? [200, 140] : [140, 50];
       const answer = flowchart && !opts.reverse ? answerFrom(from) : undefined;
@@ -437,7 +468,7 @@ export function App({ ws }: { ws: Workspace }) {
       // A subclass points up to its parent: the line runs from the new class (ADR-0026).
       const [a, b] = opts.reverse ? [path, from] : [from, path];
       const [mine, theirs] = opts.reverse ? (['target', 'source'] as const) : (['source', 'target'] as const);
-      const r = ws.edit(file, [{ op: 'addElement', parent, id, kind, label }, { op: 'connect', from: { path: a }, to: { path: b }, ...(answer ? { label: answer } : {}), ...(opts.relation ? { relation: opts.relation } : {}) }], {
+      const r = ws.edit(file, [{ op: 'addElement', parent, id, kind, label }, ...firstRows(kind).map((r) => ({ op: 'setAttribute' as const, path, ...r })), { op: 'connect', from: { path: a }, to: { path: b }, ...(answer ? { label: answer } : {}), ...(relation ? { relation } : {}) }], {
         status: `added ${label}, connected ${opts.reverse ? 'to' : 'from'} ${info.label}`,
         place: (res) => {
           const connection = res.created.connections[0];
@@ -571,9 +602,10 @@ export function App({ ws }: { ws: Workspace }) {
         // From a part to itself: a loop, between two of its points or ports.
         if (!from || !to || (from === to && !anchors.target && !ports?.target)) return;
         const classy = (p: string) => CLASS_SHAPES.has(elementOf(p)?.shape ?? '');
+        const relation = betweenTables(from, to) ? 'one-to-many' : undefined;
         through(endpoint(from, ports?.source), endpoint(to, ports?.target), 'forward', (p) => {
           const answer = answerFrom(from);
-          const drawn = ws.edit(file, [{ op: 'connect', from: p.from, to: p.to, ...(answer ? { label: answer } : {}) }], {
+          const drawn = ws.edit(file, [{ op: 'connect', from: p.from, to: p.to, ...(answer ? { label: answer } : {}), ...(relation ? { relation } : {}) }], {
             status: `connected ${endLabel(from, ports?.source)} → ${endLabel(to, ports?.target)}${viaText(p)}`,
             setup: p.setup,
             // Where the line was drawn from and to, once the new connection is laid out.
@@ -683,10 +715,10 @@ export function App({ ws }: { ws: Workspace }) {
       dropFiles(files, at, parent) {
         if (!view?.sequence) void addImages(files, at, parent);
       },
-      dropArrow(at) {
+      dropArrow(at, relation) {
         if (view?.sequence) return dropInSequence('message', at);
         // draw.io's palette arrow: a short horizontal one, centred where it was dropped.
-        const id = ws.arrows(file, current.view, { op: 'add', source: { x: at.x - 60, y: at.y }, target: { x: at.x + 60, y: at.y } });
+        const id = ws.arrows(file, current.view, { op: 'add', source: { x: at.x - 60, y: at.y }, target: { x: at.x + 60, y: at.y }, relation });
         if (id) (select(undefined), setSelectedEdge(undefined), setSelectedArrow(id));
       },
       moveArrowEnd(id, end, to) {
@@ -701,7 +733,9 @@ export function App({ ws }: { ws: Workspace }) {
           // Its label, arrowheads and line style go with it into the connection.
           return through(endpoint(from, s.port), endpoint(toEl, t.port), a.direction ?? 'forward', (p) => {
             const label = a.label || (a.direction && a.direction !== 'forward' ? undefined : answerFrom(from));
-            const connect: EditOp = { op: 'connect', from: p.from, to: p.to, ...(label ? { label } : {}), ...(a.direction ? { direction: a.direction } : {}) };
+            const connect: Extract<EditOp, { op: 'connect' }> = { op: 'connect', from: p.from, to: p.to, ...(label ? { label } : {}), ...(a.direction ? { direction: a.direction } : {}) };
+            const relation = a.relation ?? (betweenTables(from, toEl) && !a.direction ? 'one-to-many' : undefined);
+            if (relation) connect.relation = relation;
             const look = Object.entries(a.style ?? {});
             const at = (p: string, port: string | undefined) => (port ? `${p}.${port}` : p);
             const id = `${at(p.from.path, p.from.port)}${a.direction === 'both' ? '<->' : a.direction === 'none' ? '--' : '->'}${at(p.to.path, p.to.port)}`;
@@ -1123,7 +1157,7 @@ export function App({ ws }: { ws: Workspace }) {
       } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && editing && current.selected && CLASS_SHAPES.has(elementOf(nodeOf(current.selected)?.element)?.shape ?? '')) {
         // StarUML's Quick Edit keys: Ctrl+Enter adds a field, Ctrl+Shift+Enter a method (ADR-0026).
         e.preventDefault();
-        requestRow(current.selected, e.shiftKey ? 'methods' : 'fields');
+        requestRow(current.selected, e.shiftKey && !ENTITY_SHAPES.has(elementOf(nodeOf(current.selected)?.element)?.shape ?? '') ? 'methods' : 'fields');
       } else if (e.key === 'Enter' && current.selected && nodeOf(current.selected)?.drillable) open(current.selected);
       else if (e.key === 'F2' && editing && (selectedEdge || selectedArrow)) {
         e.preventDefault();
@@ -1198,7 +1232,7 @@ export function App({ ws }: { ws: Workspace }) {
       const conn = view?.edges.find((e) => e.id === t.id)?.connection;
       return [
         { label: 'Edit label', shortcut: 'F2', run: () => editing?.startLabel?.(t.id) },
-        ...(conn ? [{ label: 'What it means (UML)…', run: () => setRelPick({ connection: conn, screen: menu.screen }) }] : []),
+        ...(conn ? [{ label: isBetweenTables(conn) ? 'One or many…' : 'What it means (UML)…', run: () => setRelPick({ connection: conn, screen: menu.screen }) }] : []),
         { label: 'Reset route', disabled: !shaped, run: () => ws.bend(file, current.view, t.id, undefined) },
         'separator',
         del,
@@ -1256,7 +1290,7 @@ export function App({ ws }: { ws: Workspace }) {
       else if (one.drillable) items.push({ label: 'Open this level', shortcut: 'Enter', run: () => open(one.id) });
       if (info && CLASS_SHAPES.has(info.shape)) {
         items.push({ label: 'Add field', shortcut: 'Ctrl+Enter', run: () => requestRow(one.id, 'fields') });
-        items.push({ label: 'Add method', shortcut: 'Ctrl+Shift+Enter', run: () => requestRow(one.id, 'methods') });
+        if (!ENTITY_SHAPES.has(info.shape)) items.push({ label: 'Add method', shortcut: 'Ctrl+Shift+Enter', run: () => requestRow(one.id, 'methods') });
       }
       if (info && !info.instanceOf && !info.definition) items.push({ label: 'Make module', run: () => makeModule(info.path, info.label) });
       if (container) items.push({ label: one.role === 'frame' ? 'Collapse' : 'Expand here', run: () => editing?.toggleCollapse(one.id) });
@@ -1595,7 +1629,7 @@ export function App({ ws }: { ws: Workspace }) {
             {quick && editing && (
               <QuickPicker
                 key={`${quick.node} ${quick.side}`}
-                shapes={shapesFor === 'flowchart' ? shapeChoices(choices, 'Flowchart', true).filter((c) => c.name !== 'lane') : shapeChoices(choices, 'Basic')}
+                shapes={shapesFor === 'flowchart' ? shapeChoices(choices, 'Flowchart', true).filter((c) => c.name !== 'lane') : [...(shapesFor === 'entity' ? shapeChoices(choices, 'Entities') : []), ...shapeChoices(choices, 'Basic')]}
                 same={elementOf(nodeOf(quick.node)?.element)}
                 at={quick}
                 onPick={(kind) => quickAdd(quick.node, quick.side, { kind, ...(quick.at ? { at: quick.at } : {}) })}
@@ -1609,11 +1643,12 @@ export function App({ ws }: { ws: Workspace }) {
             {relPick && (
               <RelationPicker
                 screen={relPick.screen}
+                tables={isBetweenTables(relPick.connection)}
                 current={bundle.connections[key(current.file, relPick.connection)]?.relation}
                 onPick={(r) => {
                   const id = relPick.connection;
                   setRelPick(undefined);
-                  ws.edit(file, [{ op: 'setConnectionAttribute', id, key: 'relation', ...(r ? { value: r } : {}) }], { status: r ? `made the line ${relationLabel(r)}` : 'made it a plain line' });
+                  relate(id, r);
                 }}
                 onClose={() => setRelPick(undefined)}
               />
@@ -1637,7 +1672,7 @@ export function App({ ws }: { ws: Workspace }) {
           {newPage && (
             <NewPageDialog
               suggest={(k) => {
-                const base = k === 'general' ? 'Page' : k === 'class' ? 'Classes' : k === 'flowchart' ? 'Flowchart' : 'Sequence';
+                const base = PAGE_NAMES[k];
                 const titles = new Set(bundle.diagrams.map((d) => d.title));
                 if (!titles.has(base)) return base;
                 for (let i = 2; ; i++) if (!titles.has(`${base} ${i}`)) return `${base} ${i}`;
@@ -1728,6 +1763,8 @@ export function App({ ws }: { ws: Workspace }) {
               fromLabel={elementOf(selectedConn.from.path)?.label ?? selectedConn.from.path}
               toLabel={elementOf(selectedConn.to.path)?.label ?? selectedConn.to.path}
               edit={editDiagram}
+              tables={isBetweenTables(selectedConn.id)}
+              onRelate={(r) => relate(selectedConn.id, r)}
               onClose={() => setSelectedEdge(undefined)}
             />
           ) : selectedInfo ? (
@@ -1837,7 +1874,7 @@ const TILE: Record<string, [number, number]> = {
   circle: [34, 34], person: [26, 36], diamond: [40, 34], cylinder: [30, 36], document: [34, 38],
   or: [32, 32], sum: [32, 32], tape: [34, 32], cross: [32, 32], collate: [30, 34], switch: [34, 34], sort: [40, 34], corner: [32, 32], tee: [34, 32],
   'arrow-up': [26, 38], 'arrow-down': [26, 38], 'double-arrow-v': [26, 38], 'off-page': [32, 36], 'loop-limit': [40, 30],
-  note: [32, 36], text: [40, 20], class: [36, 38], interface: [36, 38], actor: [28, 40], component: [40, 30], box3d: [40, 32],
+  note: [32, 36], text: [40, 20], class: [36, 38], interface: [36, 38], entity: [36, 38], 'link-table': [36, 38], actor: [28, 40], component: [40, 30], box3d: [40, 32],
   initial: [18, 18], final: [20, 20], bar: [40, 6], destroy: [18, 18],
   lifeline: [26, 40], 'actor-lifeline': [22, 40], activation: [10, 36], fragment: [42, 32],
 };
@@ -1871,6 +1908,7 @@ function ClassTile({ c, w, h }: { c: Pick<KindChoice, 'shape' | 'stereotype'>; w
     <g stroke={hue} fill="none" strokeWidth={1.4}>
       <rect x={0.75} y={0.75} width={w - 1.5} height={h - 1.5} rx={3} />
       <path d={`M0.75,${head} V3.75 a3,3 0 0 1 3,-3 H${w - 3.75} a3,3 0 0 1 3,3 V${head} z`} fill={hue} fillOpacity={0.25} />
+      {c.shape === 'link-table' && <path d={`M0.75,${head - 3} H${w - 0.75} M0.75,${head} H${w - 0.75}`} strokeWidth={1} />}
       <svg x={(w - icon) / 2} y={head + (h - head - icon) / 2} width={icon} height={icon} viewBox="0 0 24 24">
         <path d={CLASS_ICONS[type]} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" />
       </svg>
@@ -1937,6 +1975,8 @@ function Library({ choices, page, file, disabled }: { choices: KindChoice[]; pag
                   <ShapeTile key={`${c.name}:${c.label}`} c={c} />
                 ))}
                 {p.name === 'Basic' && <ArrowTile label="Arrow" />}
+                {p.name === 'Entities' && <ArrowTile label="1 to many" relation="one-to-many" />}
+                {p.name === 'Entities' && <ArrowTile label="1 to 1" relation="one-to-one" />}
               </ul>
             )}
           </div>
@@ -1963,13 +2003,17 @@ function Library({ choices, page, file, disabled }: { choices: KindChoice[]; pag
 }
 
 /** The palette's arrow: dropped, a loose arrow that becomes a connection once both ends are on shapes. */
-function ArrowTile({ label }: { label: string }) {
+function ArrowTile({ label, relation }: { label: string; /** Between two tables: how many on each side. */ relation?: string }) {
   return (
-    <li className="arrow-tile" draggable title={`${label}: drag onto the canvas. It becomes a connection once both ends are on shapes`} aria-label={label} onDragStart={(e) => (e.dataTransfer.setData(ARROW_MIME, 'arrow'), (e.dataTransfer.effectAllowed = 'copy'))}>
+    <li className="arrow-tile" draggable title={`${label}: drag onto the canvas. It becomes a connection once both ends are on shapes`} aria-label={label} onDragStart={(e) => (e.dataTransfer.setData(ARROW_MIME, relation ?? 'arrow'), (e.dataTransfer.effectAllowed = 'copy'))}>
+      {relation ? (
+        <RelationGlyph relation={relation} />
+      ) : (
       <svg width={40} height={34} viewBox="0 0 48 40" aria-hidden="true">
         <line x1={6} y1={20} x2={38} y2={20} stroke="currentColor" strokeWidth={1.4} />
         <path d="M36,15 L44,20 L36,25 z" fill="currentColor" />
       </svg>
+      )}
     </li>
   );
 }
@@ -1982,7 +2026,8 @@ function ArrowTile({ label }: { label: string }) {
 function QuickPicker({ shapes, same, at, onPick, onRelate, onClose }: { shapes: KindChoice[]; same: ElementInfo | undefined; at: { side: 'top' | 'right' | 'bottom' | 'left'; screen: { x: number; y: number } }; onPick: (kind: string) => void; onRelate: (o: { kind: string; relation: string; reverse?: boolean; label: string }) => void; onClose: () => void }) {
   const items: { name: string; label: string; shape: string }[] = [...(same && !same.instanceOf ? [{ name: same.kind, label: same.kindLabel, shape: same.shape }] : []), ...shapes.filter((c) => c.name !== same?.kind)];
   // From a class: a related class in one step (Visual Paradigm's Resource Catalog; ADR-0026).
-  const related = same && CLASS_SHAPES.has(same.shape) ? QUICK_RELATIONS : [];
+  const table = !!same && ENTITY_SHAPES.has(same.shape);
+  const related = !same || !CLASS_SHAPES.has(same.shape) ? [] : table ? QUICK_TABLES : QUICK_RELATIONS;
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     ref.current?.querySelector('button')?.focus({ preventScroll: true });
@@ -2017,8 +2062,8 @@ function QuickPicker({ shapes, same, at, onPick, onRelate, onClose }: { shapes: 
       }}
     >
       {related.map((r) => (
-        <button key={r.relation + (r.reverse ? '-up' : '')} role="menuitem" className="quick-rel" title={r.title} onClick={() => onRelate({ kind: same!.kind, relation: r.relation, label: r.label, ...(r.reverse ? { reverse: true } : {}) })}>
-          <RelationGlyph relation={r.relation} />
+        <button key={r.relation + (r.reverse ? '-up' : '')} role="menuitem" className="quick-rel" title={r.title} onClick={() => onRelate({ kind: table ? 'entity' : same!.kind, relation: r.relation, label: r.label, ...(r.reverse ? { reverse: true } : {}) })}>
+          <RelationGlyph relation={table && r.reverse ? 'many-to-one' : r.relation} />
           <span>{r.text}</span>
         </button>
       ))}
@@ -2042,6 +2087,13 @@ const QUICK_RELATIONS: { relation: string; reverse?: boolean; text: string; labe
   { relation: 'composition', text: 'Part', label: 'Part', title: 'A new class this one owns (composition)' },
   { relation: 'aggregation', text: 'Has', label: 'Item', title: 'A new class this one has (aggregation)' },
   { relation: 'association', text: 'Linked class', label: 'Class', title: 'A new class linked to this one (association)' },
+];
+
+/** A table's: a new table, already related to it. */
+const QUICK_TABLES: typeof QUICK_RELATIONS = [
+  { relation: 'one-to-many', text: 'Has many', label: 'Entity', title: 'A new table: many of its rows belong to one of these' },
+  { relation: 'one-to-many', reverse: true, text: 'Belongs to', label: 'Entity', title: 'A new table: one of its rows has many of these' },
+  { relation: 'one-to-one', text: 'Has one', label: 'Entity', title: 'A new table with one row for each of these' },
 ];
 
 type ThroughLine = Pick<Extract<ThroughPorts, { ok: true }>, 'from' | 'to' | 'setup' | 'via'>;
@@ -2092,7 +2144,7 @@ function AskMenu({ ask, onClose }: { ask: Ask; onClose: () => void }) {
  * What a line means (UML), as pictures: opened after a line is drawn between
  * two classes, or from a line's menu. Escape or a click elsewhere keeps it as it is.
  */
-function RelationPicker({ screen, current, onPick, onClose }: { screen: { x: number; y: number }; current: string | undefined; onPick: (r: string | undefined) => void; onClose: () => void }) {
+function RelationPicker({ screen, tables, current, onPick, onClose }: { screen: { x: number; y: number }; /** The line is between two tables. */ tables: boolean; current: string | undefined; onPick: (r: string | undefined) => void; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     ref.current?.querySelector<HTMLButtonElement>('button')?.focus();
@@ -2103,11 +2155,12 @@ function RelationPicker({ screen, current, onPick, onClose }: { screen: { x: num
     return () => (removeEventListener('pointerdown', away, true), removeEventListener('keydown', key, true));
   }, [onClose]);
   const w = 250;
-  const h = 7 * 32 + 30;
+  const choices: readonly string[] = tables ? TABLE_CHOICES : CLASS_RELATIONS;
+  const h = (choices.length + 1) * 32 + 30;
   return (
     <div ref={ref} className="relation-picker" role="menu" aria-label="What the line means" style={{ left: Math.max(4, Math.min(screen.x + 12, innerWidth - w - 4)), top: Math.max(4, Math.min(screen.y + 12, innerHeight - h - 4)), width: w }}>
-      <div className="rp-title">What does this line mean?</div>
-      {RELATIONS.map((r) => (
+      <div className="rp-title">{tables ? 'How many on each side?' : 'What does this line mean?'}</div>
+      {choices.map((r) => (
         <button key={r} role="menuitem" className={r === current ? 'on' : ''} onClick={() => onPick(r)}>
           <RelationGlyph relation={r} />
           <span>{relationLabel(r)}</span>

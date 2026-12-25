@@ -172,6 +172,14 @@ export function PageIcon({ kind, big }: { kind: PageKind; big?: boolean }) {
           <path d="M9 13.5h10M9 22.5h12M9 25.5h8" strokeWidth="1" />
         </>
       )}
+      {kind === 'entity' && (
+        <>
+          <rect x="1" y="3" width="12" height="13" rx="1" />
+          <rect x="19" y="16" width="12" height="13" rx="1" />
+          <path d="M1 7.5h12M19 20.5h12" />
+          <path d="M7 16v8h12M15 24l4-3M15 24l4 3M4.5 19h5" strokeWidth={big ? 1.3 : 1.8} />
+        </>
+      )}
       {kind === 'sequence' && (
         <>
           <rect x="2" y="2" width="10" height="6" rx="1" />
@@ -208,7 +216,7 @@ export function PageChoice({ what, kind, onKind, template, onTemplate }: { what:
         </button>
         <button role="radio" aria-checked={template} className={template ? 'on' : ''} onClick={() => onTemplate(true)}>
           <b>Example</b>
-          <span>A small ready-made {kind === 'general' ? 'diagram' : PAGE_KINDS.find((k) => k.kind === kind)!.label.toLowerCase()} to change</span>
+          <span>A small ready-made {kind === 'general' || kind === 'entity' ? 'diagram' : PAGE_KINDS.find((k) => k.kind === kind)!.label.toLowerCase()} to change</span>
         </button>
       </div>
     </>

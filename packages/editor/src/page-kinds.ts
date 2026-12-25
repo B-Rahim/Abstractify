@@ -5,14 +5,18 @@ import { slug } from './edits';
  * A new page has a type, written at the top of its file (`page: sequence`),
  * which picks the shapes the editor offers and how the canvas behaves.
  */
-export type PageKind = 'general' | 'flowchart' | 'class' | 'sequence';
+export type PageKind = 'general' | 'flowchart' | 'class' | 'entity' | 'sequence';
 
 export const PAGE_KINDS: { kind: PageKind; label: string; hint: string }[] = [
   { kind: 'general', label: 'General', hint: 'Boxes and arrows, placed freely' },
   { kind: 'flowchart', label: 'Flowchart', hint: 'The steps of a process and its decisions, in lanes if you like' },
   { kind: 'class', label: 'Class diagram', hint: 'Classes with fields and methods, and how they relate' },
+  { kind: 'entity', label: 'Entities', hint: 'Tables with their keys, and how many of one belong to another' },
   { kind: 'sequence', label: 'Sequence diagram', hint: 'Who sends what to whom, in time order' },
 ];
+
+/** The name a new page of each kind is offered. */
+export const PAGE_NAMES: Record<PageKind, string> = { general: 'Page', flowchart: 'Flowchart', class: 'Classes', entity: 'Entities', sequence: 'Sequence' };
 
 const quote = (s: string) => JSON.stringify(s);
 
@@ -56,6 +60,29 @@ shop.stock -> shop.ship "yes"
 shop.stock -> shop.refuse "no"
 shop.ship -> customer.done
 shop.refuse -> customer.done
+`;
+  }
+  if (kind === 'entity') {
+    return `${head}
+customer = entity "Customer" {
+  fields: ["id: int PK", "name: string", "email: string UK"]
+}
+
+order = entity "Order" {
+  fields: ["id: int PK", "customer_id: int FK", "placed_at: datetime"]
+}
+
+product = entity "Product" {
+  fields: ["id: int PK", "name: string", "price: decimal"]
+}
+
+order_line = link-table "Order line" {
+  fields: ["order_id: int PK FK", "product_id: int PK FK", "quantity: int"]
+}
+
+customer -> order "places" { relation: one-to-many }
+order -> order_line { relation: one-to-many }
+product -> order_line { relation: one-to-many }
 `;
   }
   if (kind === 'class') {

@@ -1,4 +1,4 @@
-import { classBox, CLASS_SHAPES, isImagePath, parseMember, type ClassBox, type Connection, type Element, type Member } from '@abstractify/core';
+import { classBox, CLASS_SHAPES, isImagePath, ENTITY_SHAPES, parseColumn, parseMember, type ClassBox, type Connection, type Element, type Member } from '@abstractify/core';
 
 /**
  * Text measurement without a DOM. The renderer uses the same font stack and
@@ -110,7 +110,9 @@ function shapeSize(el: Element): { width: number; height: number } {
       return { width: clamp(content + 70, 140, 300), height: 70 };
     // UML and sequence notation.
     case 'class':
-    case 'interface': {
+    case 'interface':
+    case 'entity':
+    case 'link-table': {
       // Sized to its rows (ADR-0026); an empty class is a name over two thin parts, as in PlantUML.
       const box = classLayout(el);
       return { width: clamp(Math.max((label * (fontSizeOf(el) ?? 13)) / 13 + 48, box.contentWidth), 140, 560), height: box.height };
@@ -170,7 +172,7 @@ export const fontSizeOf = (el: Element | Connection): number | undefined => font
 
 /** A class box's rows and geometry, from the element (ADR-0026). */
 export function classLayout(el: Element): ClassBox & { stereotype?: string; fields: Member[]; methods: Member[] } {
-  const fields = (el.fields ?? []).map(parseMember);
+  const fields = (el.fields ?? []).map(ENTITY_SHAPES.has(el.shape) ? parseColumn : parseMember);
   const methods = (el.methods ?? []).map(parseMember);
   const stereotype = el.stereotype ?? (el.shape === 'interface' ? 'interface' : undefined);
   const box = classBox(el.label, stereotype, fields, methods, textWidth, fontSizeOf(el));

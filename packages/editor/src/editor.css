@@ -418,8 +418,8 @@ button.level:hover, .level-up:hover:not(:disabled) { background: var(--hover); c
 .dialog .dialog-q { display: block; margin: 12px 0 6px; color: var(--muted); }
 .dialog label.dialog-q input { display: block; width: 100%; height: 26px; margin-top: 6px; padding: 0 8px; font-size: 12px; color: var(--ink); background: var(--field); border: 1px solid var(--line); border-radius: 3px; }
 .dialog label.dialog-q input:focus { outline: none; border-color: var(--accent); }
-.dialog.new-page { width: min(600px, 100%); }
-.page-kinds { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.dialog.new-page { width: min(720px, 100%); }
+.page-kinds { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
 .page-kind, .page-start button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 8px; text-align: center; font: inherit; color: var(--ink); background: var(--field); border: 1px solid var(--line); border-radius: 3px; cursor: pointer; }
 .page-kind span, .page-start span { color: var(--muted); font-size: 11px; line-height: 1.35; }
 .page-kind .page-icon { color: var(--muted); }

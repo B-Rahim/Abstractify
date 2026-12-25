@@ -3,19 +3,31 @@ import type { ElementInfo } from './data';
 type ClassBox = NonNullable<ElementInfo['classBox']>;
 
 /** What a class box says it is: each has its own colour and icon (ADR-0040). */
-export type ClassType = 'class' | 'interface' | 'data' | 'error';
+export type ClassType = 'class' | 'interface' | 'data' | 'error' | 'entity';
 
-const WORDS: Record<Exclude<ClassType, 'class'>, readonly string[]> = {
+const WORDS: Record<Exclude<ClassType, 'class' | 'entity'>, readonly string[]> = {
   interface: ['interface', 'protocol', 'trait'],
   data: ['data', 'dataclass', 'data class', 'model', 'entity', 'record', 'struct', 'table', 'type', 'value', 'value object', 'dto', 'enum', 'enumeration'],
   error: ['error', 'exception', 'fault'],
 };
 
+/** A table of an entity diagram (ADR-0044): rows with keys, no methods. */
+export const isTable = (shape: string | undefined): boolean => shape === 'entity' || shape === 'link-table';
+
 /** From what is written, its shape and its stereotype, never guessed from its rows: so the text can always change it. */
 export function classType(shape: string, stereotype: string | undefined): ClassType {
+  if (isTable(shape)) return 'entity';
   const word = stereotype?.trim().toLowerCase();
   for (const [type, words] of Object.entries(WORDS)) if (word && words.includes(word)) return type as ClassType;
   return shape === 'interface' ? 'interface' : 'class';
+}
+
+/** The heads of a loose line that will connect tables: the same as core's `lineLook` gives the connection. */
+export function looseHeads(direction: 'forward' | 'both' | 'none', relation: string | undefined): { source: string; target: string } {
+  if (relation === 'one-to-many') return { source: 'cf-one-required', target: 'crowfoot' };
+  if (relation === 'one-to-one') return { source: 'cf-one-required', target: 'cf-one-required' };
+  if (relation === 'many-to-many') return { source: 'crowfoot', target: 'crowfoot' };
+  return { source: direction === 'both' ? 'arrow' : 'none', target: direction === 'none' ? 'none' : 'arrow' };
 }
 
 /** 24 x 24, drawn as lines. */
@@ -23,6 +35,7 @@ export const CLASS_ICONS: Record<ClassType, string> = {
   class: 'M4 4h16v16H4z M4 10h16',
   interface: 'M14 12a5 5 0 1 1-10 0a5 5 0 1 1 10 0z M14 12h7',
   data: 'M4 5h16v14H4z M4 10h16 M4 14.5h16 M10 10v9',
+  entity: 'M4 5h16v14H4z M4 10h16 M4 14.5h16 M10 10v9',
   error: 'M12 4 21 20H3z M12 10v4.5 M12 17.2v.3',
 };
 

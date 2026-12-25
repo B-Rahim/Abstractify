@@ -54,6 +54,8 @@ export interface ElementInfo {
     fieldsTop: number;
     methodsTop: number;
     divider: number;
+    /** The room for the key marks in front of a table's rows (ADR-0044). */
+    keys?: number;
   };
   /** The view this element is shown in by default: its nearest collapsed ancestor's, or the top level. */
   home: string;

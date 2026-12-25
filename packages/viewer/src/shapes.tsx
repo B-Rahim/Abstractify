@@ -178,7 +178,9 @@ export function ShapeOutline({ shape, w, h, fill, stroke, strokeWidth, dash, rad
     }
     // ------------------------------------------------ UML
     case 'class':
-    case 'interface': {
+    case 'interface':
+    case 'entity':
+    case 'link-table': {
       if (parts) {
         const { head, divider, split, band, line = stroke } = parts;
         const full = head >= h;
@@ -190,7 +192,7 @@ export function ShapeOutline({ shape, w, h, fill, stroke, strokeWidth, dash, rad
           <g {...common}>
             <rect x={i} y={i} width={W} height={H} rx={radius ?? defaultRadius(shape, h)} />
             {band && <path className="class-band" d={`M${s},${s + r} a${r},${r} 0 0 1 ${r},${-r} H${w - s - r} a${r},${r} 0 0 1 ${r},${r} ${end} Z`} fill={band} stroke="none" />}
-            {!full && <path className="class-lines" d={`M${s},${head} H${w - s}${split ? ` M${s},${divider} H${w - s}` : ''}`} fill="none" stroke={line} strokeWidth={Math.min(s, 1.3)} strokeDasharray="none" />}
+            {!full && <path className="class-lines" d={`M${s},${head} H${w - s}${shape === 'link-table' ? ` M${s},${head - 3} H${w - s}` : ''}${split ? ` M${s},${divider} H${w - s}` : ''}`} fill="none" stroke={line} strokeWidth={Math.min(s, 1.3)} strokeDasharray="none" />}
           </g>
         );
       }
@@ -322,6 +324,8 @@ export function labelInsets(shape: string, h = 60): { top: number; bottom: numbe
     // The name sits in the top compartment, the head, or under the figure.
     case 'class':
     case 'interface':
+    case 'entity':
+    case 'link-table':
       return { top: 3, bottom: Math.max(3, h - Math.min(36, h / 3)), side: 18 };
     case 'lifeline':
       return { top: 2, bottom: Math.max(4, h - Math.min(40, h / 3)), side: 8 };
@@ -388,7 +392,7 @@ export const FRAME_RADIUS = 10;
 export function defaultRadius(shape: string, h: number): number {
   if (shape === 'rounded') return Math.round(Math.min(16, h / 3));
   if (shape === 'text' || shape === 'lifeline') return 3;
-  if (shape === 'class' || shape === 'interface') return 4;
+  if (shape === 'class' || shape === 'interface' || shape === 'entity' || shape === 'link-table') return 4;
   return SQUARE_CORNERS.has(shape) || NO_CORNERS.has(shape) ? 0 : 5;
 }
 

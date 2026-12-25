@@ -31,7 +31,7 @@ export interface PageGroup {
 export function pageGroups(diagrams: Page[]): PageGroup[] {
   const groups: PageGroup[] = [];
   const main = diagrams[0];
-  for (const [label, kinds] of [['Architecture', [undefined]], ['Flows', ['flowchart', 'sequence']], ['Classes', ['class']]] as [string, Page['page'][]][]) {
+  for (const [label, kinds] of [['Architecture', [undefined]], ['Flows', ['flowchart', 'sequence']], ['Classes', ['class']], ['Entities', ['entity']]] as [string, Page['page'][]][]) {
     const pages = diagrams.filter((d) => kinds.includes(d.page));
     if (!pages.length) continue;
     pages.sort((a, b) => Number(b === main) - Number(a === main) || (name(a) < name(b) ? -1 : 1));

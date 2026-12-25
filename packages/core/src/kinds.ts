@@ -54,6 +54,9 @@ export const CORE_SHAPES: Record<string, string> = {
   // UML notation (draw.io's and D2's UML shapes).
   class: 'Class',
   interface: 'Interface',
+  // Tables of an entity diagram, with crow's-foot lines (ADR-0044).
+  entity: 'Entity',
+  'link-table': 'Link table',
   actor: 'Actor',
   component: 'Component',
   initial: 'Start',
@@ -90,7 +93,7 @@ export const MESSAGE_KINDS = ['call', 'return', 'async', 'create', 'destroy'] as
 export const NOTE_SIDES = ['left', 'right', 'over'] as const;
 
 /** Page types (`page:` at the top of a file); a page without one is a general page. */
-export const PAGE_TYPES = ['sequence', 'class', 'flowchart'] as const;
+export const PAGE_TYPES = ['sequence', 'class', 'flowchart', 'entity'] as const;
 export type PageType = (typeof PAGE_TYPES)[number];
 
 /** One entry of a shape palette: a kind, under a name of its own in that palette (`oval` is UML's use case). */
@@ -150,6 +153,11 @@ export const SHAPE_CATEGORIES: readonly { name: string; items: readonly PaletteI
       { kind: 'bar' },
       { kind: 'box3d' },
     ],
+  },
+  {
+    // Its lines are tiles too: the editor's left panel adds them (ADR-0044).
+    name: 'Entities',
+    items: [{ kind: 'entity' }, { kind: 'link-table' }],
   },
   {
     name: 'Sequence',
