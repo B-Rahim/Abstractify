@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { buildBundle } from '@abstractify/layout';
 import { loadProject } from '@abstractify/core/node';
+import { CONNECTION_KEYS, CORE_SHAPES, ELEMENT_KEYS, STYLE_KEYS } from '../../core/src/kinds.js';
+import { ICONS } from '../../viewer/src/icons.data.js';
 import { guideText } from '../src/assets.js';
 import { check, fmt, renderHtml, type Output } from '../src/commands.js';
 
@@ -79,6 +81,25 @@ describe('guide', () => {
 
   it('names the command every installation has: on Windows `abstractify` is the icon', () => {
     expect(guideText()).not.toMatch(/abstractify (check|fmt|view|export|guide|edit|serve)\b/);
+  });
+
+  // An agent has nothing but the guide: what is not in it does not exist for it.
+  it('names every kind, key, icon and error', () => {
+    const words = new Set(guideText().match(/[a-z0-9]+(?:-[a-z0-9]+)*/gi));
+    const build = readFileSync(new URL('../../core/src/build.ts', import.meta.url), 'utf8');
+    const codes = [...build.matchAll(/this\.(?:error|warn)\([^\n]*?, '([a-z]+(?:-[a-z]+)+)'/g)].map((m) => m[1]!);
+    expect(codes.length).toBeGreaterThan(20);
+    const all = [...Object.keys(CORE_SHAPES), ...ELEMENT_KEYS, ...CONNECTION_KEYS, ...STYLE_KEYS, ...Object.keys(ICONS), ...codes];
+    expect(all.filter((w) => !words.has(w))).toEqual([]);
+  });
+
+  it('says how to enable a library, as it works', () => {
+    const library = /```\r?\n(library lab[\s\S]*?)```/.exec(guideText())![1]!;
+    const dir = mkdtempSync(join(tmpdir(), 'abs-guide-'));
+    writeFileSync(join(dir, 'main.abs'), `${library}\np1 = probe "Probe 1"\n`);
+    expect(loadProject(dir).diagnostics.map((d) => d.code)).toEqual(['unknown-kind']);
+    writeFileSync(join(dir, 'abstractify.yml'), `root: main.abs\n${/^libraries: \[lab\]/m.exec(guideText())![0]}\n`);
+    expect(loadProject(dir).diagnostics).toEqual([]);
   });
 
   it('has a code base example that passes the check', () => {

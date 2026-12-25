@@ -30,7 +30,7 @@ Payment = class { stereotype: "abstract", methods: ["{abstract} +pay(): bool"] }
 | `aggregation` | solid | hollow diamond at the source (the owner) |
 | `dependency` | dashed | open arrow at the target |
 
-The line is always written from the child, part or user to the parent, whole or thing used, the way StarUML draws it: `card -> payment { relation: inheritance }`, `order -> line { relation: composition }`. A misspelt relation is an error with "did you mean".
+The line is written from the child or user to the parent or thing used, and from the owner to the part: `card -> payment { relation: inheritance }`, `order -> line { relation: composition }`. A misspelt relation is an error with "did you mean".
 
 **Heads can be set by hand**, with D2's names as style keys: `style { source-arrowhead: diamond, target-arrowhead: none }`. The values are `none`, `arrow` (filled, today's default), `open`, `triangle` (hollow), `diamond` (hollow) and `filled-diamond`. They are domain-neutral and win over the relation.
 
