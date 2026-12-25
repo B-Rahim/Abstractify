@@ -6,14 +6,18 @@ The command is `abstract`. On Windows, `abstractify` may open the app's window i
 
 | Command | What it does |
 |---|---|
-| `abstract check [dir]` | lists the problems; `ok:` when there are none |
+| `abstract check [dir]` | lists the problems; `ok:` when there are none. Exit code 1 on errors |
 | `abstract fmt [dir]` | rewrites the files in the standard form |
 | `abstract view [dir]` | opens the project to look at, read-only: nothing in the project is written |
-| `abstract export [dir] -o file.html` | writes the result as one HTML file to share |
+| `abstract export [dir] -o file.html` | writes the result as one HTML file to share (without `-o`: `out/index.html` in the project) |
+
+`dir` is the project's folder; without it, the current one.
 
 To see how a page looks, use `abstract view`, not the editor. `check` finds mistakes in the text; it does not say whether a drawing is easy to read.
 
 ## A project
+
+A project is a folder with `.abs` files. No command makes one: create the folder and write the files.
 
 ```
 my-system/
@@ -27,6 +31,8 @@ my-system/
 name: Smart irrigation
 root: system.abs
 ```
+
+`root` is the page that opens first. Without `abstractify.yml` it is `main.abs`, and the project is named after its folder. `check` reads every `.abs` file in the folder and the folders inside it.
 
 **Never write, edit or delete a `.layout.json` file**: it holds what a person arranged by hand. When you change a page's text, a page nobody arranged is drawn afresh, and an arranged one keeps its places. If an arranged page has become hard to read, tell the user: **Arrange > Arrange page** in the editor draws it again.
 
@@ -52,7 +58,13 @@ backend = container "Cloud backend" {
 
 **Core shapes:** rectangle, rounded, circle, oval, diamond, hexagon, cylinder, parallelogram, document, cloud, person, package, queue, `icon` (a picture with its name under it), and `container` (a neutral frame).
 
-**Advanced shapes** (draw.io's Advanced palette): manual-input, loop-limit, off-page, delay, display, tape, arrow-left, arrow-right, arrow-up, arrow-down, double-arrow, double-arrow-v, cross, corner, tee, or, sum, sort, collate, switch.
+**Also:** note (a page with a folded corner), text (words without a shape).
+
+**UML shapes:** class, interface, actor, component, box3d (a node), initial (the start dot), final (the end dot), bar (fork or join). A use case is an `oval`, a state a `rounded`.
+
+**Advanced shapes** (draw.io's Advanced palette): manual-input, loop-limit, off-page, delay, display, tape, step, callout, stored-data, arrow-left, arrow-right, arrow-up, arrow-down, double-arrow, double-arrow-v, cross, corner, tee, or, sum, sort, collate, switch.
+
+Kinds with a section of their own below: entity and link-table (Entity diagrams), lane (Flowcharts), sequence and its parts (Sequence diagrams). `lifeline`, `actor-lifeline`, `activation`, `fragment` and `destroy` are loose symbols for a sequence drawn by hand: use a `sequence` instead.
 
 There is no `service`, `database` or `api` kind. Use the shape that fits:
 
@@ -69,13 +81,20 @@ There is no `service`, `database` or `api` kind. Use the shape that fits:
 | class, interface | `class`, `interface` |
 | the tables of a database and their keys | a `page: entity` file (see Entity diagrams) |
 
-Nothing domain-specific is built in. Give elements a meaning with tags and style the tags (see Styles by tag). A project that wants its own kinds can write a library in any of its files and enable it in `abstractify.yml`:
+Nothing domain-specific is built in. Give elements a meaning with tags and style the tags (see Styles by tag). A project that wants its own kinds can write a library in any of its files. **It works only when `abstractify.yml` enables it**; otherwise `check` says `unknown kind`:
 
 ```
 library lab "Lab" {
   kind probe "Probe" { shape: rounded, style { fill: "#dff3fa", stroke: "#0e8fb8" } }
 }
 ```
+
+```yaml
+root: main.abs
+libraries: [lab]
+```
+
+Then `p1 = probe "Probe 1"` works in every file of the project.
 
 ## Attributes
 
@@ -91,11 +110,41 @@ library lab "Lab" {
 | `metadata` | block, any keys | `metadata { owner: "team-a" }` |
 | `fields`, `methods` | list of strings (class boxes; tables have only `fields`) | `fields: ["-id: int"]`, `methods: ["+total(): Money"]` |
 | `stereotype` | string | `stereotype: "abstract"` shows «abstract» and sets the name in italics |
-| `icon` | string: a built-in icon's name | `icon: "database"`: the picture of an `icon` element, or a small one in the corner of any other shape. Names: generic icons such as `user`, `server`, `database`, `lock`, `cloud`, and logos such as `aws`, `linux`, `github`, `docker`, `kubernetes`; or a picture of the project, by its path: `icon: "images/plan.png"` (png, jpg, gif, webp, svg). A kind can set one for all its elements |
+| `icon` | string: a built-in icon's name | `icon: "database"`: the picture of an `icon` element, or a small one in the corner of any other shape. Only the names under Icons work; or a picture of the project, by its path: `icon: "images/plan.png"` (png, jpg, gif, webp, svg). A kind can set one for all its elements |
 
 Any other key is an error. Put your own keys in `metadata { }`.
 
+Text goes in double quotes. The words the language knows go without: `true`, and the values of `page:`, `relation:`, `message:`, `side:`, `shape:` and of arrowheads.
+
 **Style keys:** fill, stroke, stroke-width, stroke-dash, border-radius, opacity, shadow, font, font-size, font-color, bold, italic, underline, and for connections source-arrowhead and target-arrowhead (`none`, `arrow`, `open`, `triangle`, `diamond`, `filled-diamond`, `crowfoot`, and the crow's feet `cf-one`, `cf-one-required`, `cf-many`, `cf-many-required`). Quote colours: `"#ff0000"` (an unquoted `#` starts a comment).
+
+### Icons
+
+**`check` does not report a wrong name or a missing picture.** A wrong name is drawn as a `?`, so copy names from here exactly. When none fits, leave the icon out.
+
+| Group | Names |
+|---|---|
+| Essentials | user, users, search, settings, star, flag, info-circle, alert-triangle, circle-x, circle-check, alarm, bulb, link, home, bookmark, tag, clock, refresh, trash, pencil |
+| Computer | device-laptop, device-desktop, server, database, server-2, cpu, device-sd-card, keyboard, mouse, printer, terminal-2, code, app-window, api, box, bug, device-floppy, robot |
+| Networking | router, switch-horizontal, wall, wifi, world, cloud, cloud-upload, cloud-download, network, antenna, satellite, shield-lock, load-balancer, topology-star-3, plug-connected |
+| Telecommunication | phone, device-mobile, device-tablet, antenna-bars-5, bluetooth, radio, device-sim, broadcast, access-point, nfc |
+| People | user-shield, user-dollar, user-code, headset, users-group, user-check, user-question, man, woman, mood-happy |
+| Files and data | file, folder, archive, file-text, file-spreadsheet, photo, movie, file-type-pdf, chart-bar, chart-pie, chart-line, report-analytics, table, files, file-zip, clipboard-list |
+| Communication | mail, message, messages, bell, calendar, inbox, send, speakerphone, video, rss |
+| Security | lock, lock-open, key, shield, fingerprint, eye, certificate, password, id-badge-2, shield-check |
+| Finance | cash, credit-card, wallet, shopping-cart, receipt, building-bank, coin, file-invoice, moneybag, trending-up, basket, discount |
+| Tech and IoT | cpu-2, battery-2, plug, power, temperature, droplet, gauge, engine, lamp, solar-panel, bolt, camera, microphone, device-speaker, wave-sine, circuit-resistor |
+| Transport and places | car, truck, plane, ship, train, bike, building, building-factory-2, building-warehouse, building-store, map-pin, map, building-hospital, school |
+| Science and health | flask, atom, heart, first-aid-kit, microscope, dna, pill, stethoscope, heartbeat, brain |
+| Nature | sun, cloud-rain, leaf, tree, ripple, flame, snowflake, wind, moon, plant, mountain, paw |
+| Cloud | aws, microsoft-azure, google-cloud, cloudflare |
+| Operating systems | linux, windows, apple, android, ubuntu |
+| Code hosting | git, github, gitlab |
+| DevOps | docker, kubernetes, terraform, jenkins, nginx |
+| Databases | postgresql, mysql, mongodb, redis |
+| Messaging | kafka, rabbitmq |
+| Monitoring | prometheus, grafana |
+| Hardware | raspberry-pi, arduino |
 
 ## Connections
 
@@ -109,6 +158,7 @@ bus1 = a -> b       # optional name
 a -> b -> c         # a chain; fmt expands it to one line per connection
 ```
 
+- Only a single connection can have a name, not a chain.
 - **References are paths.** A name is looked up in the current container first, then in the containers around it. Use dots to go inside: `node.pwr.batt`.
 - **Every referenced element must be declared.** A typo is an error, never a new box.
 - Write a connection inside the smallest container that holds both ends. `fmt` moves it there if you don't.
@@ -116,8 +166,6 @@ a -> b -> c         # a chain; fmt expands it to one line per connection
 ### Class diagrams
 
 A `class` or `interface` box lists its rows: `fields` and `methods`, each a string such as `"-id: int"` or `"{abstract} +pay(): bool"` (visibility `+ - # ~`, then name, `(params)` for a method, `: Type`). A connection's `relation` (no quotes) says what it means, and sets its heads and line:
-
-A class box gets its colour and icon from what it says it is, so say it with `stereotype`: `model`, `entity`, `record` or `enumeration` for one that holds data, `exception` or `error` for an error, `interface` or `protocol` for a contract. Any other class is a plain one. Set `style` only when a colour of your own is needed.
 
 ```
 card -> payment { relation: inheritance }     # hollow triangle at the parent
@@ -128,7 +176,9 @@ order -> product { relation: dependency }     # dashed, open arrow
 customer -> order "places" { relation: association }
 ```
 
-Write the line from the child, part or user to the parent, whole or thing used. `from-label` and `to-label` put short text (a multiplicity) by each end. `type` stays a free protocol name. Parents are laid out above their children.
+Which end to start from: `inheritance` and `realization` from the child to the parent, `dependency` from the user to what it uses, `composition` and `aggregation` **from the owner to the part** (the diamond is at the start). `from-label` and `to-label` put short text (a multiplicity) by each end. `type` stays a free protocol name. Parents are laid out above their children.
+
+A class box gets its colour and icon from what it says it is, so say it with `stereotype`: `model`, `entity`, `record` or `enumeration` for one that holds data, `exception` or `error` for an error, `interface` or `protocol` for a contract. Any other class is a plain one. Set `style` only when a colour of your own is needed.
 
 ### Entity diagrams
 
@@ -251,7 +301,7 @@ node.mcu <-> radio.uart "UART"
 ```
 
 - `port` is only allowed in modules. A plain container gets its ports automatically from connections that cross its border.
-- Connecting to a module's internals (`radio.tx`) is an error. Use a port.
+- Connecting to a module's internals (`radio.tx`) is an error. Use a port, or the instance as a whole (`technician -> radio`).
 - Instances start collapsed. Their bodies may only set attributes.
 
 ## Styles by tag
@@ -264,6 +314,8 @@ styles {
   tag external { stroke-dash: 4 }
 }
 ```
+
+They hold for that file only: repeat the block in each file that uses the tags.
 
 The effective style is the kind's style, then the tag styles, then inline `style { }`. Modules and containers without a colour get one automatically (the same for every instance of a module).
 
@@ -336,10 +388,14 @@ The format is `file:line:column: severity[code]: message`, then an optional `hel
 | `unknown-kind`, `ambiguous-kind` | the kind does not exist, or two libraries define it |
 | `unknown-reference` | a connection names something not declared |
 | `unknown-port`, `module-internal` | wrong port, or a connection into a module's internals |
-| `duplicate-id` | two things with the same id in one container |
+| `duplicate-id`, `duplicate-attribute` | two things with the same id in one container, or a key set twice |
 | `unknown-attribute`, `unknown-style`, `invalid-value` | a wrong key or value |
-| `port-outside-module`, `instance-body`, `module-cycle`, `module-name-taken` | a module rule is broken (`module-name-taken`: a module and an element of the same file share a name) |
+| `invalid-attribute` | a key that this kind does not have, such as `methods` on a table |
+| `named-chain` | a chain `a -> b -> c` with a name |
+| `misplaced-styles` | a `styles` block inside something |
+| `port-outside-module`, `instance-body`, `module-cycle`, `module-name-taken`, `duplicate-module`, `module-shadows-kind` | a module rule is broken (`duplicate-module`: two modules in the project share a name; `module-shadows-kind`: a module is named like a kind; `module-name-taken`: a module and an element of the same file share a name) |
 | `misplaced-lane` | a lane inside something else |
 | `unlabelled-answer`, `split-without-decision`, `lane-outside-flowchart` | warnings about a flowchart |
 | `foreign-key-without-line` | a warning: a table's `FK` has no line to the table it points to |
+| `unknown-shape`, `kind-shadows-shape` | in a library: a kind's `shape` does not exist, or the kind is named like a core shape |
 | `unknown-library`, `missing-root` | a problem in abstractify.yml |
