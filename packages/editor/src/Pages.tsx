@@ -12,7 +12,7 @@ export interface PageTab {
 /**
  * The page tabs under the canvas (draw.io): click to open a page, double-click
  * to rename it, right-click for Rename, Duplicate and Delete, + for a new page.
- * The X on a tab deletes the page (it asks first); the main page has none.
+ * The X on a tab deletes the page (it asks first), as in draw.io the first one too.
  */
 export function PagesBar({
   pages,
@@ -54,7 +54,7 @@ export function PagesBar({
         'separator',
         { label: 'Rename…', disabled: !editable, run: () => setRenaming(page.file) },
         { label: 'Duplicate', disabled: !editable, run: () => onDuplicate(page.file) },
-        { label: page.main ? 'Delete (the main page stays)' : 'Delete…', disabled: !editable || page.main, run: () => onDelete(page.file) },
+        { label: 'Delete…', disabled: !editable, run: () => onDelete(page.file) },
       ]
     : [];
   return (
@@ -71,7 +71,7 @@ export function PagesBar({
             key={p.file}
             role="tab"
             aria-selected={p.file === current}
-            className={`page-tab${p.file === current ? ' on' : ''}${editable && !p.main ? ' can-delete' : ''}`}
+            className={`page-tab${p.file === current ? ' on' : ''}${editable ? ' can-delete' : ''}`}
             title={`${p.title} · ${p.file}${p.main ? ' · main page' : ''}\nDouble-click to rename, right-click for more`}
             onClick={() => p.file !== current && onOpen(p.file)}
             onDoubleClick={() => editable && setRenaming(p.file)}
@@ -92,7 +92,7 @@ export function PagesBar({
             ) : (
               <span className="page-title">{p.title}</span>
             )}
-            {editable && !p.main && (
+            {editable && (
               <button className="page-x" title="Delete page" aria-label={`Delete page ${p.title}`} onClick={(e) => (e.stopPropagation(), onDelete(p.file))} onDoubleClick={(e) => e.stopPropagation()}>
                 <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
                   <path d="m2 2 6 6M8 2 2 8" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />

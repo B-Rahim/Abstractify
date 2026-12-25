@@ -186,4 +186,35 @@ describe('pages (ADR-0028)', () => {
     expect(t.m.fileNames()).toEqual(['copy.abs', 'main.abs']);
     expect(t.last().bundle.diagrams.map((d) => d.file)).not.toContain('flow.abs');
   });
+
+  it('deletes the main page: the next page is the main one then, and the only page is emptied, which Undo takes back', async () => {
+    const t = setup();
+    const removed: (string | undefined)[][] = [];
+    (t.m as unknown as { io: { remove: (f: string, b: string, n?: string) => Promise<WriteResult> } }).io.remove = async (f, _b, n) => {
+      removed.push([f, n]);
+      return { ok: true, version: '' };
+    };
+    await t.m.rebuild('loaded');
+    t.m.addPage('b.abs', 'title: "B"\nb = rectangle\n');
+    // Straight away: the page just added is saved first, and can take the place.
+    expect((await t.m.removePage('main.abs')).ok).toBe(true);
+    expect(removed).toEqual([['main.abs', 'b.abs']]);
+    expect(t.disk.has('b.abs')).toBe(true);
+    expect(t.last().project.root).toBe('b.abs');
+    expect(t.last().diagnostics).toEqual([]);
+    expect(t.last().bundle.diagrams.map((d) => d.file)).toEqual(['b.abs']);
+    t.m.move('b.abs', '', [{ id: 'b', x: 700, y: 300 }]);
+    await settle(t.m);
+
+    expect((await t.m.removePage('b.abs')).ok).toBe(true);
+    await settle(t.m);
+    expect(removed).toHaveLength(1);
+    expect(t.disk.get('b.abs')).toBe('title: "Page"\n');
+    expect(t.last().bundle.views['b.abs#']!.nodes).toEqual([]);
+    t.m.undo();
+    await settle(t.m);
+    expect(t.disk.get('b.abs')).toBe('title: "B"\nb = rectangle\n');
+    const b = t.last().bundle.views['b.abs#']!.nodes[0]!;
+    expect([b.x, b.y]).toEqual([700, 300]);
+  });
 });

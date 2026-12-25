@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, watch, writeFileSync, type FSWatcher } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import type { ProjectInput, SourceFile } from '@abstractify/core';
-import { readConfig, readSources } from '@abstractify/core/node';
+import { isRoot, readConfig, readSources, withRoot } from '@abstractify/core/node';
 
 /**
  * The project folder as the editor sees it (ADR-0012): the files it may read
@@ -179,23 +179,56 @@ export class Workspace {
 
   /**
    * Deletes a diagram file (a page) if it is still at `base`, with its layout
-   * sidecar. The project's root diagram is never deleted: the project opens on it.
+   * sidecar. The project opens on its main page, so that one goes only when
+   * `next`, another page, takes its place: `abstractify.yml` then names `next`,
+   * and the answer has the new settings.
    */
-  remove(file: string, base: string): WriteResult {
+  remove(file: string, base: string, next?: string): WriteResult & { settings?: { text: string; version: string } } {
     const full = this.pathOf(file);
     if (!full || !file.endsWith('.abs')) return { ok: false, error: `\`${file}\` is not a page the editor may delete` };
-    if (file === (this.config?.root ?? readConfig(this.root).root)) return { ok: false, error: `\`${file}\` is the project's main page and cannot be deleted` };
+    let config = this.config;
+    let broken = false;
+    try {
+      config = readConfig(this.root);
+    } catch {
+      broken = true; // the last good settings say which page is the main one
+    }
+    const main = isRoot(config ?? { root: 'main.abs' }, file);
+    if (main) {
+      if (broken) return { ok: false, error: `\`${file}\` is the project's main page, and abstractify.yml has an error: correct it first` };
+      if (next === undefined) return { ok: false, error: `\`${file}\` is the project's main page: another page has to take its place` };
+      if (!next.endsWith('.abs') || isRoot({ root: next }, file) || this.readText(next) === null) return { ok: false, error: `\`${next}\` can't take the place of the main page` };
+    }
     const current = this.readText(file);
     const now = current === null ? null : versionOf(current);
     if (now !== base) return { ok: false, conflict: true, text: current, version: now };
-    rmSync(full, { force: true });
+    let settings: { text: string; version: string } | undefined;
+    if (main) {
+      // The settings first: if the page can't be deleted then, they are put back.
+      const yml = this.readText('abstractify.yml');
+      const text = withRoot(yml ?? '', next!);
+      const r = this.write('abstractify.yml', text, yml === null ? null : versionOf(yml));
+      if (!r.ok) return 'conflict' in r ? { ok: false, error: 'abstractify.yml was changed just now: try again' } : r;
+      settings = { text, version: r.version };
+      try {
+        rmSync(full, { force: true });
+      } catch (e) {
+        if (yml !== null) this.write('abstractify.yml', yml, r.version);
+        else {
+          rmSync(join(this.root, 'abstractify.yml'), { force: true });
+          this.known.delete('abstractify.yml');
+        }
+        throw e;
+      }
+      this.config = readConfig(this.root);
+    } else rmSync(full, { force: true });
     this.known.delete(file);
     const side = this.pathOf(sidecarOf(file));
     if (side && existsSync(side)) {
       rmSync(side, { force: true });
       this.known.delete(sidecarOf(file));
     }
-    return { ok: true, version: '' };
+    return { ok: true, version: '', ...(settings ? { settings } : {}) };
   }
 
   /**

@@ -104,4 +104,30 @@ describe('serve', () => {
     });
     expect(JSON.parse(got)).toMatchObject({ file: 'main.abs', text: 'z = rectangle\n' });
   });
+
+  it('deletes the main page and tells the other tabs which page is the main one now', async () => {
+    writeFileSync(join(dir, 'next.abs'), 'n = rectangle\n');
+    const v = JSON.parse((await call('/api/project', { headers: auth() })).body).versions['main.abs'];
+    const del = (msg: unknown) => {
+      const body = JSON.stringify(msg);
+      return call('/api/file', { method: 'DELETE', headers: { 'content-type': 'application/json', 'content-length': String(body.length), ...auth(), 'x-abstractify-client': 'me' }, body });
+    };
+    expect((await del({ file: 'main.abs', base: v })).body).toContain('another page has to take its place');
+    expect((await del({ file: 'main.abs', base: v, next: 5 })).body).toContain('expected { file, base, next? }');
+    const heard = await new Promise<string>((ok, fail) => {
+      const req = request({ host: '127.0.0.1', port, path: `/api/events?token=${token}&client=other`, headers: { host: `127.0.0.1:${port}` } }, (res) => {
+        let buf = '';
+        res.on('data', (c) => {
+          buf += c;
+          if (buf.includes('abstractify.yml')) (req.destroy(), ok(buf));
+        });
+      });
+      req.on('error', fail);
+      req.end();
+      setTimeout(() => void del({ file: 'main.abs', base: v, next: 'next.abs' }), 200);
+      setTimeout(() => fail(new Error('no event')), 4000);
+    });
+    expect(heard).toContain('"file":"main.abs","text":null');
+    expect(JSON.parse((await call('/api/project', { headers: auth() })).body).project).toMatchObject({ root: 'next.abs', files: [{ file: 'next.abs' }] });
+  });
 });

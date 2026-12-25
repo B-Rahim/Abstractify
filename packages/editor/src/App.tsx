@@ -1377,7 +1377,6 @@ export function App({ ws }: { ws: Workspace }) {
   printRef.current = () => void print();
   const toClipboard = (text: string | undefined) => text !== undefined && navigator.clipboard?.writeText?.(text).catch(() => undefined);
   const somethingSelected = !!(selection.length || selectedEdge || selectedArrow);
-  const mainPage = current.file === project.root;
   const projects = useProjectMenu(saving.current);
   const menus: Menu[] = [
     {
@@ -1388,7 +1387,7 @@ export function App({ ws }: { ws: Workspace }) {
         { label: 'New page…', disabled: !editable, run: () => setNewPage(true) },
         { label: 'Rename page…', disabled: !editable, run: () => setRenamePage({ file: current.file, n: Date.now() }) },
         { label: 'Duplicate page', disabled: !editable, run: () => duplicatePage(current.file) },
-        { label: mainPage ? 'Delete page (the main page stays)' : 'Delete page…', disabled: !editable || mainPage, run: () => setDeleting(current.file) },
+        { label: 'Delete page…', disabled: !editable, run: () => setDeleting(current.file) },
         'separator',
         { label: 'Import image…', disabled: !editing || !!view?.sequence, run: () => importInput.current?.click() },
         'separator',
@@ -1623,13 +1622,18 @@ export function App({ ws }: { ws: Workspace }) {
           {deleting && (
             <ConfirmDialog
               title="Delete this page?"
-              text={`"${pages.find((p) => p.file === deleting)?.title ?? deleting}" and its file ${deleting} will be deleted. This cannot be undone.`}
+              text={
+                pages.some((p) => p.file !== deleting)
+                  ? `"${pages.find((p) => p.file === deleting)?.title ?? deleting}" and its file ${deleting} will be deleted. This cannot be undone.`
+                  : `"${pages[0]?.title ?? deleting}" is the only page: a blank page takes its place.`
+              }
               action="Delete page"
               onClose={() => setDeleting(undefined)}
               onYes={() => {
                 const f = deleting;
                 setDeleting(undefined);
-                if (f === current.file) go({ file: project.root, view: '' });
+                // To the first page that stays; the only page stays itself, emptied.
+                if (f === current.file) go({ file: pages.find((p) => p.file !== f)?.file ?? f, view: '' });
                 void ws.removePage(f);
               }}
             />
