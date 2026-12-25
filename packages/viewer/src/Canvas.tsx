@@ -30,6 +30,7 @@ import { segmentHandles, slideSegment, snapSegment, type Pt } from './bends';
 import { cramped, GAP, handlesOf } from './selection';
 import { GRID, linksOf, snapBox, snapResize, type Box, type Gap, type Guide, type Link } from './snap';
 import { dropParent, key, type Anchor, type Arrow, type ConnectionInfo, type ElementInfo, type View, type ViewNode, type ViewerBundle } from './data';
+import { touchShapes } from './touch';
 import { CLASS_ICONS, classType, farSize, shownBox } from './class-look';
 import { FRAME_RADIUS, labelInsets, ShapeOutline, SILENT_SHAPES } from './shapes';
 import { IconGlyph, ImageGlyph, imageSrc, isImagePath } from './icons';
@@ -591,7 +592,8 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
   };
   const reparentTarget = (id: string, at: { x: number; y: number }) => {
     const n = byId.get(id);
-    if (!n?.element || n.role === 'stub' || n.element === view.id) return undefined;
+    // A lane changes places with the others, it never goes into one (ADR-0041).
+    if (!n?.element || n.role === 'stub' || n.lane || n.element === view.id) return undefined;
     const parent = dropParent(view, at, id, accepts);
     const current = n.element.includes('.') ? n.element.slice(0, n.element.lastIndexOf('.')) : '';
     return parent === current ? undefined : parent;
@@ -669,8 +671,14 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
   const editingCtx = useMemo(() => ({ editing: commands, dropTarget, viewId: view.id, startRewire, resized, inSequence }), [commands, dropTarget, view.id, startRewire, resized, inSequence]);
 
   const edges: Edge<EdgeData>[] = useMemo(
-    () =>
-      sameEdge.current(shown.edges.map((e) => {
+    () => {
+      const nodes = new Map(shown.nodes.map((n) => [n.id, n]));
+      const end = (id: string) => {
+        const n = nodes.get(id);
+        // Everything but a single part is a box.
+        return n?.role === 'element' && !n.lifeline ? { shape: bundle.elements[key(view.diagram, n.element ?? '')]?.shape ?? '', box: n } : undefined;
+      };
+      return sameEdge.current(shown.edges.map((e) => {
         const info = bundle.connections[key(view.diagram, e.connection)];
         const state = !focus ? 'normal' : litEdges.has(e.id) ? 'lit' : 'dim';
         const color = state === 'lit' ? 'var(--accent)' : String(info?.style?.stroke ?? 'var(--edge)');
@@ -679,19 +687,20 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
         const look = info?.look ?? { source: e.direction === 'both' ? 'arrow' : 'none', target: e.direction === 'none' ? 'none' : 'arrow', dashed: false };
         const head = (h: string) => (h === 'none' ? undefined : h === 'arrow' ? marker : `abs-head-${h}`);
         const sel = editing?.selectedEdge === e.id;
-        const data: EdgeData = { points: e.points, state: sel ? 'selected' : state };
+        const data: EdgeData = { points: touchShapes(e.points, end(e.source), end(e.target)), state: sel ? 'selected' : state };
         const label = e.text ?? e.label;
         if (label) data.label = label;
         if (view.sequence) data.overLines = true;
         if (e.labelBox) data.labelBox = e.labelBox;
         if (info) data.info = info;
         const edge: Edge<EdgeData> = { id: e.id, source: e.source, target: e.target, type: 'abs', data, zIndex: sel ? 60 : 50, selectable: false, focusable: false };
-        const end = head(look.target);
-        const start = head(look.source);
-        if (end) edge.markerEnd = end;
-        if (start) edge.markerStart = start;
+        const atEnd = head(look.target);
+        const atStart = head(look.source);
+        if (atEnd) edge.markerEnd = atEnd;
+        if (atStart) edge.markerStart = atStart;
         return edge;
-      })),
+      }));
+    },
     [view, shown, bundle, focus, litEdges, editing?.selectedEdge],
   );
 
@@ -1260,7 +1269,7 @@ export function NodeBody({ id, data, width: liveW, height: liveH }: NodeProps<No
 
   if (node.role === 'frame') {
     return (
-      <div className={`${cls}${info?.shape === 'fragment' ? ' frame-fragment' : ''}`} style={frameStyle(style, !!info?.autoColor)}>
+      <div className={`${cls}${info?.shape === 'fragment' ? ' frame-fragment' : ''}${node.lane ? ' frame-lane' : ''}`} style={frameStyle(style, !!info?.autoColor)}>
         <svg className={`shape${style.shadow ? ' shadow' : ''}`} width={node.width} height={node.height} overflow="visible">
           <ShapeOutline
             shape="rectangle"
@@ -1270,7 +1279,7 @@ export function NodeBody({ id, data, width: liveW, height: liveH }: NodeProps<No
             stroke="var(--frame-line)"
             strokeWidth={Number(style['stroke-width'] ?? 1.2)}
             dash={dashOf(style)}
-            radius={Number(style['border-radius'] ?? (info?.shape === 'fragment' ? 0 : FRAME_RADIUS))}
+            radius={Number(style['border-radius'] ?? (info?.shape === 'fragment' || node.lane ? 0 : FRAME_RADIUS))}
           />
         </svg>
         {handles}

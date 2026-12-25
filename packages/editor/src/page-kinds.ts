@@ -5,10 +5,11 @@ import { slug } from './edits';
  * A new page has a type, written at the top of its file (`page: sequence`),
  * which picks the shapes the editor offers and how the canvas behaves.
  */
-export type PageKind = 'general' | 'class' | 'sequence';
+export type PageKind = 'general' | 'flowchart' | 'class' | 'sequence';
 
 export const PAGE_KINDS: { kind: PageKind; label: string; hint: string }[] = [
   { kind: 'general', label: 'General', hint: 'Boxes and arrows, placed freely' },
+  { kind: 'flowchart', label: 'Flowchart', hint: 'The steps of a process and its decisions, in lanes if you like' },
   { kind: 'class', label: 'Class diagram', hint: 'Classes with fields and methods, and how they relate' },
   { kind: 'sequence', label: 'Sequence diagram', hint: 'Who sends what to whom, in time order' },
 ];
@@ -35,6 +36,28 @@ ${id} = sequence ${quote(title)} {
 `;
   }
   if (!template) return head;
+  if (kind === 'flowchart') {
+    return `${head}
+customer = lane "Customer" {
+  start = oval "Start"
+  order = rounded "Place the order"
+  done  = oval "Done"
+}
+
+shop = lane "Shop" {
+  stock  = diamond "In stock?"
+  ship   = rounded "Ship it"
+  refuse = rounded "Say it is sold out"
+}
+
+customer.start -> customer.order
+customer.order -> shop.stock
+shop.stock -> shop.ship "yes"
+shop.stock -> shop.refuse "no"
+shop.ship -> customer.done
+shop.refuse -> customer.done
+`;
+  }
   if (kind === 'class') {
     return `${head}
 customer = class "Customer" {

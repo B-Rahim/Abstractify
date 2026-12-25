@@ -19,6 +19,8 @@ export const CORE_SHAPES: Record<string, string> = {
   package: 'Package',
   queue: 'Queue',
   container: 'Container',
+  // A column of a flowchart: who does the steps in it (ADR-0041).
+  lane: 'Lane',
   // From D2: a note (page with a folded corner) and bare text.
   note: 'Note',
   text: 'Text',
@@ -76,7 +78,7 @@ export const CORE_SHAPES: Record<string, string> = {
 };
 
 /** Kinds drawn as another shape: a sequence and its fragments are frames with a tab. */
-const SHAPE_OF: Record<string, string> = { container: 'rectangle', sequence: 'fragment', alt: 'fragment', opt: 'fragment', loop: 'fragment', par: 'fragment', break: 'fragment', critical: 'fragment', case: 'rectangle' };
+const SHAPE_OF: Record<string, string> = { container: 'rectangle', lane: 'rectangle', sequence: 'fragment', alt: 'fragment', opt: 'fragment', loop: 'fragment', par: 'fragment', break: 'fragment', critical: 'fragment', case: 'rectangle' };
 
 /** A sequence's fragments (ADR-0027). */
 export const FRAGMENT_KINDS: ReadonlySet<string> = new Set(['alt', 'opt', 'loop', 'par', 'break', 'critical']);
@@ -88,7 +90,7 @@ export const MESSAGE_KINDS = ['call', 'return', 'async', 'create', 'destroy'] as
 export const NOTE_SIDES = ['left', 'right', 'over'] as const;
 
 /** Page types (`page:` at the top of a file); a page without one is a general page. */
-export const PAGE_TYPES = ['sequence', 'class'] as const;
+export const PAGE_TYPES = ['sequence', 'class', 'flowchart'] as const;
 export type PageType = (typeof PAGE_TYPES)[number];
 
 /** One entry of a shape palette: a kind, under a name of its own in that palette (`oval` is UML's use case). */
@@ -112,6 +114,18 @@ export const SHAPE_CATEGORIES: readonly { name: string; items: readonly PaletteI
     name: 'Basic',
     // An icon is dragged from the Icons and Technologies palettes, its picture chosen; listed here for the Kind list.
     items: [...['rectangle', 'rounded', 'circle', 'oval', 'diamond', 'hexagon', 'cylinder', 'parallelogram', 'document', 'cloud', 'person', 'package', 'queue', 'note', 'text', 'container'].map((kind) => ({ kind })), { kind: 'icon', tile: false as const }],
+  },
+  {
+    // draw.io's Flowchart library, with the names these shapes have there.
+    name: 'Flowchart',
+    items: [
+      { kind: 'oval', label: 'Start / end' },
+      { kind: 'rounded', label: 'Step' },
+      { kind: 'diamond', label: 'Decision' },
+      { kind: 'parallelogram', label: 'Input / output' },
+      { kind: 'document' },
+      { kind: 'lane' },
+    ],
   },
   {
     name: 'Advanced',

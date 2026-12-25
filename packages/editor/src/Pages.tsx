@@ -156,6 +156,15 @@ export function PageIcon({ kind, big }: { kind: PageKind; big?: boolean }) {
           <path d="M15.5 16.5 18 19l2.5-2.5" />
         </>
       )}
+      {kind === 'flowchart' && (
+        <>
+          <rect x="9" y="2" width="14" height="7" rx="3.5" />
+          <path d="M16 9v4M16 13l7 5-7 5-7-5z" />
+          <path d="M9 18H4v5M23 18h5v5" />
+          <rect x="1" y="23" width="8" height="6" rx="1" />
+          <rect x="23" y="23" width="8" height="6" rx="1" />
+        </>
+      )}
       {kind === 'class' && (
         <>
           <rect x="6" y="3" width="20" height="26" rx="1" />

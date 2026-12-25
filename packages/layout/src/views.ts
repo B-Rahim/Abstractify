@@ -19,6 +19,8 @@ export interface GraphNode {
   drillable: boolean;
   /** Stubs: keep inbound stubs on the left, outbound on the right. */
   side?: 'first' | 'last';
+  /** A lane of a flowchart (ADR-0041): a frame at the top level, always open. */
+  lane?: true;
 }
 
 export interface GraphPort {
@@ -42,13 +44,15 @@ export interface ViewGraph {
   title: string;
   roots: GraphNode[];
   edges: GraphEdge[];
+  /** A flowchart's (`page: flowchart`): its steps read in the order they are written. */
+  flow?: true;
 }
 
 /** Every container of the diagram gets a view, plus the top level (''). So does each module defined in it, even an empty one. */
 export function viewIds(diagram: Diagram): string[] {
   const ids = [''];
-  // A sequence gets its view even while empty: a sequence page opens there to draw in it.
-  for (const el of walkElements(diagram.elements)) if ((el.children.length || el.definition || el.kind === 'sequence') && !insideSequence(diagram, el.path)) ids.push(el.path);
+  // A sequence gets its view even while empty: a sequence page opens there to draw in it. A lane has none: it is always shown whole.
+  for (const el of walkElements(diagram.elements)) if ((el.children.length || el.definition || el.kind === 'sequence') && !(el.kind === 'lane' && !el.path.includes('.')) && !insideSequence(diagram, el.path)) ids.push(el.path);
   return ids;
 }
 
@@ -61,7 +65,8 @@ export function buildViewGraph(diagram: Diagram, viewId: string): ViewGraph {
     // A module's own view shows it as a frame even while it is empty, to put parts in.
     // A sequence is always one block here: its inside is laid out by time, in its own view (ADR-0027).
     // A container is a frame from the start, empty too: shapes are dropped into it (draw.io).
-    const open = (el.children.length > 0 || el.kind === 'container' || (forceOpen && !!el.definition)) && (forceOpen || !el.collapsed) && el.kind !== 'sequence';
+    const lane = el.kind === 'lane' && !parent && !viewId;
+    const open = lane || (el.children.length > 0 || el.kind === 'container' || (forceOpen && !!el.definition)) && (forceOpen || !el.collapsed) && el.kind !== 'sequence';
     const node: GraphNode = {
       id: el.path,
       role: open ? 'frame' : el.children.length || el.instanceOf ? 'block' : 'element',
@@ -69,7 +74,8 @@ export function buildViewGraph(diagram: Diagram, viewId: string): ViewGraph {
       label: el.label,
       children: [],
       ports: new Map(),
-      drillable: el.children.length > 0 || !!el.definition,
+      drillable: !lane && (el.children.length > 0 || !!el.definition),
+      ...(lane ? { lane } : {}),
     };
     if (parent) node.parent = parent;
     for (const p of el.ports) node.ports.set(p.id, { id: p.id, label: p.label, explicit: true });
@@ -137,7 +143,7 @@ export function buildViewGraph(diagram: Diagram, viewId: string): ViewGraph {
     edges.push(e);
   }
 
-  return { id: viewId, title: container ? container.label : '', roots, edges };
+  return { id: viewId, title: container ? container.label : '', roots, edges, ...(diagram.page === 'flowchart' ? { flow: true as const } : {}) };
 }
 
 /** "UART" for a port, otherwise the element's label. */

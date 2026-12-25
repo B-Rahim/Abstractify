@@ -1,4 +1,4 @@
-import { CLASS_SHAPES, lineLook, walkElements, withDefinitions, type AttrValue, type Connection, type Diagnostic, type Element, type LineLook, type Member, type Project, type StyleMap } from '@abstractify/core';
+import { CLASS_SHAPES, lineLook, walkElements, withDefinitions, type AttrValue, type Connection, type Diagnostic, type Element, type LineLook, type Member, type PageType, type Project, type StyleMap } from '@abstractify/core';
 import { classLayout, noteFontSize } from './measure.js';
 import { layoutDiagram, type Sidecar } from './index.js';
 import type { View } from './types.js';
@@ -10,7 +10,7 @@ import type { View } from './types.js';
 export interface ViewerBundle {
   version: 1;
   project: string;
-  diagrams: { file: string; title: string; page?: 'sequence' | 'class' }[];
+  diagrams: { file: string; title: string; page?: PageType }[];
   views: Record<string, View>;
   elements: Record<string, ElementInfo>;
   connections: Record<string, ConnectionInfo>;
@@ -124,7 +124,7 @@ export async function buildBundle(project: Project, sidecars: Record<string, Sid
     const assignHome = (els: typeof d.elements, view: string) => {
       for (const el of els) {
         home.set(el.path, view);
-        const open = el.children.length > 0 && !el.collapsed;
+        const open = el.children.length > 0 && (!el.collapsed || (el.kind === 'lane' && !el.path.includes('.')));
         assignHome(el.children, open ? view : el.path);
       }
     };
@@ -135,7 +135,7 @@ export async function buildBundle(project: Project, sidecars: Record<string, Sid
       const style = styleOf(el);
       // Modules and containers have no kind colour: give each one its own, the
       // same for every instance of a module. Anything set explicitly wins.
-      const autoColor = style.fill === undefined && style.stroke === undefined && !!(el.instanceOf || el.children.length);
+      const autoColor = style.fill === undefined && style.stroke === undefined && !!(el.instanceOf || (el.children.length && el.kind !== 'lane'));
       if (autoColor) {
         Object.assign(style, groupColor(el.instanceOf ?? (el.definition ? el.kind : `${d.file}#${el.path}`)));
       }

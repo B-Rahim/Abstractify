@@ -4,6 +4,7 @@ import { pointsUp, type Connection } from '@abstractify/core';
 import { elementSize, fontSizeOf, lineCount, textWidth } from './measure.js';
 import { withRoutes } from './reconcile.js';
 import type { View, ViewEdge, ViewNode, ViewPort } from './types.js';
+import { hasLanes, LANE, layoutLanes } from './lanes.js';
 import type { GraphEdge, GraphNode, ViewGraph } from './views.js';
 
 // Options borrowed from D2's and Mermaid's ELK adapters (docs/research/reference-tools.md).
@@ -28,6 +29,9 @@ const ROOT_OPTIONS: LayoutOptions = {
   // Model order only at the root: ELK 0.12 crashes with it on compound nodes.
   'elk.layered.considerModelOrder.strategy': 'NODES_AND_EDGES',
 };
+
+/** A flowchart's steps in the order they are written: a loop goes back up, and never lifts a later question above an earlier step (ADR-0041). */
+const FLOW_OPTIONS: LayoutOptions = { 'elk.layered.cycleBreaking.strategy': 'MODEL_ORDER' };
 
 const FRAME_OPTIONS: LayoutOptions = {
   'elk.padding': '[top=46,left=22,bottom=22,right=22]',
@@ -63,6 +67,7 @@ const elk = new ElkCtor();
  * to top-to-bottom, which scrolls more naturally.
  */
 export async function layoutGraph(g: ViewGraph, diagram: string): Promise<View> {
+  if (hasLanes(g)) return layoutLanes(g, diagram);
   const plain = await bestDirection(g, diagram, new Map());
   const grids = looseGrids(g);
   if (!grids.size) return plain;
@@ -174,7 +179,7 @@ async function layoutGraphIn(g: ViewGraph, diagram: string, direction: 'DOWN' | 
     return { id: n.id, width: size.width, height: size.height, ports };
   };
 
-  const root: ElkNode = { id: '__root', layoutOptions: { ...ROOT_OPTIONS, 'elk.direction': direction }, children: inside(g.roots), edges: [] };
+  const root: ElkNode = { id: '__root', layoutOptions: { ...ROOT_OPTIONS, ...(g.flow ? FLOW_OPTIONS : {}), 'elk.direction': direction }, children: inside(g.roots), edges: [] };
 
   // Each edge goes into its ends' lowest common frame (Mermaid does the same).
   const elkNodes = new Map<string, ElkNode>();
@@ -311,6 +316,7 @@ export const CONTAINER_FRAME = { width: 200, height: 140 };
  */
 export function leafSize(n: GraphNode): { width: number; height: number } {
   if (n.role === 'frame') {
+    if (n.lane) return { width: Math.max(textWidth(n.label) + 60, LANE.width), height: LANE.height };
     // A module's own frame starts roomy: it is where its parts go, even before it has any.
     if (n.element?.definition) return { width: Math.max(textWidth(n.label) + 60, MODULE_FRAME.width), height: MODULE_FRAME.height };
     // An empty container has room for a first part.

@@ -58,6 +58,7 @@ There is no `service`, `database` or `api` kind. Use the shape that fits:
 | message queue, topic, event stream | `queue` |
 | user, role | `person` |
 | system outside this one | `cloud`, or any shape with `tags: [external]` |
+| a process: its steps, choices, who does what | a `page: flowchart` file (see Flowcharts) |
 | decision | `diamond` |
 | file, report | `document` |
 | class, interface | `class`, `interface` |
@@ -122,6 +123,39 @@ customer -> order "places" { relation: association }
 ```
 
 Write the line from the child, part or user to the parent, whole or thing used. `from-label` and `to-label` put short text (a multiplicity) by each end. `type` stays a free protocol name. Parents are laid out above their children.
+
+### Flowcharts
+
+`page: flowchart` at the top of a file makes it a flowchart: how a process goes, step by step, with its choices. (A sequence shows one exact exchange of messages in time order; use a flowchart when there are choices and loops.)
+
+```
+title: "Order a parcel"
+page: flowchart
+
+customer = lane "Customer" {
+  start = oval "Start"
+  order = rounded "Place the order"
+  done = oval "Parcel received"
+}
+shop = lane "Shop" {
+  stock = diamond "In stock?"
+  buy = rounded "Order from the supplier"
+  ship = rounded "Ship it"
+}
+
+customer.start -> customer.order
+customer.order -> shop.stock
+shop.stock -> shop.ship "yes"
+shop.stock -> shop.buy "no"
+shop.buy -> shop.stock "arrived"
+shop.ship -> customer.done
+```
+
+- **One start and a clear end**, both `oval`. Steps are `rounded` and begin with a verb. Input or output is a `parallelogram`.
+- **Every choice is a `diamond` with a question**, and **every way out of it has a label**: "yes", "no", "retry". A step that is not a choice has one way out; use a `bar` when several things start at once.
+- **Lanes when several people or systems take part.** A `lane` is a column: put each step in the lane of who does it. Lanes stand at the top level of the file, in the order written, and hold steps, not other lanes. Write the one who starts first. Without lanes when only one takes part.
+- **Write the connections in the order of the flow**, the main way first and the loops back last. The chart is laid out in that order.
+- Keep it to about 15 steps. A longer process is several pages, or steps that are containers with `collapsed: true`.
 
 ### Sequence diagrams
 
@@ -197,7 +231,7 @@ The effective style is the kind's style, then the tag styles, then inline `style
 
 ## Files
 
-- A file is a diagram (a page in the editor). An optional `title: "..."` goes at the top, and an optional `page: sequence` or `page: class` says what kind of page it is: a sequence page holds one `sequence` and the editor opens straight on it.
+- A file is a diagram (a page in the editor). An optional `title: "..."` goes at the top, and an optional `page: flowchart`, `page: sequence` or `page: class` says what kind of page it is: a sequence page holds one `sequence` and the editor opens straight on it.
 - Elements are local to their file. To reuse a part in several diagrams, make it a module.
 - Comments start with `#`.
 
@@ -214,7 +248,7 @@ Work from the top down, and read the code before drawing a part of it.
 1. **Find the edges.** Start files, routes, scheduled jobs, message consumers, configuration and deployment files show what runs, who calls it and what it stores.
 2. **Draw the overview** in the root file: users, the programs that run, databases, queues and outside systems, 5 to 12 blocks. Run `check`.
 3. **Go into one block at a time.** Put its parts inside it and set `collapsed: true`, so a reader opens it when needed. Follow the folders or modules of the code, then the main classes. Stop where the code is easier to read than a picture; leave out helpers, tests and generated code.
-4. **Add pages for what a structure can't show:** a `page: sequence` file for each of the few most important flows, and a `page: class` file for the main data types. Elements are local to their file, so declare them again there, with the same labels.
+4. **Add pages for what a structure can't show:** a `page: flowchart` file for each process with choices, loops or several people (what a user goes through, an order from start to end), a `page: sequence` file for the few exchanges between parts whose exact order matters, and a `page: class` file for the main data types. Elements are local to their file, so declare them again there, with the same labels.
 5. **Check it against the code.** Every block and line must come from something you read. If you are not sure, leave it out and tell the user. Run `check` until it prints `ok:`, then `fmt`.
 
 Say where a block comes from in its `description`, with the path from the top of the repository. Label a line with what goes over it, and draw it between the parts that really talk, also when they are deep inside: a closed container shows it at its border.
@@ -256,7 +290,7 @@ system.abs:12:9: error[unknown-kind]: unknown kind `sensr`. Did you mean `sensor
   help: Kinds are core shapes (...), kinds from enabled libraries, or modules.
 ```
 
-The format is `file:line:column: severity[code]: message`, then an optional `help:` line. Apply the suggestion and run `check` again until it prints `ok:`.
+The format is `file:line:column: severity[code]: message`, then an optional `help:` line. Apply the suggestion and run `check` again until it prints `ok:`. A `warning` does not make `check` fail, but it says what a reader will stumble on: fix it too.
 
 | Code | Meaning |
 |---|---|
@@ -267,4 +301,6 @@ The format is `file:line:column: severity[code]: message`, then an optional `hel
 | `duplicate-id` | two things with the same id in one container |
 | `unknown-attribute`, `unknown-style`, `invalid-value` | a wrong key or value |
 | `port-outside-module`, `instance-body`, `module-cycle`, `module-name-taken` | a module rule is broken (`module-name-taken`: a module and an element of the same file share a name) |
+| `misplaced-lane` | a lane inside something else |
+| `unlabelled-answer`, `split-without-decision`, `lane-outside-flowchart` | warnings about a flowchart |
 | `unknown-library`, `missing-root` | a problem in abstractify.yml |

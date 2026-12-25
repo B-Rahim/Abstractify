@@ -4,6 +4,7 @@
  */
 import type { Sidecar, SidecarView } from './index.js';
 import { fitArrows } from './arrows.js';
+import { fitLanes } from './lanes.js';
 import { forgetFolds, forgetRoutes, hiddenIds, type Fold } from './fold.js';
 import { anchorable, portOnBorder, withRoutes } from './reconcile.js';
 import { labelAnchor, unkink } from './route.js';
@@ -48,7 +49,8 @@ export function moveNodes(sidecar: Sidecar, viewId: string, moves: NodeMove[]): 
     // A node goes where it is dropped, at the top level too: the view grows left or up (draw.io's
     // endless canvas), and inside a frame the frame grows to hold it, on any side (finish).
     const dx = x - n.x;
-    const dy = y - n.y;
+    // A lane moves along the row of lanes only, unless they all move.
+    const dy = n.lane && [...nodes.values()].some((o) => o.lane && !moves.some((k) => k.id === o.id)) ? 0 : y - n.y;
     if (!dx && !dy) continue;
     for (const id of subtree(m.id)) {
       const c = nodes.get(id)!;
@@ -131,6 +133,16 @@ export function resizeNode(sidecar: Sidecar, viewId: string, id: string, rect: {
   n.y = top;
   n.width = right - left;
   n.height = bottom - top;
+  // Lanes are equally high: the others follow, as far as what is in them lets them.
+  if (n.lane) {
+    for (const o of nodes.values()) {
+      if (!o.lane || o === n) continue;
+      const inside = [...nodes.values()].filter((k) => k.parent === o.id);
+      const upper = Math.min(top, ...inside.map((k) => k.y - PAD.top));
+      o.height = Math.max(bottom, ...inside.map((k) => k.y + k.height + PAD.bottom)) - upper;
+      o.y = upper;
+    }
+  }
   // Ports keep their side and their place along it.
   n.ports = n.ports.map((p) => portOnBorder(p, old, n));
   const force = new Set(entry.view.edges.filter((e) => e.source === id || e.target === id).map((e) => e.id));
@@ -239,10 +251,10 @@ function finish(sidecar: Sidecar, viewId: string, entry: SidecarView, nodes: Map
   }
   // Connections stay where they attach when a box moves or changes size (draw.io).
   const edges = keepEnds(entry.view, nodes, input);
-  const next: View = { ...entry.view, nodes: [...nodes.values()], edges };
+  const lanes = fitLanes({ ...entry.view, nodes: [...nodes.values()], edges }, { ...entry.view, nodes: beforeGrowth, edges }, entry.view);
   // Compared with the view before frames grew: routes to a grown frame are drawn again too.
   // Loose arrows attached to a moved box follow it now, not at the next layout.
-  const after = fitArrows(withRoutes(next, { ...entry.view, nodes: beforeGrowth, edges }, force));
+  const after = fitArrows(withRoutes(lanes.view, lanes.prev, new Set([...force, ...lanes.force])));
   const pinned = [...new Set([...(entry.pinned ?? []), ...mark.pinned])];
   const sized = [...new Set([...(entry.sized ?? []), ...(mark.sized ?? [])])];
   return { ...sidecar, views: { ...sidecar.views, [viewId]: { ...entry, ...forgetFolds(entry, mark.pinned), view: after, pinned, ...(sized.length ? { sized } : {}) } } };
@@ -261,8 +273,15 @@ function keepEnds(before: View, nodes: Map<string, ViewNode>, edges: ViewEdge[])
     const b = nodes.get(id);
     return !!a && !!b && (a.x !== b.x || a.y !== b.y || a.width !== b.width || a.height !== b.height);
   };
+  const swapped = lanesSwapped(before, nodes);
   return edges.map((e) => {
     if (!changed(e.source) && !changed(e.target)) return e;
+    if (swapped(e)) {
+      // Now on each other's other side: a line that left to the left would go around its step.
+      const { sourceAnchor: a, targetAnchor: b, ...free } = e;
+      const upright = (x: Anchor | undefined) => x && (x.side === 'top' || x.side === 'bottom');
+      return { ...free, ...(upright(a) ? { sourceAnchor: a! } : {}), ...(upright(b) ? { targetAnchor: b! } : {}) };
+    }
     // A loop keeps to its node's corner by itself (loop.ts).
     if (e.source === e.target) return e;
     const out = { ...e };
@@ -275,6 +294,21 @@ function keepEnds(before: View, nodes: Map<string, ViewNode>, edges: ViewEdge[])
     }
     return out;
   });
+}
+
+/** Whether a line's two lanes changed places (ADR-0041). */
+function lanesSwapped(before: View, nodes: Map<string, ViewNode>): (e: ViewEdge) => boolean {
+  const old = new Map(before.nodes.filter((n) => n.lane).map((n) => [n.id, n]));
+  const middle = (n: ViewNode) => n.x + n.width / 2;
+  const laneOf = (id: string): string | undefined => {
+    for (let n = nodes.get(id); n; n = n.parent ? nodes.get(n.parent) : undefined) if (n.lane) return n.id;
+    return undefined;
+  };
+  return (e) => {
+    const [a, b] = [laneOf(e.source), laneOf(e.target)];
+    if (!a || !b || a === b || !old.has(a) || !old.has(b)) return false;
+    return middle(old.get(a)!) < middle(old.get(b)!) !== middle(nodes.get(a)!) < middle(nodes.get(b)!);
+  };
 }
 
 /** The anchor of a point on (or next to) a node's border: the nearest side, and how far along it. */

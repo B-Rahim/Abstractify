@@ -307,6 +307,10 @@ kbd { border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; }
 .abs-arrow .arrow-label { font-size: 12px; fill: var(--ink); paint-order: stroke; stroke: var(--bg); stroke-width: 3px; stroke-linejoin: round; }
 
 /* A sequence fragment holding parts: its operator (loop, alt, opt) in a tab at the top left. */
+/* A lane of a flowchart (ADR-0041): a column with its name in a band across the top. */
+.frame-lane { border-radius: 0; }
+.frame-lane > .frame-title { left: 0; right: 0; top: 0; height: 36px; padding: 0 12px; justify-content: center; background: color-mix(in srgb, var(--frame-line) 32%, transparent); border: 1.2px solid var(--frame-line); }
+.frame-lane .frame-label { text-align: center; -webkit-line-clamp: 1; }
 .frame-fragment { border-radius: 0; }
 .frame-fragment > .frame-title { left: 0; top: 0; right: auto; padding: 3px 14px 3px 10px; border-right: 1.2px solid var(--frame-line); border-bottom: 1.2px solid var(--frame-line); border-bottom-right-radius: 9px; }
 /* Bare text: its box shows only while hovered, so it can be found (selected, the selection shows it). */
