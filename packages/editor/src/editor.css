@@ -38,7 +38,7 @@
 .explorer { border-right: 1px solid var(--line); }
 .properties { border-left: 1px solid var(--line); }
 .panel-title { flex: none; display: flex; align-items: center; height: 28px; margin: 0; padding: 0 12px; background: var(--head); border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 600; }
-/* Each part scrolls on its own: Shapes fill the panel, Hierarchy is docked under them. */
+/* Each part scrolls on its own: Shapes fill the panel, Pages and Hierarchy are docked under them. */
 .explorer > section { min-height: 0; }
 .explorer > .library { flex: 1 1 auto; display: flex; flex-direction: column; }
 .library-body, .properties-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
@@ -47,7 +47,7 @@
 .section-toggle { display: flex; align-items: center; gap: 6px; width: 100%; height: 28px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
 .section-toggle:focus-visible, .t-label:focus-visible, .page-tab button:focus-visible, .statusbar button:focus-visible, .canvas-tools button:focus-visible, .arrange-bar button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .chevron { flex: none; width: 5px; height: 5px; margin: 0 3px 0 1px; border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); transition: transform 0.12s; }
-.open > * > .section-toggle .chevron, .dock-fold[aria-expanded='true'] .chevron, .t-twist[aria-expanded='true'] .chevron { transform: rotate(45deg); }
+.open > * > .section-toggle .chevron, .t-twist[aria-expanded='true'] .chevron { transform: rotate(45deg); }
 
 .library-group h3 { margin: 0; padding: 0 12px; font-size: 12px; }
 .library-group h3:hover { background: var(--hover); }
@@ -64,15 +64,10 @@
 .library-hint { margin: 4px 12px 12px; color: var(--muted); font-size: 12px; line-height: 1.45; }
 
 .tree-section { flex: none; border-top: 1px solid var(--line); display: flex; flex-direction: column; }
-.tree-section.open { flex: 0 1 45%; }
+.tree-section.open { flex: 0 0 45%; }
+/* Pages and Hierarchy both open: about a third each, the rest for the shapes. */
+.tree-section.open:has(~ .tree-section.open), .tree-section.open ~ .tree-section.open { flex-basis: 33%; }
 .tree-section .section-body { overflow-y: auto; min-height: 0; padding: 4px 0 8px; }
-.dock-head { gap: 4px; padding: 0 0 0 12px; }
-.dock-fold { width: 14px; }
-.dock-tabs { flex: 1; display: flex; align-self: stretch; }
-.dock-tabs button { padding: 2px 8px 0; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font: inherit; cursor: pointer; }
-.dock-tabs button:hover { color: var(--ink); }
-.dock-tabs button.on { color: var(--ink); border-bottom-color: var(--accent); }
-.dock-tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .page-tree h4 { margin: 0; padding: 0 12px; font-size: 12px; }
 .page-tree h4:hover { background: var(--hover); }
 .page-tree .section-toggle { height: 24px; }
