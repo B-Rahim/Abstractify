@@ -50,7 +50,7 @@ button { font: inherit; color: inherit; }
 code, kbd { font-family: var(--mono); font-size: 0.88em; }
 .fatal { padding: 24px; font-size: 16px; }
 
-.app { display: grid; grid-template-rows: auto 1fr; height: 100%; }
+.app { display: grid; grid-template-rows: auto auto 1fr; height: 100%; }
 
 /* ---------------------------------------------------------------- top bar */
 .bar {
@@ -58,8 +58,11 @@ code, kbd { font-family: var(--mono); font-size: 0.88em; }
   padding: 5px 12px; background: var(--bar); color: var(--bar-ink); border-bottom: 1px solid var(--line);
   min-height: 40px; font-size: 13px;
 }
-.brand { display: flex; align-items: center; gap: 10px; }
-.project { font-weight: 600; white-space: nowrap; }
+/* The project's title, a line, then the menus; the levels are in their own row below. */
+.project { margin: 0; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.project + .kinds { position: relative; padding-left: 13px; }
+.project + .kinds::before { content: ''; position: absolute; left: 0; top: 11px; bottom: 11px; width: 1px; background: var(--bar-dim); opacity: 0.5; }
+.bar-gap { flex: 1; }
 .kinds { display: flex; align-self: stretch; margin: -5px 0; }
 .kind { display: flex; align-items: center; gap: 6px; padding: 0 9px; background: none; border: solid transparent; border-width: 2px 0; color: var(--bar-dim); cursor: pointer; font: inherit; }
 .kind:hover, .kind.on { background: var(--hover); color: var(--bar-ink); }
@@ -78,13 +81,19 @@ code, kbd { font-family: var(--mono); font-size: 0.88em; }
 .page-menu input { width: 100%; height: 24px; margin-bottom: 4px; padding: 0 7px; border: 1px solid var(--line); border-radius: 3px; background: var(--field); color: inherit; font: inherit; }
 .page-menu input:focus { outline: none; border-color: var(--accent); }
 .page-menu p { margin: 4px 8px; color: var(--muted); }
-.crumbs { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; flex: 1 1 260px; }
-.crumb-wrap { display: inline-flex; align-items: center; }
-.crumb { background: none; border: 0; padding: 3px 6px; border-radius: 3px; color: var(--bar-dim); cursor: pointer; font-size: inherit; }
-.crumb:hover:not(:disabled) { background: var(--hover); color: var(--bar-ink); }
-.crumb.current { color: var(--bar-ink); font-weight: 600; cursor: default; }
-.crumb-sep { color: var(--bar-dim); }
-.crumb:focus-visible, .icon-btn:focus-visible, .text-btn:focus-visible, .primary-btn:focus-visible, .link-btn:focus-visible, .present-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* As the editor's level row: each level is a block that points into the next one. */
+.level-row { display: flex; align-items: stretch; height: 28px; border-bottom: 1px solid var(--line); background: var(--panel); color: var(--muted); white-space: nowrap; overflow: hidden; }
+.level-up { flex: none; width: 34px; display: grid; place-items: center; padding: 0; border: 0; border-right: 1px solid var(--line); background: none; color: var(--ink); cursor: pointer; }
+.level-up:disabled { color: var(--muted); cursor: default; }
+.level-up:disabled svg { opacity: 0.45; }
+.level { --cut: 9px; flex: 0 1 auto; min-width: 52px; margin-left: calc(-1 * var(--cut)); padding: 0 calc(var(--cut) + 8px) 0 calc(var(--cut) + 12px); border: 0; background: none; color: inherit; font: 12px/27px var(--font); overflow: hidden; text-overflow: ellipsis; clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% 50%, calc(100% - var(--cut)) 100%, 0 100%, var(--cut) 50%); }
+.level-up + .level { margin-left: 0; padding-left: 12px; clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% 50%, calc(100% - var(--cut)) 100%, 0 100%); }
+.level-edge { flex: none; position: relative; z-index: 1; margin-left: -9px; color: var(--muted); opacity: 0.7; pointer-events: none; }
+button.level { cursor: pointer; }
+button.level:hover, .level-up:hover:not(:disabled) { background: var(--hover); color: var(--ink); }
+.level.on { flex-shrink: 0.2; color: var(--ink); font-weight: 600; }
+:is(.level, .level-up):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.icon-btn:focus-visible, .text-btn:focus-visible, .primary-btn:focus-visible, .link-btn:focus-visible, .present-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 .search { position: relative; flex: 0 1 260px; }
 .search input {

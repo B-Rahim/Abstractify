@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Canvas, OpenIcon } from './Canvas';
 import { Present } from './Present';
 import { Section } from './Section';
@@ -120,20 +120,9 @@ export function App({ bundle }: { bundle: ViewerBundle }) {
     <>
     <div className="app" inert={presenting}>
       <header className="bar">
-        <div className="brand">
-          {bundle.project !== bundle.diagrams.find((d) => d.file === place.file)?.title && <span className="project">{bundle.project}</span>}
-        </div>
+        <h1 className="project" title={bundle.project}>{bundle.project}</h1>
         {bundle.diagrams.length > 1 && <PageMenus groups={groups} file={place.file} onPick={(file) => go({ file, view: '' })} />}
-        <nav className="crumbs" aria-label="Breadcrumbs">
-          {crumbs.map((c, i) => (
-            <span key={c.view} className="crumb-wrap">
-              {i > 0 && <span className="crumb-sep">›</span>}
-              <button className={`crumb ${i === crumbs.length - 1 ? 'current' : ''}`} onClick={() => go({ file: place.file, view: c.view })} disabled={i === crumbs.length - 1}>
-                {c.label}
-              </button>
-            </span>
-          ))}
-        </nav>
+        <span className="bar-gap" />
         <Search bundle={bundle} file={place.file} inputRef={searchRef} onPick={(path) => reveal(path)} />
         <button className="present-btn" title="Walk through the diagram step by step, full screen" disabled={!canPresent} onClick={() => setPresenting(true)}>
           Present
@@ -144,6 +133,8 @@ export function App({ bundle }: { bundle: ViewerBundle }) {
           </button>
         )}
       </header>
+
+      <LevelRow names={crumbs.map((c) => c.label)} onOpen={(i) => go({ file: place.file, view: crumbs[i]!.view })} onUp={up} />
 
       <main className="stage">
         <div className={`canvas-wrap ${peekView ? 'peeking' : ''}`}>
@@ -405,5 +396,31 @@ export function Details({ info, bundle, file, canOpen, onOpen, onReveal, onClose
         </Section>
       )}
     </aside>
+  );
+}
+
+/** Where you are: the levels of the open page, in a row of their own above the diagram, as in the editor. */
+function LevelRow({ names, onOpen, onUp }: { names: string[]; onOpen: (level: number) => void; onUp: () => void }) {
+  const last = names.length - 1;
+  return (
+    <nav className="level-row" aria-label="Levels">
+      <button className="level-up" title={last > 0 ? 'Up one level (Backspace)' : 'You are at the top level'} aria-label="Up one level" disabled={last < 1} onClick={onUp}>
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
+          <path d="M6 10.5V2M2.5 5.5 6 2l3.5 3.5" />
+        </svg>
+      </button>
+      {names.map((name, i) => (
+        <Fragment key={i}>
+          {i === last ? (
+            <span className="level on" aria-current="page" title={name}>{name}</span>
+          ) : (
+            <button className="level" title={`Go to ${name}`} onClick={() => onOpen(i)}>{name}</button>
+          )}
+          <svg className="level-edge" width="9" height="27" viewBox="0 0 9 27" aria-hidden="true">
+            <path d="M0 0 8.5 13.5 0 27" fill="none" stroke="currentColor" />
+          </svg>
+        </Fragment>
+      ))}
+    </nav>
   );
 }
