@@ -16,3 +16,7 @@ Every shape was a white box with a grey line until someone picked a colour. The 
 - **One colour for all.** Tidy, but says nothing.
 - **White cards with shadows.** Good on their own, lost between containers, and at odds with the flat look of the app.
 - **Themes** can come later: the colours are variables in `styles.css`.
+
+## Changed the same day: white inside, the colour on the edge
+
+The user found the soft fills old and washed-out, and chose "white shapes with just a coloured edge, like the modern tools". The kinds and their hues stay; the fill is now the plain one (white, dark in the dark theme) and the edge is a clear colour instead of a greyed one. Closed containers follow. No shadow: they are not the white cards considered above, and the edge tells a shape from the container it is in.

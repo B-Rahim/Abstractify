@@ -30,18 +30,18 @@
   --node-line-soft: light-dark(#bdbdbb, #575757);
   --edge: light-dark(#5f646b, #9da1a7);
   /* What a shape is by itself (shape-look.ts): its fill and its line. */
-  --tone-step: light-dark(#edf1f7, #2d343e);
-  --tone-step-line: light-dark(#66809f, #8aa2c2);
-  --tone-choice: light-dark(#f7f0df, #3b3526);
-  --tone-choice-line: light-dark(#94732e, #c9a964);
-  --tone-store: light-dark(#e4eff2, #28383c);
-  --tone-store-line: light-dark(#4a808d, #7cb0ba);
-  --tone-queue: light-dark(#efecf6, #34303f);
-  --tone-queue-line: light-dark(#7c6ca3, #a899cc);
-  --tone-actor: light-dark(#e9ebed, #36383b);
-  --tone-actor-line: light-dark(#70757d, #a0a5ad);
-  --tone-paper: light-dark(#f6ecee, #3c2f33);
-  --tone-paper-line: light-dark(#a1697a, #cb95a2);
+  --tone-step: var(--node-fill);
+  --tone-step-line: light-dark(#3b7dd8, #6ea8f5);
+  --tone-choice: var(--node-fill);
+  --tone-choice-line: light-dark(#d48806, #efb544);
+  --tone-store: var(--node-fill);
+  --tone-store-line: light-dark(#0e8fb0, #4fc3dd);
+  --tone-queue: var(--node-fill);
+  --tone-queue-line: light-dark(#7f56d9, #ab8ef2);
+  --tone-actor: var(--node-fill);
+  --tone-actor-line: light-dark(#64748b, #a3b0c2);
+  --tone-paper: var(--node-fill);
+  --tone-paper-line: light-dark(#d6487a, #f07fa6);
   /* What a class says it is (class-look.ts). None is the green of what is chosen. */
   --class-class: light-dark(#2f6fc4, #7fb0f0);
   --class-interface: light-dark(#7a4fc0, #b99af0);
