@@ -99,7 +99,8 @@ const GROUP_COLORS: StyleMap[] = [
   { fill: '#e8e6f9', stroke: '#5a4fc4' },
 ];
 
-export async function buildBundle(project: Project, sidecars: Record<string, Sidecar | undefined> = {}): Promise<{ bundle: ViewerBundle; sidecars: Record<string, Sidecar> }> {
+/** `redraw`: the diagrams whose text was changed outside the editor (see `layoutDiagram`); `true` for all. */
+export async function buildBundle(project: Project, sidecars: Record<string, Sidecar | undefined> = {}, { redraw }: { redraw?: true | ReadonlySet<string> } = {}): Promise<{ bundle: ViewerBundle; sidecars: Record<string, Sidecar> }> {
   const bundle: ViewerBundle = { version: 1, project: project.name, diagrams: [], views: {}, elements: {}, connections: {}, diagnostics: project.diagnostics };
   const outSidecars: Record<string, Sidecar> = {};
   const groupColors = new Map<string, StyleMap>();
@@ -118,7 +119,7 @@ export async function buildBundle(project: Project, sidecars: Record<string, Sid
     for (const el of walkElements(d.elements)) noteFontSize(el, styleOf(el)['font-size']);
     const lineStyle = (c: Connection): StyleMap => Object.assign({}, ...c.tags.map((t) => d.tagStyles[t]), c.style);
     for (const c of d.connections) noteFontSize(c, lineStyle(c)['font-size']);
-    const { views, sidecar } = await layoutDiagram(d, sidecars[d.file]);
+    const { views, sidecar } = await layoutDiagram(d, sidecars[d.file], { redraw: redraw === true || !!redraw?.has(d.file) });
     outSidecars[d.file] = sidecar;
     for (const v of views) bundle.views[viewKey(d.file, v.id)] = sidecar.views[v.id]?.lines === 'grouped' ? { ...v, grouped: true } : v;
 

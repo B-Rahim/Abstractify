@@ -207,7 +207,7 @@ export async function serve(dir: string | undefined, opts: ServeOptions, io: Out
       return (await (opts.show ?? showFolder)(ws.root)) ? json(res, 200, { ok: true }) : json(res, 500, { ok: false, error: `The folder could not be opened. It is ${ws.root}` });
     }
     if (url.pathname === '/api/preview' && req.method === 'GET') {
-      const { project, bundle } = await bundleProject(ws.root, { write: false });
+      const { project, bundle } = await bundleProject(ws.root, { write: false, redraw: false });
       const changed = Math.max(0, ...project.diagrams.map((d) => statSync(join(ws.root, d.file), { throwIfNoEntry: false })?.mtimeMs ?? 0));
       return json(res, 200, { bundle, changed });
     }
@@ -273,7 +273,7 @@ export async function serve(dir: string | undefined, opts: ServeOptions, io: Out
     if (url.pathname === '/api/export' && req.method === 'GET') {
       let html: string;
       try {
-        html = renderHtml(viewerTemplate(), (await bundleProject(ws.root, { write: false })).bundle, url.searchParams.get('include') === 'project' ? projectScript(ws.root) : '');
+        html = renderHtml(viewerTemplate(), (await bundleProject(ws.root, { write: false, redraw: false })).bundle, url.searchParams.get('include') === 'project' ? projectScript(ws.root) : '');
       } catch (e) {
         return json(res, 500, { error: e instanceof Error ? e.message : String(e) });
       }

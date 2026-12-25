@@ -188,6 +188,8 @@ export class EditorModel {
   private gen = 0;
   private last: { project: Project; bundle: ViewerBundle } | undefined;
   private snap!: Snapshot;
+  /** Diagram files changed outside the editor since they were last laid out: a page nobody arranged is drawn afresh (ADR-0049). */
+  private outside = new Set<string>();
   /** One history for the whole project, canvas and text alike (newest last). */
   private undoSteps: Step[] = [];
   private redoSteps: Step[] = [];
@@ -236,6 +238,12 @@ export class EditorModel {
       else delete this.versions[file];
       this.sidecars[file] = k.layout;
     }
+    this.changedOutside();
+  }
+
+  /** Something changed outside: any file may look different (a module is used on other pages), but not what is being edited here. */
+  private changedOutside(): void {
+    for (const f of this.files.keys()) if (!this.dirty.has(f)) this.outside.add(f);
   }
 
   text(file: string): string | undefined {
@@ -270,8 +278,10 @@ export class EditorModel {
     }
     if (place) this.pending.push(place);
     this.follow(project);
-    let { bundle, sidecars } = await buildBundle(project, this.sidecars);
+    const redraw = new Set([...this.outside].filter((f) => !broken.includes(f)));
+    let { bundle, sidecars } = await buildBundle(project, this.sidecars, { redraw });
     if (gen !== this.gen) return; // a newer rebuild started: it places what was dropped
+    for (const f of redraw) this.outside.delete(f);
     const places = this.pending;
     let placed = false;
     for (const p of places) {
@@ -655,8 +665,8 @@ export class EditorModel {
   }
 
   /**
-   * Arranges a whole view again, as if it came from the text alone: a
-   * flowchart's steps in rows, inside their lanes, every line drawn anew.
+   * Arranges a whole view again, as if it came from the text alone: every box
+   * and line drawn anew, a flowchart's steps in rows inside their lanes.
    * Layout only, and one undo step.
    */
   async arrangeAll(file: string, view: string): Promise<void> {
@@ -670,7 +680,7 @@ export class EditorModel {
       const next = await relayoutView(diagram, sc, view);
       // Something changed meanwhile: arrange that instead.
       if (this.sidecars[file] !== sc || this.files.get(file) !== text) continue;
-      return this.changeLayout(file, 'arranged the flowchart', next);
+      return this.changeLayout(file, 'arranged the page', next);
     }
   }
 
@@ -749,6 +759,7 @@ export class EditorModel {
       if (c.version) this.versions[c.file] = c.version;
     }
     // Another tab's edit: that tab saves its layout; a change on disk (an agent, git) is laid out here.
+    if (!c.by) this.changedOutside();
     if (c.by && c.version) this.layoutByOther[c.file] = c.version;
     else delete this.layoutByOther[c.file];
     if (this.textAhead[c.file] === (c.version ?? null)) delete this.textAhead[c.file];

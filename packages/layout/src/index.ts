@@ -88,7 +88,12 @@ export interface DiagramLayout {
   conflicts: Record<string, [string, string][]>;
 }
 
-export async function layoutDiagram(written: Diagram, previous?: Sidecar | SidecarV1): Promise<DiagramLayout> {
+/**
+ * `redraw`: the text was changed outside the editor (an agent, git). A changed
+ * view on which nothing was placed by hand is then laid out afresh: its places
+ * were ours, made for the old text (ADR-0049). Otherwise every place is kept.
+ */
+export async function layoutDiagram(written: Diagram, previous?: Sidecar | SidecarV1, { redraw = false } = {}): Promise<DiagramLayout> {
   // The modules defined in the file are laid out with it, each in its own view.
   const diagram = withDefinitions(written);
   const prev = upgradeSidecar(previous);
@@ -106,9 +111,15 @@ export async function layoutDiagram(written: Diagram, previous?: Sidecar | Sidec
     }
     let graph = buildViewGraph(diagram, id);
     let stored = prev.views[id];
-    // A crowded page gets one line between two boxes, once: a page drawn by hand, or that grows later, stays as it is (ADR-0048).
-    const lines = graph.flow ? 'all' : (stored?.lines ?? ((!stored || untouched(stored)) && crowded(diagram, id, graph) ? 'grouped' : 'all'));
     let other = stored?.other;
+    // Which way the user chose to have its lines drawn; without a choice it is decided again with the new drawing.
+    let chosen = stored?.lines;
+    if (redraw && stored && untouched(stored) && stored.hash !== structureHash(stored.lines === 'grouped' ? buildViewGraph(diagram, id, true) : graph)) {
+      if (!other) chosen = undefined;
+      stored = undefined;
+    }
+    // A crowded page gets one line between two boxes, once: a page drawn by hand, or that grows later, stays as it is (ADR-0048).
+    const lines = graph.flow ? 'all' : (chosen ?? ((!stored || untouched(stored)) && crowded(diagram, id, graph) ? 'grouped' : 'all'));
     if (lines === 'grouped') {
       graph = buildViewGraph(diagram, id, true);
       if (stored && !stored.lines) (other = { ...stored, lines: 'all' }), (stored = undefined);
@@ -160,7 +171,7 @@ export async function layoutDiagram(written: Diagram, previous?: Sidecar | Sidec
 }
 
 /**
- * Lays one view out afresh and forgets its pins ("Arrange flowchart").
+ * Lays one view out afresh and forgets its pins ("Arrange page").
  * The next `layoutDiagram` reuses the result.
  */
 export async function relayoutView(written: Diagram, sidecar: Sidecar, viewId: string): Promise<Sidecar> {

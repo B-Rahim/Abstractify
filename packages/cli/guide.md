@@ -8,8 +8,10 @@ The command is `abstract`. On Windows, `abstractify` may open the app's window i
 |---|---|
 | `abstract check [dir]` | lists the problems; `ok:` when there are none |
 | `abstract fmt [dir]` | rewrites the files in the standard form |
-| `abstract view [dir]` | opens the result, for a person to look at |
+| `abstract view [dir]` | opens the project to look at, read-only: nothing in the project is written |
 | `abstract export [dir] -o file.html` | writes the result as one HTML file to share |
+
+To see how a page looks, use `abstract view`, not the editor. `check` finds mistakes in the text; it does not say whether a drawing is easy to read.
 
 ## A project
 
@@ -18,12 +20,15 @@ my-system/
   abstractify.yml     # name, root diagram, enabled libraries (optional)
   system.abs          # a diagram (the root)
   modules.abs         # reusable modules, visible project-wide
+  system.layout.json  # where things are on system.abs; written by the editor and by export
 ```
 
 ```yaml
 name: Smart irrigation
 root: system.abs
 ```
+
+**Never write, edit or delete a `.layout.json` file**: it holds what a person arranged by hand. When you change a page's text, a page nobody arranged is drawn afresh, and an arranged one keeps its places. If an arranged page has become hard to read, tell the user: **Arrange > Arrange page** in the editor draws it again.
 
 ## Elements
 
@@ -272,7 +277,7 @@ The effective style is the kind's style, then the tag styles, then inline `style
 
 - Keep each level to roughly 5–12 elements. Group the rest into containers and set `collapsed: true` on the details readers can open later.
 - Use tags for meaning (`tags: [sensor]`) and `tech:` for the technology, not the label.
-- Label connections with what flows ("ADC", "writes", "AXI-Stream"). Use `type:` for the protocol.
+- Label connections with what flows ("ADC", "writes", "AXI-Stream"). Use `type:` for the protocol; it shows only when a reader points at the line, so put what everyone must see in the label.
 
 ## Document a code base
 

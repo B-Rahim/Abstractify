@@ -878,9 +878,9 @@ export function App({ ws }: { ws: Workspace }) {
   const numbered = !!(view?.sequence && diagramModel && findElement(diagramModel.elements, current.view)?.numbered);
   const setNumbered = useCallback((on: boolean) => ws.edit(file, [{ op: 'setAttribute', path: current.view, key: 'numbered', ...(on ? { value: true } : {}) }], { status: on ? 'numbered the messages' : 'removed the numbers' }), [ws, file, current.view]);
   const arrange = useCallback((how: Arrange) => editing && editableSelection.length > 1 && ws.arrange(file, current.view, editableSelection, how), [editing, editableSelection, ws, file, current.view]);
-  /** A flowchart, or a level of it: steps in rows inside their lanes, the lines drawn again (issue 53). */
-  const canArrangeFlow = !!editing && flowchart && !view?.sequence && !!view?.nodes.length;
-  const arrangeFlow = useCallback(() => void ws.arrangeAll(file, current.view), [ws, file, current.view]);
+  /** Draws the whole page (or level) again, as its text alone would give it (issue 53, ADR-0049). A sequence always is. */
+  const canArrangePage = !!editing && !view?.sequence && !!view?.nodes.length;
+  const arrangePage = useCallback(() => void ws.arrangeAll(file, current.view), [ws, file, current.view]);
   const reorder = useCallback((how: OrderChange) => editing && editableSelection.length > 0 && ws.reorder(file, current.view, editableSelection, how), [editing, editableSelection, ws, file, current.view]);
   const selectAll = useCallback(() => editing?.setSelection((view?.nodes ?? []).filter((n) => n.element && n.role !== 'stub' && n.element !== current.view).map((n) => n.id)), [editing, view, current.view]);
 
@@ -1297,7 +1297,7 @@ export function App({ ws }: { ws: Workspace }) {
         { label: 'Paste here', shortcut: 'Ctrl+V', run: () => pasteFromMenu(t.at) },
         'separator',
         { label: 'Select all', shortcut: 'Ctrl+A', run: selectAll },
-        ...(flowchart && !view?.sequence ? ['separator' as const, { label: 'Arrange flowchart', disabled: !canArrangeFlow, run: arrangeFlow }] : []),
+        ...(!view?.sequence ? ['separator' as const, { label: 'Arrange page', disabled: !canArrangePage, run: arrangePage }] : []),
         ...(view?.sequence ? ['separator' as const, { label: 'Number the messages', checked: numbered, run: () => setNumbered(!numbered) }] : []),
       ];
     }
@@ -1359,7 +1359,7 @@ export function App({ ws }: { ws: Workspace }) {
     }
     items.push(del);
     return items;
-  }, [menu, remove, ws, travel, selectAll, editableSelection, nodeOf, current.view, editing, open, reorder, arrange, view, file, elementOf, makeModule, cutSelection, copySelection, duplicate, pasteFromMenu, requestRow, bundle, current.file, freshPath, diagramModel, numbered, setNumbered, putInGroup, select, flowchart, canArrangeFlow, arrangeFlow]);
+  }, [menu, remove, ws, travel, selectAll, editableSelection, nodeOf, current.view, editing, open, reorder, arrange, view, file, elementOf, makeModule, cutSelection, copySelection, duplicate, pasteFromMenu, requestRow, bundle, current.file, freshPath, diagramModel, numbered, setNumbered, putInGroup, select, flowchart, canArrangePage, arrangePage]);
 
   /** The module the canvas shows, when it shows one's definition: edits there change every instance. */
   const shownModule = useMemo(() => {
@@ -1574,7 +1574,7 @@ export function App({ ws }: { ws: Workspace }) {
           { label: 'Distribute vertically', shortcut: 'Alt+Shift+V', disabled: n < 3, run: () => arrange('distribute-v') },
           'separator',
           { label: 'Tidy up', shortcut: 'Ctrl+Alt+T', disabled: n < 2, run: () => arrange('tidy') },
-          ...(flowchart && !view?.sequence ? [{ label: 'Arrange flowchart', disabled: !canArrangeFlow, run: arrangeFlow }] : []),
+          { label: 'Arrange page', disabled: !canArrangePage, run: arrangePage },
         ];
       },
     },
