@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Canvas, OpenIcon } from './Canvas';
 import { Present } from './Present';
 import { Section } from './Section';
+import { pageGroups } from './pages';
 import { presentationSteps } from './steps';
 import { key, readHash, writeHash, type ElementInfo, type Place, type ViewerBundle } from './data';
 
@@ -14,6 +15,12 @@ export function App({ bundle }: { bundle: ViewerBundle }) {
   const [presenting, setPresenting] = useState(false);
   const canPresent = useMemo(() => presentationSteps(bundle, place.file).length > 0, [bundle, place.file]);
   const searchRef = useRef<HTMLInputElement>(null);
+
+  const groups = useMemo(() => pageGroups(bundle.diagrams), [bundle]);
+  const group = groups.find((g) => g.pages.some((d) => d.file === place.file)) ?? groups[0]!;
+  /** The page last open in each tab, to come back to. */
+  const lastPage = useRef(new Map<string, string>());
+  useEffect(() => void lastPage.current.set(group.label, place.file), [group, place.file]);
 
   const view = bundle.views[key(place.file, place.view)]!;
   const elementOf = useCallback((path: string | undefined) => (path ? bundle.elements[key(place.file, path)] : undefined), [bundle, place.file]);
@@ -116,9 +123,18 @@ export function App({ bundle }: { bundle: ViewerBundle }) {
       <header className="bar">
         <div className="brand">
           {bundle.project !== bundle.diagrams.find((d) => d.file === place.file)?.title && <span className="project">{bundle.project}</span>}
-          {bundle.diagrams.length > 1 && (
+          {groups.length > 1 && (
+            <nav className="kinds" aria-label="Kinds of pages">
+              {groups.map((g) => (
+                <button key={g.label} className={`kind ${g === group ? 'current' : ''}`} aria-current={g === group || undefined} onClick={() => g !== group && go({ file: lastPage.current.get(g.label) ?? g.pages[0]!.file, view: '' })}>
+                  {g.label}
+                </button>
+              ))}
+            </nav>
+          )}
+          {group.pages.length > 1 && (
             <select className="diagram-pick" value={place.file} onChange={(e) => go({ file: e.target.value, view: '' })} aria-label="Diagram">
-              {bundle.diagrams.map((d) => (
+              {group.pages.map((d) => (
                 <option key={d.file} value={d.file}>
                   {d.title}
                 </option>

@@ -40,3 +40,7 @@ The left panel remembers what is folded for each kind of page, and starts at its
 - **A blank page that is not the main page** has only its `title:` (and `page:`); such a file counts as a diagram, or the new page would not show (found in the user's first test).
 - **Changing a page's type afterwards.** Kept fixed for now: the text can change it, and Duplicate makes a new page.
 - **A saved tab order.** Tabs follow the file names for now; dragging tabs to reorder them would need the order saved in `abstractify.yml`.
+
+## In the exported viewer
+
+The export showed every page in one list; with 22 pages, architecture and class pages were mixed. The kinds are now tabs in its top bar, Architecture, Flows (`page: sequence`) and Classes (`page: class`), and the list holds only the pages of the open tab. The tab of the main page comes first, and an overview comes before its details (`classes` before `classes-camera`). A tab returns to the page last open in it. A project with pages of one kind has no tabs.
