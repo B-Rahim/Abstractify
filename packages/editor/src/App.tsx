@@ -14,8 +14,8 @@ import { getSheet, getTheme, isDark, onThemeChange, setSheet, setTheme, type She
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BottomPanel, type PanelTab } from './BottomPanel';
 import { definitionOf as moduleView, insideOf, levelsTo, openedFrom, type Level } from './levels';
-import { ConfirmDialog, NewPageDialog, PagesBar, type PageTab } from './Pages';
-import { copyTitle, PAGE_NAMES, pageFile, pageText, retitle, type PageKind } from './page-kinds';
+import { ConfirmDialog, NewPageDialog, PagesBar, PageTree, type PageTab } from './Pages';
+import { afterClosing, copyTitle, openTabs, PAGE_NAMES, pageFile, pageText, retitle, type PageKind } from './page-kinds';
 import type { TextFocus } from './DslEditor';
 import { clipOf, pasteMoves, type Clip } from './clipboard';
 import { childIds, dragOf, dropParent, firstRows, kindChoices, matchKinds, moduleName, flowSpot, laneSpot, nextAnswer, ownPalette, pagePalettes, parentOf, pickerStep, quickSpot, readDrag, shapeChoices, slug, uniqueId, type KindChoice } from './edits';
@@ -73,7 +73,10 @@ export function App({ ws }: { ws: Workspace }) {
   const searchRef = useRef<HTMLInputElement>(null);
   const [selectedEdge, setSelectedEdge] = useState<string>();
   const [selectedArrow, setSelectedArrow] = useState<string>();
-  // The Hierarchy part of the explorer: open unless the user closed it (remembered).
+  // The part under the shapes shows the pages or the open page's hierarchy.
+  const [dock, setDock] = useState<'pages' | 'tree'>(() => (localStorage.getItem('abstractify.dock') === 'tree' ? 'tree' : 'pages'));
+  useEffect(() => localStorage.setItem('abstractify.dock', dock), [dock]);
+  // That part of the explorer: open unless the user closed it (remembered).
   const [treeOpen, setTreeOpen] = useState(() => localStorage.getItem('abstractify.tree') !== 'closed');
   useEffect(() => localStorage.setItem('abstractify.tree', treeOpen ? 'open' : 'closed'), [treeOpen]);
   /** Nodes selected along with the main selection (box select, Ctrl+click, Shift+click), in the view they were picked in. */
@@ -1349,7 +1352,8 @@ export function App({ ws }: { ws: Workspace }) {
   }, [bundle, current.view, elementOf]);
 
   // ------------------------------------------------------------ pages
-  const [newPage, setNewPage] = useState(false);
+  /** The New page window, and the kind it starts with. */
+  const [newPage, setNewPage] = useState<PageKind>();
   const [deleting, setDeleting] = useState<string>();
   // In a steady order (the main page first, then by file), the same before and after a reload.
   const pages: PageTab[] = bundle.diagrams
@@ -1357,6 +1361,31 @@ export function App({ ws }: { ws: Workspace }) {
     .sort((a, b) => Number(b.main) - Number(a.main) || (a.file < b.file ? -1 : a.file > b.file ? 1 : 0));
   const pageDir = project.root.includes('/') ? project.root.slice(0, project.root.lastIndexOf('/')) : '';
   const openPage = (f: string) => go({ file: f, view: '' });
+  // The pages opened in this project, as tabs; remembered until next time.
+  const tabsKey = `abstractify.tabs.${bundle.project}`;
+  const [opened, setOpened] = useState<string[]>(() => {
+    try {
+      const v: unknown = JSON.parse(localStorage.getItem(tabsKey) ?? '[]');
+      return Array.isArray(v) ? v.filter((f): f is string => typeof f === 'string') : [];
+    } catch {
+      return [];
+    }
+  });
+  useEffect(() => setOpened((o) => (o.includes(current.file) ? o : [...o, current.file])), [current.file]);
+  useEffect(() => localStorage.setItem(tabsKey, JSON.stringify(opened)), [tabsKey, opened]);
+  const tabs = openTabs(opened, pages.map((p) => p.file), current.file);
+  const closeTabs = (files: string[]) => {
+    const next = afterClosing(tabs, files, current.file);
+    setOpened(tabs.filter((f) => !files.includes(f)));
+    if (next) openPage(next);
+  };
+  const pageActions = {
+    editable: stale.length === 0,
+    onOpen: openPage,
+    onRename: (f: string, title: string) => void ws.edit(f, [{ op: 'setAttribute', path: '', key: 'title', value: title }], { status: `renamed the page to ${title}` }),
+    onDuplicate: duplicatePage,
+    onDelete: (f: string) => setDeleting(f),
+  };
   const addPage = (title: string, text: string, layoutOf?: string) => {
     const f = pageFile(title, ws.fileNames(), pageDir);
     if (ws.addPage(f, text, layoutOf)) {
@@ -1447,7 +1476,7 @@ export function App({ ws }: { ws: Workspace }) {
       items: () => [
         ...projects.items,
         'separator',
-        { label: 'New page…', disabled: !editable, run: () => setNewPage(true) },
+        { label: 'New page…', disabled: !editable, run: () => setNewPage('general') },
         { label: 'Rename page…', disabled: !editable, run: () => setRenamePage({ file: current.file, n: Date.now() }) },
         { label: 'Duplicate page', disabled: !editable, run: () => duplicatePage(current.file) },
         { label: 'Delete page…', disabled: !editable, run: () => setDeleting(current.file) },
@@ -1569,13 +1598,25 @@ export function App({ ws }: { ws: Workspace }) {
           <Library key={`${current.file}|${shapesFor}`} file={current.file} disabled={!editable} choices={choices} page={shapesFor} />
           {/* Docked under the shapes, with its own scrolling: they stay in view as the diagram grows. */}
           <section className={`tree-section${treeOpen ? ' open' : ''}`}>
-            <h3 className="panel-title">
-              <button className="section-toggle" aria-expanded={treeOpen} onClick={() => setTreeOpen((o) => !o)}>
+            <div className="panel-title dock-head">
+              <button className="section-toggle dock-fold" aria-expanded={treeOpen} title={treeOpen ? 'Fold this part' : 'Open this part'} aria-label={treeOpen ? 'Fold this part' : 'Open this part'} onClick={() => setTreeOpen((o) => !o)}>
                 <span className="chevron" aria-hidden="true" />
-                Hierarchy
               </button>
-            </h3>
-            {treeOpen && diagram && (
+              <div className="dock-tabs" role="tablist" aria-label="Pages and hierarchy">
+                {([['pages', 'Pages', 'All the pages of the project'], ['tree', 'Hierarchy', 'What is on the open page']] as const).map(([id, label, title]) => (
+                  <button key={id} role="tab" aria-selected={treeOpen && dock === id} className={treeOpen && dock === id ? 'on' : ''} title={title} onClick={() => (setDock(id), setTreeOpen(true))}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {editable && treeOpen && dock === 'pages' && (
+                <button className="page-add" title="New page" aria-label="New page in the project" onClick={() => setNewPage('general')}>
+                  +
+                </button>
+              )}
+            </div>
+            {treeOpen && dock === 'pages' && <PageTree {...pageActions} diagrams={bundle.diagrams} pages={pages} current={current.file} onNew={setNewPage} />}
+            {treeOpen && dock === 'tree' && diagram && (
               <div className="section-body">
                 <Tree elements={diagram.elements} view={current.view} selected={current.selected} onPick={(p) => reveal(p)} onOpen={open} hasView={(p) => !!bundle.views[key(current.file, p)]} />
               </div>
@@ -1677,9 +1718,10 @@ export function App({ ws }: { ws: Workspace }) {
                 if (!titles.has(base)) return base;
                 for (let i = 2; ; i++) if (!titles.has(`${base} ${i}`)) return `${base} ${i}`;
               }}
-              onClose={() => setNewPage(false)}
+              first={newPage}
+              onClose={() => setNewPage(undefined)}
               onCreate={({ title, kind, template }) => {
-                setNewPage(false);
+                setNewPage(undefined);
                 addPage(title, pageText(kind, title, template));
               }}
             />
@@ -1698,7 +1740,8 @@ export function App({ ws }: { ws: Workspace }) {
                 const f = deleting;
                 setDeleting(undefined);
                 // To the first page that stays; the only page stays itself, emptied.
-                if (f === current.file) go({ file: pages.find((p) => p.file !== f)?.file ?? f, view: '' });
+                if (f === current.file) go({ file: afterClosing(tabs, [f], f) ?? pages.find((p) => p.file !== f)?.file ?? f, view: '' });
+                setOpened((o) => o.filter((x) => x !== f));
                 void ws.removePage(f);
               }}
             />
@@ -1724,14 +1767,11 @@ export function App({ ws }: { ws: Workspace }) {
             />
           )}
           <PagesBar
-            pages={pages}
+            {...pageActions}
+            pages={tabs.map((f) => pages.find((p) => p.file === f)!)}
             current={current.file}
-            editable={stale.length === 0}
-            onOpen={openPage}
-            onNew={() => setNewPage(true)}
-            onRename={(f, title) => ws.edit(f, [{ op: 'setAttribute', path: '', key: 'title', value: title }], { status: `renamed the page to ${title}` })}
-            onDuplicate={duplicatePage}
-            onDelete={(f) => setDeleting(f)}
+            onNew={() => setNewPage('general')}
+            onClose={closeTabs}
             renameRequest={renamePage}
           />
         </div>

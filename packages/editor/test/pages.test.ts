@@ -1,6 +1,6 @@
 import { buildProject } from '@abstractify/core';
 import { describe, expect, it } from 'vitest';
-import { copyTitle, pageFile, pageText, retitle, type PageKind } from '../src/page-kinds';
+import { afterClosing, copyTitle, openTabs, pageFile, pageText, retitle, type PageKind } from '../src/page-kinds';
 
 // Pages (draw.io's page tabs, ADR-0028): a new page's text, file name and copies.
 describe('pages', () => {
@@ -35,5 +35,27 @@ describe('pages', () => {
     expect(copyTitle('Login', ['Copy of Login'])).toBe('Copy of Login 2');
     expect(retitle('title: "Login"\na = rectangle\n', 'Copy of Login')).toBe('title: "Copy of Login"\na = rectangle\n');
     expect(retitle('a = rectangle\n', 'X')).toBe('title: "X"\na = rectangle\n');
+  });
+});
+
+// Tabs are the open pages (ADR-0045).
+describe('open tabs', () => {
+  const files = ['main.abs', 'a.abs', 'b.abs', 'c.abs'];
+  it('are the opened pages that still exist, and the one on the canvas', () => {
+    expect(openTabs([], files, 'main.abs')).toEqual(['main.abs']);
+    expect(openTabs(['b.abs', 'gone.abs', 'a.abs', 'b.abs'], files, 'a.abs')).toEqual(['b.abs', 'a.abs']);
+    expect(openTabs(['b.abs'], files, 'c.abs')).toEqual(['b.abs', 'c.abs']);
+    // A page just made is not there until the next build.
+    expect(openTabs(['b.abs'], files, 'new.abs')).toEqual(['b.abs']);
+  });
+
+  it('close to the next page, else the one before', () => {
+    const tabs = ['a.abs', 'b.abs', 'c.abs'];
+    expect(afterClosing(tabs, ['b.abs'], 'b.abs')).toBe('c.abs');
+    expect(afterClosing(tabs, ['c.abs'], 'c.abs')).toBe('b.abs');
+    expect(afterClosing(tabs, ['a.abs', 'b.abs'], 'b.abs')).toBe('c.abs');
+    // Another page's tab: the canvas stays.
+    expect(afterClosing(tabs, ['a.abs'], 'b.abs')).toBeUndefined();
+    expect(afterClosing(['a.abs'], ['a.abs'], 'a.abs')).toBeUndefined();
   });
 });

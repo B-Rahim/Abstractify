@@ -110,6 +110,20 @@ work -> done
 `;
 }
 
+/** The pages shown as tabs (ADR-0045): the opened ones that still exist, and always the one on the canvas. */
+export function openTabs(opened: readonly string[], files: readonly string[], current: string): string[] {
+  const tabs = opened.filter((f, i) => files.includes(f) && opened.indexOf(f) === i);
+  return tabs.includes(current) || !files.includes(current) ? tabs : [...tabs, current];
+}
+
+/** The page to go to when these tabs close: the next one that stays, else the one before; none when the page on the canvas stays. */
+export function afterClosing(tabs: readonly string[], closing: readonly string[], current: string): string | undefined {
+  if (!closing.includes(current)) return undefined;
+  const at = tabs.indexOf(current);
+  const stays = (f: string) => !closing.includes(f);
+  return tabs.slice(at + 1).find(stays) ?? tabs.slice(0, at).reverse().find(stays);
+}
+
 /** A free file name for a page called `title`, next to the main page (`dir`, '' for the project folder). */
 export function pageFile(title: string, taken: Iterable<string>, dir = ''): string {
   const names = new Set(taken);

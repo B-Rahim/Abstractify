@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { pageGroups, pageRows } from '@abstractify/viewer/pages';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ContextMenu, type MenuItem } from './ContextMenu';
 import { PAGE_KINDS, type PageKind } from './page-kinds';
 
@@ -9,33 +10,43 @@ export interface PageTab {
   main: boolean;
 }
 
-/**
- * The page tabs under the canvas (draw.io): click to open a page, double-click
- * to rename it, right-click for Rename, Duplicate and Delete, + for a new page.
- * The X on a tab deletes the page (it asks first), as in draw.io the first one too.
- */
-export function PagesBar({
-  pages,
-  current,
-  onOpen,
-  onNew,
-  onRename,
-  onDuplicate,
-  onDelete,
-  editable,
-  renameRequest,
-}: {
-  pages: PageTab[];
-  current: string;
+/** What can be done with a page: the same menu on its tab and in the Pages panel. */
+export interface PageActions {
   onOpen: (file: string) => void;
-  onNew: () => void;
   onRename: (file: string, title: string) => void;
   onDuplicate: (file: string) => void;
   onDelete: (file: string) => void;
   editable: boolean;
+}
+
+const changeItems = (p: PageTab, a: PageActions, rename: () => void): MenuItem[] => [
+  { label: 'Rename…', disabled: !a.editable, run: rename },
+  { label: 'Duplicate', disabled: !a.editable, run: () => a.onDuplicate(p.file) },
+];
+const deleteItem = (p: PageTab, a: PageActions): MenuItem => ({ label: 'Delete page…', disabled: !a.editable, run: () => a.onDelete(p.file) });
+
+/**
+ * The tabs under the canvas: the pages that are open (ADR-0045). Click to go to
+ * one, double-click to rename it, right-click for more. The X, or a click with
+ * the wheel, closes the tab; the page stays in the Pages panel.
+ */
+export function PagesBar({
+  pages,
+  current,
+  onNew,
+  onClose,
+  renameRequest,
+  ...actions
+}: PageActions & {
+  /** The open ones, in the order they were opened. */
+  pages: PageTab[];
+  current: string;
+  onNew: () => void;
+  onClose: (files: string[]) => void;
   /** File > Rename page: rename this page's tab in place (a new `n` each time). */
   renameRequest?: { file: string; n: number } | undefined;
 }) {
+  const { editable, onOpen, onRename } = actions;
   const [renaming, setRenaming] = useState<string>();
   useEffect(() => {
     if (renameRequest && editable) setRenaming(renameRequest.file);
@@ -48,17 +59,20 @@ export function PagesBar({
   useEffect(() => {
     strip.current?.querySelector('.page-tab.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [current, pages.length]);
+  // Something has to be on the canvas: the last tab stays.
+  const closable = pages.length > 1;
   const items: MenuItem[] = page
     ? [
-        { label: 'Open', run: () => onOpen(page.file) },
+        { label: 'Close', disabled: !closable, run: () => onClose([page.file]) },
+        { label: 'Close others', disabled: !closable, run: () => onClose(pages.map((p) => p.file).filter((f) => f !== page.file)) },
         'separator',
-        { label: 'Rename…', disabled: !editable, run: () => setRenaming(page.file) },
-        { label: 'Duplicate', disabled: !editable, run: () => onDuplicate(page.file) },
-        { label: 'Delete…', disabled: !editable, run: () => onDelete(page.file) },
+        ...changeItems(page, actions, () => setRenaming(page.file)),
+        'separator',
+        deleteItem(page, actions),
       ]
     : [];
   return (
-    <nav className="pages-bar" aria-label="Pages">
+    <nav className="pages-bar" aria-label="Open pages">
       <div
         ref={strip}
         className="page-tabs"
@@ -71,10 +85,12 @@ export function PagesBar({
             key={p.file}
             role="tab"
             aria-selected={p.file === current}
-            className={`page-tab${p.file === current ? ' on' : ''}${editable ? ' can-delete' : ''}`}
+            className={`page-tab${p.file === current ? ' on' : ''}${closable ? ' can-close' : ''}`}
             title={`${p.title} · ${p.file}${p.main ? ' · main page' : ''}\nDouble-click to rename, right-click for more`}
             onClick={() => p.file !== current && onOpen(p.file)}
             onDoubleClick={() => editable && setRenaming(p.file)}
+            onMouseDown={(e) => e.button === 1 && e.preventDefault()}
+            onAuxClick={(e) => e.button === 1 && closable && onClose([p.file])}
             onContextMenu={(e) => {
               e.preventDefault();
               setMenu({ file: p.file, screen: { x: e.clientX, y: e.clientY } });
@@ -82,18 +98,12 @@ export function PagesBar({
           >
             <PageIcon kind={p.kind} />
             {renaming === p.file ? (
-              <RenameField
-                value={p.title}
-                onDone={(t) => {
-                  setRenaming(undefined);
-                  if (t !== undefined && t.trim() && t.trim() !== p.title) onRename(p.file, t.trim());
-                }}
-              />
+              <RenameField value={p.title} onDone={(t) => (setRenaming(undefined), renamed(p, t, onRename))} />
             ) : (
               <span className="page-title">{p.title}</span>
             )}
-            {editable && (
-              <button className="page-x" title="Delete page" aria-label={`Delete page ${p.title}`} onClick={(e) => (e.stopPropagation(), onDelete(p.file))} onDoubleClick={(e) => e.stopPropagation()}>
+            {closable && (
+              <button className="page-x" title="Close this tab. The page stays in Pages" aria-label={`Close ${p.title}`} onClick={(e) => (e.stopPropagation(), onClose([p.file]))} onDoubleClick={(e) => e.stopPropagation()}>
                 <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
                   <path d="m2 2 6 6M8 2 2 8" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
                 </svg>
@@ -111,6 +121,107 @@ export function PagesBar({
     </nav>
   );
 }
+
+const renamed = (p: PageTab, title: string | undefined, onRename: PageActions['onRename']) => {
+  if (title !== undefined && title.trim() && title.trim() !== p.title) onRename(p.file, title.trim());
+};
+
+/** The kinds of page each folder holds, for its "New …" commands. */
+const FOLDER_KINDS: Record<string, PageKind[]> = { Architecture: ['general'], Flows: ['flowchart', 'sequence'], Classes: ['class'], Entities: ['entity'] };
+
+/**
+ * Every page of the project, in folders by kind, as in an exported project
+ * (ADR-0045): click to open one, double-click to rename it, right-click for
+ * more; right-click a folder for a new page of its kind.
+ */
+export function PageTree({ diagrams, pages, current, onNew, ...actions }: PageActions & { diagrams: Parameters<typeof pageGroups>[0]; pages: PageTab[]; current: string; onNew: (kind: PageKind) => void }) {
+  const { editable, onOpen, onRename } = actions;
+  const [find, setFind] = useState('');
+  const [shut, setShut] = useState<Record<string, boolean>>({});
+  const [renaming, setRenaming] = useState<string>();
+  const [menu, setMenu] = useState<{ items: MenuItem[]; screen: { x: number; y: number } }>();
+  const body = useRef<HTMLDivElement>(null);
+  const groups = useMemo(() => pageGroups(diagrams), [diagrams]);
+  const home = groups.find((g) => g.pages.some((d) => d.file === current))?.label;
+  // The page on the canvas is in sight here: its folder opens, and its row scrolls in.
+  useEffect(() => {
+    if (home) setShut((s) => (s[home] ? { ...s, [home]: false } : s));
+  }, [current, home]);
+  useEffect(() => {
+    body.current?.querySelector('.page-row.selected')?.scrollIntoView({ block: 'nearest' });
+  }, [current, home]);
+  const shown = groups.map((g) => ({ label: g.label, rows: pageRows(g, find) })).filter((g) => g.rows.length);
+  const open = (file: string) => (setFind(''), file !== current && onOpen(file));
+  const openMenu = (e: React.MouseEvent, items: MenuItem[]) => (e.preventDefault(), setMenu({ items, screen: { x: e.clientX, y: e.clientY } }));
+  return (
+    <div className="section-body page-tree" ref={body}>
+      <input
+        className="icon-search"
+        type="search"
+        placeholder="Find a page…"
+        aria-label="Find a page"
+        value={find}
+        onChange={(e) => setFind(e.target.value)}
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          const first = shown[0]?.rows[0];
+          if (e.key === 'Enter' && find.trim() && first) open(first.file);
+          else if (e.key === 'Escape') setFind('');
+        }}
+      />
+      {shown.map((g) => {
+        const isOpen = !!find.trim() || !shut[g.label];
+        return (
+          <section key={g.label} className={isOpen ? 'open' : ''}>
+            <h4>
+              <button
+                className="section-toggle"
+                aria-expanded={isOpen}
+                onClick={() => setShut((s) => ({ ...s, [g.label]: isOpen }))}
+                onContextMenu={(e) => openMenu(e, FOLDER_KINDS[g.label]!.map((k) => ({ label: `New ${KIND_WORDS[k]}…`, disabled: !editable, run: () => onNew(k) })))}
+              >
+                <span className="chevron" aria-hidden="true" />
+                {g.label}
+                <span className="page-count">{g.rows.length}</span>
+              </button>
+            </h4>
+            {isOpen && (
+              <ul aria-label={g.label}>
+                {g.rows.map((r) => {
+                  const p = pages.find((x) => x.file === r.file);
+                  if (!p) return null;
+                  return (
+                    <li key={r.file} className={`t-row page-row${r.detail ? ' detail' : ''}${r.file === current ? ' selected' : ''}`}>
+                      {renaming === r.file ? (
+                        <RenameField value={p.title} onDone={(t) => (setRenaming(undefined), renamed(p, t, onRename))} />
+                      ) : (
+                        <button
+                          className="t-label"
+                          title={`${p.title} · ${p.file}${p.main ? ' · main page' : ''}`}
+                          aria-current={r.file === current ? 'page' : undefined}
+                          onClick={() => open(r.file)}
+                          onDoubleClick={() => editable && setRenaming(r.file)}
+                          onContextMenu={(e) => openMenu(e, [{ label: 'Open', run: () => open(r.file) }, 'separator', ...changeItems(p, actions, () => setRenaming(r.file)), 'separator', deleteItem(p, actions)])}
+                        >
+                          <PageIcon kind={p.kind} />
+                          <span className="t-name">{r.label}</span>
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+        );
+      })}
+      {!shown.length && <p className="library-hint">No page matches “{find.trim()}”</p>}
+      {menu && <ContextMenu items={menu.items} screen={menu.screen} onClose={() => setMenu(undefined)} />}
+    </div>
+  );
+}
+
+const KIND_WORDS: Record<PageKind, string> = { general: 'general page', flowchart: 'flowchart', class: 'class diagram', entity: 'entity page', sequence: 'sequence diagram' };
 
 function RenameField({ value, onDone }: { value: string; onDone: (v: string | undefined) => void }) {
   const [text, setText] = useState(value);
@@ -227,10 +338,10 @@ export function PageChoice({ what, kind, onKind, template, onTemplate }: { what:
  * The window a new page starts from: its name, what kind of page it is (with
  * pictures), and whether to start blank or from a small example.
  */
-export function NewPageDialog({ suggest, onCreate, onClose }: { suggest: (kind: PageKind) => string; onCreate: (p: { title: string; kind: PageKind; template: boolean }) => void; onClose: () => void }) {
-  const [kind, setKind] = useState<PageKind>('general');
+export function NewPageDialog({ suggest, first = 'general', onCreate, onClose }: { /** The kind chosen when it opens. */ first?: PageKind; suggest: (kind: PageKind) => string; onCreate: (p: { title: string; kind: PageKind; template: boolean }) => void; onClose: () => void }) {
+  const [kind, setKind] = useState<PageKind>(first);
   const [template, setTemplate] = useState(false);
-  const [title, setTitle] = useState(() => suggest('general'));
+  const [title, setTitle] = useState(() => suggest(first));
   const [touched, setTouched] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
