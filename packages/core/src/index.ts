@@ -7,3 +7,4 @@ export { buildProject, type ProjectInput, type SourceFile } from './build.js';
 export { applyEdit, applyEdits, comments, copyElements, type CopyResult, type EditOp, type EditResult, type EditSuccess, type EditFailure, type SequenceSpot } from './edit.js';
 export { NEW_PORT, throughPorts, type ThroughPorts } from './through-ports.js';
 export * from './members.js';
+export { ICON_NAMES } from './icon-names.js';

@@ -33,6 +33,17 @@ describe('sequence diagrams', () => {
     expect(v.sequence!.slots.some((s) => s.owner === 's.x' && s.before === 's.x.c')).toBe(true);
   });
 
+  it('keeps the words of a message to itself inside every frame around it, also left of others', async () => {
+    const v = await flow('  x = loop "each" {\n    y = opt "maybe" {\n      a -> a "check that it is still the same one"\n    }\n  }\n  a -> b "done"');
+    const box = v.edges.find((e) => e.source === e.target)!.labelBox!;
+    const right = (id: string) => { const f = v.sequence!.fragments.find((o) => o.element === id)!; return f.x + f.width; };
+    expect(right('s.x.y')).toBeGreaterThanOrEqual(box.x + box.width);
+    expect(right('s.x')).toBeGreaterThan(right('s.x.y'));
+    // And clear of the next lifeline.
+    const b = v.nodes.find((n) => n.id === 's.b')!;
+    expect(right('s.x')).toBeLessThan(b.x + b.width / 2);
+  });
+
   it('shows a label that is the same word as the id, and none when there is none', async () => {
     const v = await flow('  x = alt {\n    keep = case "keep" { a -> b "one" }\n    other = case { a -> b "two" }\n  }\n  maybe = opt "maybe" { a -> b "three" }\n  again = loop { a -> b "four" }');
     expect(v.sequence!.fragments.map((f) => f.parts.map((p) => p.guard))).toEqual([['keep', undefined], ['maybe'], [undefined]]);

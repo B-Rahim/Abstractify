@@ -120,7 +120,7 @@ Text goes in double quotes. The words the language knows go without: `true`, and
 
 ### Icons
 
-**`check` does not report a wrong name or a missing picture.** A wrong name is drawn as a `?`, so copy names from here exactly. When none fits, leave the icon out.
+Copy a name from here exactly: any other is drawn as a `?`, and `check` warns about it. When none fits, leave the icon out.
 
 | Group | Names |
 |---|---|
@@ -396,6 +396,7 @@ The format is `file:line:column: severity[code]: message`, then an optional `hel
 | `port-outside-module`, `instance-body`, `module-cycle`, `module-name-taken`, `duplicate-module`, `module-shadows-kind` | a module rule is broken (`duplicate-module`: two modules in the project share a name; `module-shadows-kind`: a module is named like a kind; `module-name-taken`: a module and an element of the same file share a name) |
 | `misplaced-lane` | a lane inside something else |
 | `unlabelled-answer`, `split-without-decision`, `lane-outside-flowchart` | warnings about a flowchart |
+| `unknown-icon`, `missing-picture` | warnings: an `icon` that is not in the list, or a picture that is not in the project |
 | `foreign-key-without-line` | a warning: a table's `FK` has no line to the table it points to |
 | `unknown-shape`, `kind-shadows-shape` | in a library: a kind's `shape` does not exist, or the kind is named like a core shape |
 | `unknown-library`, `missing-root` | a problem in abstractify.yml |

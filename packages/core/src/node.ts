@@ -1,5 +1,5 @@
 import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
+import { join, relative, resolve, sep } from 'node:path';
 import { isScalar, parse as parseYaml, parseDocument } from 'yaml';
 import { buildProject, normalizePath, type SourceFile } from './build.js';
 import type { Project } from './model.js';
@@ -58,5 +58,9 @@ export function loadProject(dir: string): Project {
     ...config,
     files: readSources(dir),
     configFile: 'abstractify.yml',
+    hasPicture: (path) => {
+      const p = resolve(dir, path);
+      return p.startsWith(resolve(dir) + sep) && existsSync(p);
+    },
   });
 }

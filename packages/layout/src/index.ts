@@ -8,7 +8,7 @@ import { reconcile, withoutKinks } from './reconcile.js';
 import { applyFolds, hiddenIds, pruneFolds, rememberFolds, type Fold, type KeptRoute } from './fold.js';
 import { fitArrows } from './arrows.js';
 import { keepOrder } from './order.js';
-import { labelsOnLines, simplerLines } from './simpler.js';
+import { clearTitles, labelsOnLines, simplerLines } from './simpler.js';
 import { buildViewGraph, crowded, viewIds, type ViewGraph } from './views.js';
 
 export * from './types.js';
@@ -41,8 +41,8 @@ export interface SidecarView {
   routes?: KeptRoute[];
   /** Laid out as a flowchart (ADR-0041). */
   flow?: true;
-  /** Its lines were made simpler (ADR-0046): done once for a view an older version stored, so no edit changes a line it does not touch. 2: its labels are on their lines too (ADR-0047). */
-  simpler?: true | 2;
+  /** Its lines were made simpler (ADR-0046): done once for a view an older version stored, so no edit changes a line it does not touch. 2: its labels are on their lines too (ADR-0047). 3: and no line runs through a frame's name that has a way past it (ADR-0050). */
+  simpler?: true | 2 | 3;
   /** One line between two boxes, or every line (ADR-0048). Decided when the page is first laid out; after that only by the user. */
   lines?: 'grouped' | 'all';
   /** The page as it was drawn the other way, for when the user goes back to it. */
@@ -158,14 +158,14 @@ export async function layoutDiagram(written: Diagram, previous?: Sidecar | Sidec
       relaidOut.push(id);
     }
     if (old && !old.simpler) view = simplerLines(view, roundNodes(graph));
-    else if (old && old.simpler !== 2) view = labelsOnLines(view);
+    else if (old && old.simpler !== 3) view = clearTitles(old.simpler === 2 ? view : labelsOnLines(view), roundNodes(graph));
     // Loose arrows are drawings, not structure: they carry over, their attached ends following the nodes.
     if (old?.view.arrows?.length && view !== old.view) view = { ...view, arrows: old.view.arrows };
     // So is the draw order, for the nodes still there.
     if (view !== old?.view) view = keepOrder(view, old?.view.order);
     view = fitArrows(view);
     views.push(view);
-    sidecar.views[id] = { hash, view, ...(pinned.length ? { pinned } : {}), ...(sized.length ? { sized } : {}), ...(folds ? { folds } : {}), ...(routes?.length ? { routes } : {}), ...(graph.flow ? { flow: true as const } : {}), simpler: 2, lines, ...(other ? { other } : {}) };
+    sidecar.views[id] = { hash, view, ...(pinned.length ? { pinned } : {}), ...(sized.length ? { sized } : {}), ...(folds ? { folds } : {}), ...(routes?.length ? { routes } : {}), ...(graph.flow ? { flow: true as const } : {}), simpler: 3, lines, ...(other ? { other } : {}) };
   }
   return { views, sidecar, relaidOut, conflicts };
 }
@@ -192,7 +192,7 @@ export async function relayoutView(written: Diagram, sidecar: Sidecar, viewId: s
   let view = keepOrder(await layoutGraph(graph, written.file), old?.view.order);
   if (old?.view.arrows?.length) view = { ...view, arrows: old.view.arrows };
   view = fitArrows(view);
-  return { ...sidecar, views: { ...sidecar.views, [viewId]: { hash: structureHash(graph), view, ...(sized.size ? { sized: [...sized] } : {}), ...(graph.flow ? { flow: true as const } : {}), simpler: 2, ...(old?.lines ? { lines: old.lines } : {}), ...(old?.other ? { other: old.other } : {}) } } };
+  return { ...sidecar, views: { ...sidecar.views, [viewId]: { hash: structureHash(graph), view, ...(sized.size ? { sized: [...sized] } : {}), ...(graph.flow ? { flow: true as const } : {}), simpler: 3, ...(old?.lines ? { lines: old.lines } : {}), ...(old?.other ? { other: old.other } : {}) } } };
 }
 
 /**
@@ -207,7 +207,7 @@ export async function setLines(written: Diagram, sidecar: Sidecar, viewId: strin
   const put = (v: SidecarView): Sidecar => ({ ...sidecar, views: { ...sidecar.views, [viewId]: { ...v, lines, other: { ...now, lines: lines === 'all' ? 'grouped' : 'all' } } } });
   if (other) return put(other);
   const graph = buildViewGraph(withDefinitions(written), viewId, lines === 'grouped');
-  return put({ hash: structureHash(graph), view: fitArrows(await layoutGraph(graph, written.file)), simpler: 2 });
+  return put({ hash: structureHash(graph), view: fitArrows(await layoutGraph(graph, written.file)), simpler: 3 });
 }
 
 export { crowded } from './views.js';

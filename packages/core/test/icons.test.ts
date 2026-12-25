@@ -21,6 +21,21 @@ describe('icons', () => {
     expect(findElement(d.elements, 'b')?.icon).toBe('users');
   });
 
+  it('warns about a name that does not exist, on an element and on a kind', () => {
+    const p = build('a = rectangle "A" { icon: "postgres" }\n');
+    expect(p.diagnostics).toMatchObject([{ severity: 'warning', code: 'unknown-icon', span: { file: 'main.abs', line: 1 } }]);
+    expect(p.diagnostics[0]!.message).toContain('Did you mean `postgresql`?');
+    const lib = LIB.replace('"database" }', '"nope-nope" }');
+    const q = buildProject({ name: 't', root: 'main.abs', files: [{ file: 'main.abs', text: 'a = db\nb = db\n' }, { file: 'lib.abs', text: lib }], libraries: ['net'] });
+    expect(q.diagnostics).toMatchObject([{ code: 'unknown-icon', span: { file: 'lib.abs', line: 2 } }]);
+  });
+
+  it('warns about a missing picture where the files are known', () => {
+    const input = { name: 't', root: 'main.abs', libraries: [], files: [{ file: 'main.abs', text: 'a = icon "A" { icon: "images/a.png" }\nb = icon "B" { icon: "images/b.png" }\n' }] };
+    expect(buildProject(input).diagnostics).toEqual([]);
+    expect(buildProject({ ...input, hasPicture: (p) => p === 'images/a.png' }).diagnostics).toMatchObject([{ severity: 'warning', code: 'missing-picture', span: { line: 2 } }]);
+  });
+
   it('needs a quoted name', () => {
     const p = build('a = icon "A" { icon: 3 }\n');
     expect(p.diagnostics.map(formatDiagnostic).join()).toContain('`icon` needs a quoted string');

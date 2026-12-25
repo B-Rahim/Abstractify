@@ -6,6 +6,7 @@
  * corners that touches no box and no label, crosses no more lines and runs
  * along none? Then the line takes it, and its label goes with it.
  */
+import { textWidth } from './measure.js';
 import type { Point, Rect } from './route.js';
 import type { View, ViewEdge, ViewNode } from './types.js';
 
@@ -155,13 +156,66 @@ export function labelsOnLines(view: View): View {
   return changed ? { ...view, edges } : view;
 }
 
+/** Where a frame's name is drawn, with its button to open the level (not on the level itself). A name too long for one line takes two. */
+export function titleOf(n: ViewNode, open = n.drillable): Rect {
+  const text = textWidth(n.label) * 1.05 + (open ? 30 : 0) + 8;
+  const room = n.width - 16;
+  return { x: n.x + 8, y: n.y + 5, width: Math.min(text, room), height: text > room || n.label.includes('\n') ? 38 : 22 };
+}
+
+const hits = (path: Box[], r: Rect) => path.some((s) => near(s, r, 0));
+
+/** How far past a name a line may go, and how finely places are tried. */
+const PAST = { far: 480, every: 6, clear: 4 };
+
+/** A path mirrored over the diagonal: a stretch across becomes one down, so one way of looking does for both. */
+const turned = (pts: Point[]) => pts.map((p) => ({ x: p.y, y: p.x }));
+
+/** Ways past a name for a path whose stretch from point `k` runs down (or up) through it: beside the name, all along or only for a part. */
+function* beside(p: Point[], k: number, title: Rect): Generator<Point[]> {
+  const [a, b] = [p[k]!, p[k + 1]!];
+  const down = Math.sign(b.y - a.y);
+  const [enter, leave] = down > 0 ? [title.y - PAST.clear, title.y + title.height + PAST.clear] : [title.y + title.height + PAST.clear, title.y - PAST.clear];
+  /** Places to turn, from the name outwards. */
+  const places = (from: number, to: number, step: number) => {
+    const out: number[] = [];
+    for (let at = from; (to - at) * step >= 0 && out.length < 12; at += step) out.push(at);
+    return out;
+  };
+  const before = places(enter, a.y, -8 * down);
+  const after = places(leave, b.y, 8 * down);
+  const [head, tail] = [p.slice(0, k), p.slice(k + 2)];
+  const right = title.x + title.width + PAST.clear;
+  const left = title.x - PAST.clear;
+  for (let by = 0; by <= PAST.far; by += PAST.every)
+    for (const x of [right + by, left - by]) {
+      const [a1, b1] = [{ x, y: a.y }, { x, y: b.y }];
+      yield [...head, a1, b1, ...tail];
+      for (const y of after) yield [...head, a1, { x, y }, { x: b.x, y }, b, ...tail];
+      for (const y of before) yield [...head, a, { x: a.x, y }, { x, y }, b1, ...tail];
+      for (const y of before) for (const z of after) yield [...head, a, { x: a.x, y }, { x, y }, { x, y: z }, { x: b.x, y: z }, b, ...tail];
+    }
+}
+
 /**
- * The view with simpler lines. Boxes, lines shaped by hand and lines from a box
+ * The view with simpler lines, none through a frame's name where there is a way past it. Boxes, lines shaped by hand and lines from a box
  * to itself stay as they are. An end slides less than `STEP` along its side,
  * never one on a port, a fixed point, or a shape in `round`, whose outline only
  * meets its box mid-side.
  */
 export function simplerLines(view: View, round: ReadonlySet<string> = new Set()): View {
+  return clearTitles(redraw(view, round, 'corners'), round);
+}
+
+/**
+ * The view with its lines led past the frames' names (ADR-0050). A line that
+ * finds no way past, without touching something else, stays.
+ */
+export function clearTitles(view: View, round: ReadonlySet<string> = new Set()): View {
+  return redraw(view, round, 'titles');
+}
+
+function redraw(view: View, round: ReadonlySet<string>, what: 'corners' | 'titles'): View {
   if (view.sequence || view.nodes.some((n) => n.lane)) return view;
   const byId = new Map(view.nodes.map((n) => [n.id, n]));
   const around = (id: string): ViewNode[] => {
@@ -169,14 +223,18 @@ export function simplerLines(view: View, round: ReadonlySet<string> = new Set())
     for (let n = byId.get(byId.get(id)?.parent ?? ''); n; n = byId.get(n.parent ?? '')) out.push(n);
     return out;
   };
-  const shapes = view.nodes.filter((n) => n.role !== 'frame');
+  const titles = view.nodes.filter((n) => n.role === 'frame' && n.label).map((n) => titleOf(n, n.drillable && n.id !== view.id));
+  if (what === 'titles' && !titles.length) return view;
+  const shapes: Rect[] = [...view.nodes.filter((n) => n.role !== 'frame'), ...titles];
   const edges = [...view.edges];
   const segs = edges.map((e) => boxesOf(e.points));
 
   const simplify = (i: number): ViewEdge | undefined => {
     const e = edges[i]!;
     const p = e.points;
-    if (p.length < 4 || e.bends?.length || e.source === e.target || !orthogonal(p)) return undefined;
+    if (p.length < (what === 'corners' ? 4 : 2) || e.bends?.length || e.source === e.target || !orthogonal(p)) return undefined;
+    const through = titles.filter((t) => hits(segs[i]!, t));
+    if (what === 'titles' && !through.length) return undefined;
     const outer = around(e.source);
     const outside = new Set([...outer, ...around(e.target)]);
     const ends = [byId.get(e.source), byId.get(e.target)].filter((n): n is ViewNode => !!n && !outside.has(n));
@@ -200,36 +258,44 @@ export function simplerLines(view: View, round: ReadonlySet<string> = new Set())
       const n = byId.get(id)!;
       const along = to.x === from.x ? to.y - n.y : to.x - n.x;
       const side = to.x === from.x ? n.height : n.width;
-      return by < STEP && along >= CLEAR && along <= side - CLEAR && !edges.some((o, k) => k !== i && [o.points[0], o.points[o.points.length - 1]].some((r) => r && span(r, to) < APART));
+      return (what === 'titles' || by < STEP) && along >= CLEAR && along <= side - CLEAR && !edges.some((o, k) => k !== i && [o.points[0], o.points[o.points.length - 1]].some((r) => r && span(r, to) < APART));
     };
     const steps = stepsIn(p);
+    // ELK's own first or last stretch may be shorter: then no shorter than that.
+    const endings = [span(p[0]!, p[1]!), span(p[last - 1]!, p[last]!)].map((n) => (what === 'titles' ? Math.min(END, n) : END));
     const now = against(segs[i]!, lines);
     const cost = (q: Point[], crossings: number) => (q.length - 2) * COST.corner + stepsIn(q) * COST.step + crossings * COST.crossing + lengthOf(q) * COST.length;
-    let least = cost(p, now.crossings) - 1;
+    // Past a name the line may take more corners, or cross one line more; past all it runs through is best, past some is better than none.
+    let left = through.length;
+    let least = what === 'titles' ? Infinity : cost(p, now.crossings) - 1;
     let best: ViewEdge | undefined;
-    for (const candidate of paths(p, slides)) {
+    const candidates = what === 'titles' ? pastTitles(p, through) : paths(p, slides);
+    for (const candidate of candidates) {
       const q = tidy(candidate);
-      if (q.length > p.length || (q.length === p.length && stepsIn(q) >= steps)) continue;
+      if (what === 'corners' && (q.length > p.length || (q.length === p.length && stepsIn(q) >= steps))) continue;
       const turn = q[1]!;
       const moved = q.length > 2 ? Math.min(...p.slice(1, -1).map((r) => Math.min(Math.abs(r.x - turn.x), Math.abs(r.y - turn.y)))) * COST.moved : 0;
       // What it costs without crossing anything: cheap to know, and often enough to leave it.
-      if (cost(q, 0) + moved >= least) continue;
+      if (cost(q, 0) + moved >= least && left <= (best ? 1 : 0)) continue;
       const z = q.length - 1;
       if (way(q[0]!, q[1]!) !== way(p[0]!, p[1]!) || upright(q[0]!, q[1]!) !== upright(p[0]!, p[1]!)) continue;
       if (way(q[z - 1]!, q[z]!) !== way(p[last - 1]!, p[last]!) || upright(q[z - 1]!, q[z]!) !== upright(p[last - 1]!, p[last]!)) continue;
       if (!slid(q[0]!, p[0]!, e.source) || !slid(q[z]!, p[last]!, e.target)) continue;
-      if (span(q[0]!, q[1]!) < END || span(q[z - 1]!, q[z]!) < END) continue;
+      if (span(q[0]!, q[1]!) < endings[0]! || span(q[z - 1]!, q[z]!) < endings[1]!) continue;
       if (q.slice(1, -1).some((r) => r.x < x0 || r.x > x1 || r.y < y0 || r.y > y1)) continue;
       const path = boxesOf(q);
+      const still = titles.filter((t) => hits(path, t)).length;
+      if (what === 'titles' ? still >= through.length || still > left : still > through.length) continue;
       if (path.some((s, k) => obstacles.some((o) => near(s, o, CLEAR)) || labels.some((o) => near(s, o, 2)) || (k > 0 && k < path.length - 1 && ends.some((o) => near(s, o, CLEAR))))) continue;
       if (path.some(([sx, sy, tx]) => [...outside].some((f) => (sx === tx ? Math.min(Math.abs(sx - f.x), Math.abs(sx - f.x - f.width)) : Math.min(Math.abs(sy - f.y), Math.abs(sy - f.y - f.height))) < CLEAR))) continue;
       const then = against(path, lines);
-      if (then.crossings > now.crossings || then.along > now.along + 1) continue;
+      if (then.crossings > now.crossings + (what === 'titles' ? 1 : 0) || then.along > now.along + 1) continue;
       const total = cost(q, then.crossings) + moved;
-      if (total >= least) continue;
+      if (total >= least && still === left) continue;
       const labelBox = e.labelBox && labelOn(q, e.labelBox, labels, shapes, lines);
       if (e.labelBox && !labelBox) continue;
       least = total;
+      left = still;
       best = { ...e, points: q, ...(labelBox ? { labelBox } : {}) };
     }
     return best;
@@ -248,5 +314,15 @@ export function simplerLines(view: View, round: ReadonlySet<string> = new Set())
     }
     if (!more) break;
   }
+  if (what === 'titles') return changed ? { ...view, edges } : view;
   return labelsOnLines(changed ? { ...view, edges } : view);
+}
+
+function* pastTitles(p: Point[], titles: Rect[]): Generator<Point[]> {
+  for (const t of titles)
+    for (let k = 0; k + 1 < p.length; k++) {
+      if (!hits(boxesOf([p[k]!, p[k + 1]!]), t)) continue;
+      if (upright(p[k]!, p[k + 1]!)) yield* beside(p, k, t);
+      else for (const q of beside(turned(p), k, { x: t.y, y: t.x, width: t.height, height: t.width })) yield turned(q);
+    }
 }
