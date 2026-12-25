@@ -55,6 +55,11 @@ code, kbd { font-family: var(--mono); font-size: 0.88em; }
 }
 .brand { display: flex; align-items: center; gap: 10px; }
 .project { font-weight: 600; white-space: nowrap; }
+.kinds { display: flex; align-self: stretch; gap: 2px; }
+.kind { background: none; border: 0; border-bottom: 2px solid transparent; padding: 3px 8px; color: var(--bar-dim); cursor: pointer; font: inherit; }
+.kind:hover { background: var(--hover); color: var(--bar-ink); }
+.kind.current { color: var(--bar-ink); font-weight: 600; border-bottom-color: var(--accent); }
+.kind:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .diagram-pick { height: 26px; background: var(--field); color: var(--bar-ink); border: 1px solid var(--line); border-radius: 3px; padding: 0 6px; font: inherit; }
 .crumbs { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; flex: 1 1 260px; }
 .crumb-wrap { display: inline-flex; align-items: center; }
