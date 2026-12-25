@@ -63,8 +63,8 @@ export function sidecarPath(root: string, file: string): string {
   return join(root, file.replace(/\.abs$/, '') + '.layout.json');
 }
 
-/** The project as the viewer shows it. `write: false` (the editor's Export) leaves the layout files as they are. */
-export async function bundleProject(root: string, opts: { write?: boolean } = {}): Promise<{ project: Project; bundle: ViewerBundle }> {
+/** The project as the viewer shows it. `write: false` leaves the layout files as they are; `redraw: false` (the editor's Export) keeps the places the editor shows. */
+export async function bundleProject(root: string, opts: { write?: boolean; redraw?: boolean } = {}): Promise<{ project: Project; bundle: ViewerBundle }> {
   const project = loadProject(root);
   const previous: Record<string, Sidecar | undefined> = {};
   for (const d of project.diagrams) {
@@ -77,7 +77,7 @@ export async function bundleProject(root: string, opts: { write?: boolean } = {}
       }
     }
   }
-  const { bundle, sidecars } = await buildBundle(project, previous);
+  const { bundle, sidecars } = await buildBundle(project, previous, opts.redraw === false ? {} : { redraw: true });
   // Pictures go inside the page, so an exported diagram stands alone.
   const images: Record<string, string> = {};
   for (const el of Object.values(bundle.elements)) {

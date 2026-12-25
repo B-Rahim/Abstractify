@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Snapshot, WriteResult } from '../src/api';
 import { EditorModel, type ModelState } from '../src/model';
 
-// Arrange flowchart (ADR-0043): the whole page as its text alone would give it.
+// Arrange page on a flowchart (ADR-0043): the whole page as its text alone would give it.
 const TEXT = `page: flowchart
 guest = lane "Guest" {
   start = oval "Start"
@@ -38,7 +38,7 @@ async function setup() {
   return { m, settle, view, at, state: () => state! };
 }
 
-describe('Arrange flowchart', () => {
+describe('Arrange page', () => {
   it('puts moved steps back in their rows; one undo brings everything back', async () => {
     const t = await setup();
     const tidy = t.at();
@@ -49,7 +49,7 @@ describe('Arrange flowchart', () => {
     await t.m.arrangeAll('main.abs', '');
     await t.settle();
     expect(t.at()).toEqual(tidy);
-    expect(t.state().status).toBe('arranged the flowchart');
+    expect(t.state().status).toBe('arranged the page');
     t.m.undo();
     await t.settle();
     expect(t.at()).toEqual(byHand);
