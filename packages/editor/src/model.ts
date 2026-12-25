@@ -87,7 +87,7 @@ export interface Placement {
 
 /** A change to the loose arrows of a view (layout only). */
 export type ArrowChange =
-  | { op: 'add'; source: ArrowEnd; target: ArrowEnd }
+  | { op: 'add'; source: ArrowEnd; target: ArrowEnd; relation?: string | undefined }
   | { op: 'end'; id: string; end: 'source' | 'target'; to: ArrowEnd }
   | { op: 'move'; id: string; dx: number; dy: number }
   | { op: 'look'; id: string; look: ArrowLook; label: string }
@@ -692,7 +692,7 @@ export class EditorModel {
     if (c.op !== 'add' && !(c.op === 'remove' ? c.ids : [c.id]).some((id) => v.arrows?.some((a) => a.id === id))) return undefined;
     let id: string | undefined;
     let next: Sidecar;
-    if (c.op === 'add') ({ sidecar: next, id } = addArrow(sc, view, c.source, c.target));
+    if (c.op === 'add') ({ sidecar: next, id } = addArrow(sc, view, c.source, c.target, c.relation));
     else if (c.op === 'end') next = setArrowEnd(sc, view, c.id, c.end, c.to);
     else if (c.op === 'move') next = moveArrow(sc, view, c.id, c.dx, c.dy);
     else if (c.op === 'look') next = setArrowLook(sc, view, c.id, c.look);

@@ -334,7 +334,7 @@ export function leafSize(n: GraphNode): { width: number; height: number } {
 }
 
 /** Shapes whose outline follows their box up to the corners, where a loop can start. */
-const SQUARE = new Set(['rectangle', 'rounded', 'class', 'interface', 'component', 'text']);
+const SQUARE = new Set(['rectangle', 'rounded', 'class', 'interface', 'entity', 'link-table', 'component', 'text']);
 /** Whether this is a connection from a node to itself whose outline only meets its box mid-side. */
 export function roundLoop(e: GraphEdge): boolean {
   return e.source === e.target && e.source.role === 'element' && !SQUARE.has(e.source.element?.shape ?? 'rectangle');

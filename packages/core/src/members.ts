@@ -17,7 +17,12 @@ export interface Member {
   method: boolean;
   abstract: boolean;
   static: boolean;
+  /** On a table's row: what it is a key of, as written after its type (ADR-0044). */
+  keys?: string[];
 }
+
+/** What a table's row can say after its type: primary key, foreign key, unique key. */
+export const COLUMN_KEYS = ['PK', 'FK', 'UK'] as const;
 
 /**
  * Reads `{abstract} +pay(amount: Money): bool` or `-id: int`. Anything that
@@ -52,6 +57,13 @@ export function parseMember(text: string): Member {
   return m;
 }
 
+/** Reads a table's row (ADR-0044): `customer_id: int FK`, `id: int PK`, `sku: string UK`; both marks for a key that is also a reference. */
+export function parseColumn(text: string): Member {
+  const keys = /\s((?:PK|FK|UK)(?:[\s,]+(?:PK|FK|UK))*)$/.exec(text.trimEnd());
+  const m = parseMember(keys ? text.slice(0, keys.index) : text);
+  return { ...m, text, ...(keys ? { keys: keys[1]!.split(/[\s,]+/) } : {}) };
+}
+
 function matchParen(s: string, open: number): number {
   let depth = 0;
   for (let i = open; i < s.length; i++) {
@@ -61,8 +73,10 @@ function matchParen(s: string, open: number): number {
   return s.length - 1;
 }
 
+/** The tables of an entity diagram (ADR-0044): a name and its rows, without methods. */
+export const ENTITY_SHAPES: ReadonlySet<string> = new Set(['entity', 'link-table']);
 /** The shapes drawn as a class box, with compartments. */
-export const CLASS_SHAPES: ReadonlySet<string> = new Set(['class', 'interface']);
+export const CLASS_SHAPES: ReadonlySet<string> = new Set(['class', 'interface', ...ENTITY_SHAPES]);
 
 /** Row geometry of a class box, in pixels. */
 export const CLASS_ROW = 18;
@@ -70,6 +84,8 @@ const PAD = 5;
 const NAME_H = 30;
 const STEREO_H = 15;
 const EMPTY_H = 12;
+/** One key mark, with the space after it. */
+const KEY_W = 24;
 
 export interface ClassBox {
   /** Height of the name part (with its «stereotype» line). */
@@ -82,6 +98,8 @@ export interface ClassBox {
   /** Where the line under the fields is drawn. */
   divider: number;
   height: number;
+  /** The room for the key marks in front of a table's rows. */
+  keys?: number;
   /** The width the rows need (without the minimum). */
   contentWidth: number;
 }
@@ -110,21 +128,28 @@ export function classBox(
   const divider = head + part(fields);
   const methodsTop = divider + PAD;
   const height = divider + part(methods);
+  const keys = Math.max(0, ...fields.map((r) => r.keys?.length ?? 0)) * KEY_W;
   const rowText = (r: Member) => `${r.visibility ?? ''} ${r.name}${r.type ? `: ${r.type}` : ''}`;
   const widest = Math.max(
     measure(label, false) + 8,
     stereotype ? measure(`«${stereotype}»`, true) : 0,
-    ...[...fields, ...methods].map((r) => measure(rowText(r), false) + 6),
+    ...[...fields, ...methods].map((r) => measure(rowText(r), false) + 6 + keys),
   );
-  return { head, fieldsTop, methodsTop, row, divider, height, contentWidth: Math.ceil(widest * k + 24) };
+  return { head, fieldsTop, methodsTop, row, divider, height, ...(keys ? { keys: Math.round(keys * k) } : {}), contentWidth: Math.ceil(widest * k + 24) };
 }
 
-/** What a line means (ADR-0026). */
-export const RELATIONS = ['association', 'inheritance', 'realization', 'composition', 'aggregation', 'dependency'] as const;
+/** What a line between classes means (ADR-0026). */
+export const CLASS_RELATIONS = ['association', 'inheritance', 'realization', 'composition', 'aggregation', 'dependency'] as const;
+/** What a line between tables means (ADR-0044), written from the "one" to the "many". */
+export const ENTITY_RELATIONS = ['one-to-many', 'one-to-one', 'many-to-many'] as const;
+export const RELATIONS = [...CLASS_RELATIONS, ...ENTITY_RELATIONS] as const;
 export type Relation = (typeof RELATIONS)[number];
 
-/** The heads a line can have, with D2's names where D2 has them. */
-export const ARROWHEADS = ['none', 'arrow', 'open', 'triangle', 'diamond', 'filled-diamond'] as const;
+/**
+ * The heads a line can have, with D2's names where D2 has them. The `cf-` ones
+ * are crow's feet: one or none, exactly one, none or more, one or more.
+ */
+export const ARROWHEADS = ['none', 'arrow', 'open', 'triangle', 'diamond', 'filled-diamond', 'crowfoot', 'cf-one', 'cf-one-required', 'cf-many', 'cf-many-required'] as const;
 export type Arrowhead = (typeof ARROWHEADS)[number];
 
 export interface LineLook {
@@ -167,6 +192,15 @@ export function lineLook(
       break;
     case 'dependency':
       look = { source: 'none', target: 'open', dashed: true };
+      break;
+    case 'one-to-many':
+      look = { source: 'cf-one-required', target: 'crowfoot', dashed: false };
+      break;
+    case 'one-to-one':
+      look = { source: 'cf-one-required', target: 'cf-one-required', dashed: false };
+      break;
+    case 'many-to-many':
+      look = { source: 'crowfoot', target: 'crowfoot', dashed: false };
       break;
     case 'association':
       look = { source: direction === 'both' ? 'open' : 'none', target: direction === 'none' ? 'none' : 'open', dashed: false };

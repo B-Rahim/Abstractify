@@ -62,6 +62,7 @@ There is no `service`, `database` or `api` kind. Use the shape that fits:
 | decision | `diamond` |
 | file, report | `document` |
 | class, interface | `class`, `interface` |
+| the tables of a database and their keys | a `page: entity` file (see Entity diagrams) |
 
 Nothing domain-specific is built in. Give elements a meaning with tags and style the tags (see Styles by tag). A project that wants its own kinds can write a library in any of its files and enable it in `abstractify.yml`:
 
@@ -83,13 +84,13 @@ library lab "Lab" {
 | `tags` | list | `tags: [critical, external]` |
 | `style` | block | `style { fill: "#eef", stroke-dash: 4 }` |
 | `metadata` | block, any keys | `metadata { owner: "team-a" }` |
-| `fields`, `methods` | list of strings (class boxes only) | `fields: ["-id: int"]`, `methods: ["+total(): Money"]` |
+| `fields`, `methods` | list of strings (class boxes; tables have only `fields`) | `fields: ["-id: int"]`, `methods: ["+total(): Money"]` |
 | `stereotype` | string | `stereotype: "abstract"` shows «abstract» and sets the name in italics |
 | `icon` | string: a built-in icon's name | `icon: "database"`: the picture of an `icon` element, or a small one in the corner of any other shape. Names: generic icons such as `user`, `server`, `database`, `lock`, `cloud`, and logos such as `aws`, `linux`, `github`, `docker`, `kubernetes`; or a picture of the project, by its path: `icon: "images/plan.png"` (png, jpg, gif, webp, svg). A kind can set one for all its elements |
 
 Any other key is an error. Put your own keys in `metadata { }`.
 
-**Style keys:** fill, stroke, stroke-width, stroke-dash, border-radius, opacity, shadow, font, font-size, font-color, bold, italic, underline, and for connections source-arrowhead and target-arrowhead (`none`, `arrow`, `open`, `triangle`, `diamond`, `filled-diamond`). Quote colours: `"#ff0000"` (an unquoted `#` starts a comment).
+**Style keys:** fill, stroke, stroke-width, stroke-dash, border-radius, opacity, shadow, font, font-size, font-color, bold, italic, underline, and for connections source-arrowhead and target-arrowhead (`none`, `arrow`, `open`, `triangle`, `diamond`, `filled-diamond`, `crowfoot`, and the crow's feet `cf-one`, `cf-one-required`, `cf-many`, `cf-many-required`). Quote colours: `"#ff0000"` (an unquoted `#` starts a comment).
 
 ## Connections
 
@@ -123,6 +124,38 @@ customer -> order "places" { relation: association }
 ```
 
 Write the line from the child, part or user to the parent, whole or thing used. `from-label` and `to-label` put short text (a multiplicity) by each end. `type` stays a free protocol name. Parents are laid out above their children.
+
+### Entity diagrams
+
+`page: entity` at the top of a file makes it an entity diagram: the tables of a database, or the main things a system keeps, and how many of one belong to another. An `entity` is a table with its columns as `fields`: `"name: type"`, then `PK` for the primary key, `FK` for a foreign key, `UK` for a unique one. A `link-table` joins two tables that each have many of the other.
+
+```
+title: "Orders"
+page: entity
+
+customer = entity "Customer" {
+  fields: ["id: int PK", "name: string", "email: string UK"]
+}
+order = entity "Order" {
+  fields: ["id: int PK", "customer_id: int FK", "placed_at: datetime"]
+}
+product = entity "Product" {
+  fields: ["id: int PK", "name: string"]
+}
+order_line = link-table "Order line" {
+  fields: ["order_id: int PK FK", "product_id: int PK FK", "quantity: int"]
+}
+
+customer -> order "places" { relation: one-to-many }
+order -> order_line { relation: one-to-many }
+product -> order_line { relation: one-to-many }
+```
+
+- Write the line **from the one to the many**, so to the table that has the foreign key. The relations are `one-to-many`, `one-to-one` and `many-to-many`; there is no `many-to-one`.
+- **Every foreign key needs its line.** `check` warns about one without. Name it after its table (`customer_id` for `customer`) and it can say which.
+- Use a `link-table` and two `one-to-many` lines when the database has a table in between; `many-to-many` is for a sketch without it.
+- When none or at least one matters, set the ends: `style { target-arrowhead: cf-many }` is none or more, `cf-many-required` one or more, `cf-one` one or none, `cf-one-required` exactly one.
+- Classes of a program belong on a `page: class` file, tables on this one.
 
 ### Flowcharts
 
@@ -231,7 +264,7 @@ The effective style is the kind's style, then the tag styles, then inline `style
 
 ## Files
 
-- A file is a diagram (a page in the editor). An optional `title: "..."` goes at the top, and an optional `page: flowchart`, `page: sequence` or `page: class` says what kind of page it is: a sequence page holds one `sequence` and the editor opens straight on it.
+- A file is a diagram (a page in the editor). An optional `title: "..."` goes at the top, and an optional `page: flowchart`, `page: sequence`, `page: class` or `page: entity` says what kind of page it is: a sequence page holds one `sequence` and the editor opens straight on it.
 - Elements are local to their file. To reuse a part in several diagrams, make it a module.
 - Comments start with `#`.
 
@@ -248,7 +281,7 @@ Work from the top down, and read the code before drawing a part of it.
 1. **Find the edges.** Start files, routes, scheduled jobs, message consumers, configuration and deployment files show what runs, who calls it and what it stores.
 2. **Draw the overview** in the root file: users, the programs that run, databases, queues and outside systems, 5 to 12 blocks. Run `check`.
 3. **Go into one block at a time.** Put its parts inside it and set `collapsed: true`, so a reader opens it when needed. Follow the folders or modules of the code, then the main classes. Stop where the code is easier to read than a picture; leave out helpers, tests and generated code.
-4. **Add pages for what a structure can't show:** a `page: flowchart` file for each process with choices, loops or several people (what a user goes through, an order from start to end), a `page: sequence` file for the few exchanges between parts whose exact order matters, and a `page: class` file for the main data types. Elements are local to their file, so declare them again there, with the same labels.
+4. **Add pages for what a structure can't show:** a `page: flowchart` file for each process with choices, loops or several people (what a user goes through, an order from start to end), a `page: sequence` file for the few exchanges between parts whose exact order matters, a `page: class` file for the main data types, and a `page: entity` file for the tables of its database. Elements are local to their file, so declare them again there, with the same labels.
 5. **Check it against the code.** Every block and line must come from something you read. If you are not sure, leave it out and tell the user. Run `check` until it prints `ok:`, then `fmt`.
 
 Say where a block comes from in its `description`, with the path from the top of the repository. Label a line with what goes over it, and draw it between the parts that really talk, also when they are deep inside: a closed container shows it at its border.
@@ -303,4 +336,5 @@ The format is `file:line:column: severity[code]: message`, then an optional `hel
 | `port-outside-module`, `instance-body`, `module-cycle`, `module-name-taken` | a module rule is broken (`module-name-taken`: a module and an element of the same file share a name) |
 | `misplaced-lane` | a lane inside something else |
 | `unlabelled-answer`, `split-without-decision`, `lane-outside-flowchart` | warnings about a flowchart |
+| `foreign-key-without-line` | a warning: a table's `FK` has no line to the table it points to |
 | `unknown-library`, `missing-root` | a problem in abstractify.yml |

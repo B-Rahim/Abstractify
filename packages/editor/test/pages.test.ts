@@ -5,7 +5,7 @@ import { copyTitle, pageFile, pageText, retitle, type PageKind } from '../src/pa
 // Pages (draw.io's page tabs, ADR-0028): a new page's text, file name and copies.
 describe('pages', () => {
   it('starts every kind of page blank or from an example, and each one parses', () => {
-    for (const kind of ['general', 'flowchart', 'class', 'sequence'] as PageKind[]) {
+    for (const kind of ['general', 'flowchart', 'class', 'entity', 'sequence'] as PageKind[]) {
       for (const template of [false, true]) {
         const text = pageText(kind, 'My "flow"', template);
         // Not the main page: a blank page must still be a page (it once was not, and nothing showed).

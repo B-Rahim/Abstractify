@@ -68,6 +68,9 @@ export interface KindChoice {
 export const dragOf = (c: Pick<KindChoice, 'name' | 'label' | 'stereotype'>): string =>
   c.stereotype ? [c.name, c.label, '', c.stereotype].join('::') : c.label === CORE_SHAPES[c.name] ? c.name : `${c.name}::${c.label}`;
 
+/** The rows a new shape starts with: a table has its primary key, which nearly every table needs. */
+export const firstRows = (kind: string): { key: 'fields'; value: string[] }[] => (kind === 'entity' ? [{ key: 'fields', value: ['id: int PK'] }] : []);
+
 /** Reads it back: the kind, its name if it brings one, and the attributes the new element starts with. */
 export function readDrag(dragged: string): { kind: string; name?: string; attributes: { key: string; value: string }[] } {
   const [kind, name, icon, stereotype] = dragged.split('::') as [string, string?, string?, string?];
@@ -123,7 +126,7 @@ export function palettes(choices: KindChoice[]): { name: string; items: KindChoi
 
 /**
  * The palettes the left panel shows: the same ones everywhere, UML first on a
- * class page and Flowchart on a flowchart. In a sequence any of their shapes is a participant.
+ * class page, Entities on an entity page and Flowchart on a flowchart. In a sequence any of their shapes is a participant.
  */
 export function pagePalettes(choices: KindChoice[], page: PageKind): { name: string; items: KindChoice[] }[] {
   const all = palettes(choices);
@@ -132,7 +135,7 @@ export function pagePalettes(choices: KindChoice[], page: PageKind): { name: str
 }
 
 /** The section a page is about, the only one open when the page is first shown. A sequence is drawn with the Basic shapes. */
-export const ownPalette = (page: PageKind): string => (page === 'class' ? 'UML' : page === 'flowchart' ? 'Flowchart' : 'Basic');
+export const ownPalette = (page: PageKind): string => (page === 'class' ? 'UML' : page === 'entity' ? 'Entities' : page === 'flowchart' ? 'Flowchart' : 'Basic');
 
 /**
  * What the next line out of a decision says, from what the lines it has say:

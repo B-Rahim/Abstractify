@@ -40,7 +40,7 @@ Fields and methods with their visibility, every UML relation with its own arrow,
 
 ### Shapes and icons for any field
 
-Basic, flowchart and UML shapes, searchable icons, and technology logos. Your own pictures too.
+Basic, flowchart, UML and database table shapes, searchable icons, and technology logos. Your own pictures too.
 
 ![The icon library open beside the diagram](docs/images/icons.png)
 

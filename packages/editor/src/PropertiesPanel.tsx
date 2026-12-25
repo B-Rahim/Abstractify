@@ -1,5 +1,5 @@
-import { CLASS_SHAPES, lineLook, MESSAGE_KINDS, RELATIONS, type Connection, type EditOp, type EditResult, type Element, type Scalar, type StyleMap } from '@abstractify/core';
-import { RelationGlyph, relationLabel } from './relations';
+import { CLASS_RELATIONS, CLASS_SHAPES, ENTITY_SHAPES, lineLook, MESSAGE_KINDS, type Connection, type EditOp, type EditResult, type Element, type Scalar, type StyleMap } from '@abstractify/core';
+import { RelationGlyph, relationLabel, TABLE_CHOICES } from './relations';
 import { defaultRadius, FRAME_RADIUS, styleApplies } from '@abstractify/viewer/shapes';
 import { ICONS } from '@abstractify/viewer/icons';
 import type { ElementInfo } from '@abstractify/viewer/data';
@@ -463,18 +463,22 @@ export function ElementProperties({
         </Row>
         {CLASS_SHAPES.has(el.shape) && (
           <>
-            <Row label="Stereotype">
-              <StereotypeField shape={el.shape} value={el.stereotype ?? ''} onCommit={attr('stereotype', 'stereotype')} />
-            </Row>
+            {!ENTITY_SHAPES.has(el.shape) && (
+              <Row label="Stereotype">
+                <StereotypeField shape={el.shape} value={el.stereotype ?? ''} onCommit={attr('stereotype', 'stereotype')} />
+              </Row>
+            )}
             {/* A class box's rows, one per line, typed as UML writes them (StarUML's Quick Edit; ADR-0026). */}
             <div className="p-row p-wide">
               <span className="p-label">Fields</span>
-              <Field label="Fields" multiline mono value={(el.fields ?? []).join('\n')} placeholder="-id: int (one per line, Ctrl+Enter to save)" onCommit={rows('fields', 'fields')} />
+              <Field label="Fields" multiline mono value={(el.fields ?? []).join('\n')} placeholder={ENTITY_SHAPES.has(el.shape) ? 'customer_id: int FK (one per line, Ctrl+Enter to save)' : '-id: int (one per line, Ctrl+Enter to save)'} onCommit={rows('fields', 'fields')} />
             </div>
-            <div className="p-row p-wide">
-              <span className="p-label">Methods</span>
-              <Field label="Methods" multiline mono value={(el.methods ?? []).join('\n')} placeholder="+total(): Money (one per line)" onCommit={rows('methods', 'methods')} />
-            </div>
+            {!ENTITY_SHAPES.has(el.shape) && (
+              <div className="p-row p-wide">
+                <span className="p-label">Methods</span>
+                <Field label="Methods" multiline mono value={(el.methods ?? []).join('\n')} placeholder="+total(): Money (one per line)" onCommit={rows('methods', 'methods')} />
+              </div>
+            )}
           </>
         )}
         <Row label="Icon">
@@ -527,7 +531,7 @@ const MESSAGE_LOOK: Record<(typeof MESSAGE_KINDS)[number], { glyph: string; labe
   destroy: { glyph: 'destroy', label: 'Ends the participant' },
 };
 
-export function ConnectionProperties({ conn, style, tagStyles, fromLabel, toLabel, edit, onClose, inSequence }: { conn: Connection; style: StyleMap; tagStyles: Record<string, StyleMap>; fromLabel: string; toLabel: string; edit: Edit; onClose: () => void; inSequence?: boolean }) {
+export function ConnectionProperties({ conn, style, tagStyles, fromLabel, toLabel, edit, tables, onRelate, onClose, inSequence }: { conn: Connection; style: StyleMap; tagStyles: Record<string, StyleMap>; fromLabel: string; toLabel: string; edit: Edit; /** Between two tables: how many on each side, instead of what it means between classes. */ tables: boolean; onRelate: (relation: string | undefined) => void; onClose: () => void; inSequence?: boolean }) {
   const id = conn.id;
   const inherited = inheritedStyle(undefined, conn.tags, tagStyles);
   const src = (k: string) => sourceOf(k, conn.style, inherited);
@@ -576,7 +580,7 @@ export function ConnectionProperties({ conn, style, tagStyles, fromLabel, toLabe
           <div className="p-row p-wide">
             <span className="p-label">Relation</span>
             <div className="p-relations" role="radiogroup" aria-label="Relation">
-              {[undefined, ...RELATIONS].map((r) => (
+              {[undefined, ...(tables ? TABLE_CHOICES : CLASS_RELATIONS)].map((r) => (
                 <button
                   key={r ?? 'none'}
                   type="button"
@@ -584,7 +588,7 @@ export function ConnectionProperties({ conn, style, tagStyles, fromLabel, toLabe
                   aria-checked={(conn.relation ?? undefined) === r}
                   className={(conn.relation ?? undefined) === r ? 'on' : ''}
                   title={r ? relationLabel(r) : 'A plain line'}
-                  onClick={() => (conn.relation ?? undefined) !== r && edit([{ op: 'setConnectionAttribute', id, key: 'relation', ...(r ? { value: r } : {}) }], r ? `made the connection ${relationLabel(r)}` : 'cleared the relation of the connection')}
+                  onClick={() => (conn.relation ?? undefined) !== r && onRelate(r)}
                 >
                   <RelationGlyph relation={r ?? 'plain'} />
                   <span>{r ? relationLabel(r) : 'Plain line'}</span>
@@ -667,11 +671,11 @@ type ArrowLookChange = { label?: string | undefined; direction?: 'forward' | 'bo
  * line style, as draw.io's edge style. Kept in the layout; carried into the
  * connection it becomes once both ends are on shapes.
  */
-export function ArrowProperties({ arrow, onLook, onDelete, onClose }: { arrow: { id: string; label?: string; direction?: 'forward' | 'both' | 'none'; style?: Record<string, Scalar> }; onLook: (look: ArrowLookChange, what: string) => void; onDelete: () => void; onClose: () => void }) {
+export function ArrowProperties({ arrow, onLook, onDelete, onClose }: { arrow: { id: string; label?: string; direction?: 'forward' | 'both' | 'none'; relation?: string; style?: Record<string, Scalar> }; onLook: (look: ArrowLookChange, what: string) => void; onDelete: () => void; onClose: () => void }) {
   const style = arrow.style ?? {};
   const set = (k: string, v: Scalar | undefined, what: string) => style[k] !== v && onLook({ style: { [k]: v } }, what);
   const dash = DASHES.find((d) => d.value === style['stroke-dash']);
-  const dir = arrow.direction ?? 'forward';
+  const dir = arrow.relation ?? arrow.direction ?? 'forward';
   return (
     <aside className="details" aria-label="Arrow">
       <div className="d-head">
@@ -707,7 +711,8 @@ export function ArrowProperties({ arrow, onLook, onDelete, onClose }: { arrow: {
             </select>
           </Row>
           <Row label="Arrows">
-            <select className="p-input" aria-label="Arrowheads" value={dir} onChange={(e) => onLook({ direction: e.target.value as 'forward' | 'both' | 'none' }, 'set the arrowheads')}>
+            <select className="p-input" aria-label="Arrowheads" value={dir} onChange={(e) => e.target.value !== arrow.relation && onLook({ direction: e.target.value as 'forward' | 'both' | 'none' }, 'set the arrowheads')}>
+              {arrow.relation && <option value={arrow.relation}>{relationLabel(arrow.relation)}</option>}
               <option value="forward">At the end →</option>
               <option value="both">Both ends ↔</option>
               <option value="none">None —</option>

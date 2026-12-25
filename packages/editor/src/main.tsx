@@ -9,7 +9,7 @@ import { noProject, stayOpen } from './api';
 import { LookButtons } from './LookButtons';
 import { Logo, MenuBar, type Menu } from './MenuBar';
 import { ProblemsButton } from './StatusBar';
-import { pageText } from './page-kinds';
+import { PAGE_NAMES, pageText } from './page-kinds';
 import { NewPageDialog } from './Pages';
 import { useProjectMenu } from './projects';
 import { SaveState, useSaving } from './saving';
@@ -125,7 +125,7 @@ function EmptyProject({ ws }: { ws: Workspace }) {
       {projects.dialog}
       {asking && (
         <NewPageDialog
-          suggest={(k) => (k === 'general' ? 'Main' : k === 'class' ? 'Classes' : 'Sequence')}
+          suggest={(k) => (k === 'general' ? 'Main' : PAGE_NAMES[k])}
           onClose={() => setAsking(false)}
           onCreate={({ title, kind, template }) => {
             setAsking(false);

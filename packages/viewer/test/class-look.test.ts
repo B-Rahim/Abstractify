@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { classType, farSize, shownBox } from '../src/class-look';
+import { ENTITY_RELATIONS, lineLook } from '../../core/src/index';
+import { classType, farSize, looseHeads, shownBox } from '../src/class-look';
 
 const row = { text: '+a', name: 'a', method: false, abstract: false, static: false };
 const box = (fields: number, methods: number) => ({ fields: Array(fields).fill(row), methods: Array(methods).fill(row), head: 30, fieldsTop: 35, methodsTop: 47, row: 18, divider: 42 });
@@ -15,6 +16,18 @@ describe('the look of a class box (ADR-0040)', () => {
     // A word it does not know, and `abstract`, are plain classes.
     expect(classType('class', 'log formatter')).toBe('class');
     expect(classType('class', 'abstract')).toBe('class');
+  });
+
+  it('gives a table its own look, whatever it is called', () => {
+    expect(classType('entity', undefined)).toBe('entity');
+    expect(classType('link-table', 'error')).toBe('entity');
+  });
+
+  it('draws a loose line as the connection it becomes', () => {
+    for (const r of [undefined, ...ENTITY_RELATIONS]) for (const d of ['forward', 'both', 'none'] as const) {
+      const { source, target } = lineLook(d, r);
+      expect(looseHeads(d, r)).toEqual({ source, target });
+    }
   });
 
   it('shows no compartment that has nothing in it', () => {

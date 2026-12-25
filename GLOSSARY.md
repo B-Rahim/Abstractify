@@ -46,6 +46,14 @@ _Avoid_: Group, subsystem, hierarchy block, frame, cluster
 A column of a flowchart page that holds the steps one person or system does. Lanes stand side by side at the top level and are always open.
 _Avoid_: Swimlane, pool, column
 
+**Entity**:
+A table of an entity page, with one row for each column and marks for its keys. Lines between entities say how many of one belong to the other.
+_Avoid_: Model, record
+
+**Link table**:
+An entity that joins two others which each have many of the other. Drawn with a double line under its name.
+_Avoid_: Junction table, associative entity, join table
+
 **Expanded**:
 The display state in which a container's children are drawn inline inside its frame.
 _Avoid_: Open, ungrouped

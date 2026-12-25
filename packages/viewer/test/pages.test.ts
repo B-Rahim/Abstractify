@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ViewerBundle } from '../src/data';
 import { pageGroups, pageHome, pageRows, shownPlace } from '../src/pages';
 
-const page = (file: string, kind?: 'sequence' | 'class' | 'flowchart') => ({ file, title: file, ...(kind ? { page: kind } : {}) });
+const page = (file: string, kind?: 'sequence' | 'class' | 'flowchart' | 'entity') => ({ file, title: file, ...(kind ? { page: kind } : {}) });
 const shown = (pages: ReturnType<typeof page>[]) => pageGroups(pages).map((g) => `${g.label}: ${g.pages.map((d) => d.file).join(' ')}`);
 
 describe('the page menus of an exported project', () => {
@@ -16,6 +16,10 @@ describe('the page menus of an exported project', () => {
 
   it('has flowcharts among the flows', () => {
     expect(shown([page('system.abs'), page('pay.abs', 'sequence'), page('order.abs', 'flowchart')])).toEqual(['Architecture: system.abs', 'Flows: order.abs pay.abs']);
+  });
+
+  it('has the tables apart from the classes', () => {
+    expect(shown([page('model.abs', 'class'), page('tables.abs', 'entity')])).toEqual(['Classes: model.abs', 'Entities: tables.abs']);
   });
 
   it('starts with the main page and its kind', () => {
