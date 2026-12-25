@@ -261,7 +261,11 @@ export function fitLanes(view: View, prev: View, before: View = prev): { view: V
   const lanes = view.nodes.filter((n) => n.lane);
   if (!lanes.length) return { view, prev, force };
   const was = new Map(before.nodes.filter((n) => n.lane).map((n) => [n.id, n]));
-  const middle = (n: ViewNode) => n.x + n.width / 2;
+  // One that grew or was resized keeps its place in the row, however far it now reaches.
+  const middle = (n: ViewNode) => {
+    const o = was.get(n.id);
+    return o && o.width !== n.width ? o.x + o.width / 2 : n.x + n.width / 2;
+  };
   const known = lanes.filter((l) => was.has(l.id));
   const row = [...known].sort((a, b) => middle(a) - middle(b));
   lanes.forEach((l, i) => {
@@ -275,10 +279,17 @@ export function fitLanes(view: View, prev: View, before: View = prev): { view: V
   const together = moved.length > 0 && moved.every((d) => d === moved[0]);
   const top = Math.min(...base.map((l) => l.y));
   const bottom = Math.max(...lanes.map((l) => (was.has(l.id) ? l.y : top) + l.height));
-  // Its left side pulled out, the first lane grows that way; otherwise the row begins where it did.
-  const first = was.get(row[0]!.id);
-  const pulled = !!first && first.x !== row[0]!.x && first.x + first.width === row[0]!.x + row[0]!.width;
-  let x = known.length && !together && !pulled ? Math.min(...known.map((l) => was.get(l.id)!.x)) : pulled ? row[0]!.x : Math.min(...base.map((l) => l.x));
+  // A lane whose left side was pushed out or pulled stays where it is now, with what is in it, and
+  // the lanes left of it make room (only by hand: `before` is given); otherwise the row begins where it did.
+  const pulled = before === prev ? undefined : known.find((l) => ((o) => o.x !== l.x && o.width !== l.width)(was.get(l.id)!));
+  const start = known.length ? Math.min(...known.map((l) => was.get(l.id)!.x)) : 0;
+  let x = pulled
+    ? pulled.x - row.slice(0, row.indexOf(pulled)).reduce((sum, l) => sum + l.width, 0)
+    : known.length && !together
+      ? start
+      : Math.min(...base.map((l) => l.x));
+  // What stands left of the lanes goes along when they reach further that way.
+  const further = pulled ? Math.min(0, x - start) : 0;
   const end = (ns: ViewNode[]) => Math.max(...ns.map((l) => l.x + l.width));
   const oldEnd = known.length ? end([...was.values()]) : undefined;
 
@@ -295,7 +306,7 @@ export function fitLanes(view: View, prev: View, before: View = prev): { view: V
   const rootOf = (n: ViewNode): ViewNode => (n.parent && byId.get(n.parent) ? rootOf(byId.get(n.parent)!) : n);
   const by = new Map(view.nodes.map((n) => {
     const root = rootOf(n);
-    return [n.id, shift.get(root.id) ?? { dx: wider && oldEnd !== undefined && root.x >= oldEnd - 1 ? wider : 0, dy: 0 }];
+    return [n.id, shift.get(root.id) ?? { dx: wider && oldEnd !== undefined && root.x >= oldEnd - 1 ? wider : further && root.x + root.width <= start + 1 ? further : 0, dy: 0 }];
   }));
   const still = { dx: 0, dy: 0 };
   const move = (n: ViewNode): ViewNode => {

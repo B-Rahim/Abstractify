@@ -587,14 +587,14 @@ export class EditorModel {
   /**
    * The view as it would be with these moves, without keeping or saving them:
    * drawn while the nodes are being dragged, so connections and arrows keep
-   * their points and follow, routed as they will be on release.
+   * their points and follow. Frames and lanes make room on release, not while dragging.
    */
   previewMove(file: string, view: string, moves: NodeMove[]): View | undefined {
     const sc = this.sidecars[file];
     const ids = new Set(sc?.views[view]?.view.nodes.map((n) => n.id) ?? []);
     const known = moves.filter((m) => ids.has(m.id));
     if (!sc || !known.length) return undefined;
-    return moveNodes(sc, view, known).views[view]?.view;
+    return moveNodes(sc, view, known, true).views[view]?.view;
   }
 
   /** Resizes a node to the rectangle the user dragged (layout only). */

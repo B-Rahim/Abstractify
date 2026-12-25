@@ -45,6 +45,17 @@ function expectRow(v: View, ids: string[]) {
   }
 }
 
+/** Every line starts and ends on the border of its step. */
+function expectAttached(v: View) {
+  for (const e of v.edges) {
+    for (const [id, p] of [[e.source, e.points[0]!], [e.target, e.points.at(-1)!]] as const) {
+      const n = node(v, id);
+      const off = Math.max(n.x - p.x, p.x - n.x - n.width, n.y - p.y, p.y - n.y - n.height, Math.min(p.x - n.x, n.x + n.width - p.x, p.y - n.y, n.y + n.height - p.y));
+      expect(off, `${e.id} at ${id}`).toBeLessThanOrEqual(1);
+    }
+  }
+}
+
 // Lanes of a flowchart (ADR-0041).
 describe('lanes', () => {
   it('stand side by side in the order they are written, equally high', async () => {
@@ -122,6 +133,33 @@ describe('lanes', () => {
     const left = moveNodes(sidecar, '', [{ id: 'guest.start', x: lane.x - 60, y: s.y }]).views['']!.view;
     expectRow(left, ['guest', 'kiosk', 'backend']);
     expect(node(left, 'kiosk').x).toBe(node(v, 'kiosk').x);
+  });
+
+  it('leave a step where it is dropped, on either side of its lane', async () => {
+    const { sidecar } = await lay(ORDER);
+    const v = sidecar.views['']!.view;
+    const lane = node(v, 'kiosk');
+    const s = node(v, 'kiosk.count');
+    for (const x of [lane.x - 120, lane.x + 4, lane.x + lane.width - s.width - 4, lane.x + lane.width + 60]) {
+      const after = moveNodes(sidecar, '', [{ id: s.id, x: Math.round(x), y: s.y }]).views['']!.view;
+      expect(node(after, s.id).x, `dropped at ${x}`).toBe(Math.round(x));
+      expectRow(after, ['guest', 'kiosk', 'backend']);
+      // Both neighbours keep their width, and a line's ends are on its steps.
+      for (const id of ['guest', 'backend']) expect(node(after, id).width).toBe(node(v, id).width);
+      expectAttached(after);
+    }
+  });
+
+  it('are not moved while a step is dragged: only its lines follow', async () => {
+    const { sidecar } = await lay(ORDER);
+    const v = sidecar.views['']!.view;
+    const lane = node(v, 'kiosk');
+    const s = node(v, 'kiosk.count');
+    for (const x of [lane.x - 120, lane.x + lane.width - 20]) {
+      const during = moveNodes(sidecar, '', [{ id: s.id, x: Math.round(x), y: s.y }], true).views['']!.view;
+      expect(during.nodes.filter((n) => n.id !== s.id)).toEqual(v.nodes.filter((n) => n.id !== s.id));
+      expectAttached(during);
+    }
   });
 
   it('stay equally high when one is resized', async () => {
