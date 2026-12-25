@@ -28,3 +28,9 @@ The user then asked to import images. **A picture is a file of the project, name
 - **The server** saves it in `images/` (`PUT /api/image`, a name made safe, up to 12 MB; the same bytes reuse the file, another picture of the same name gets `-2`) and shows it (`GET /api/image?file=…`, with the token, only picture types inside the project; an SVG with a sandboxing policy).
 - **An export** puts each picture it shows inside the page as a data URI (`bundle.images`), so it stands alone.
 - A path that leads nowhere is drawn as a dashed box.
+
+## A person is the user icon (2026-12-25)
+
+The user wanted one look for a person, the icon's, and first had the Person tile taken out of the Basic palette. Diagrams whose text says `person` still drew the old shape, a head over a box. Now `person` is an Icon with the picture `user`: the same text, and `icon:` can still choose another picture (`man`). A library kind with `shape: person` follows. The old drawing is gone.
+
+An Icon also has room for its `tech` under the name, and a `fill` on it no longer changes the colour of its name, which stands on the page.

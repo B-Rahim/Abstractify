@@ -1946,7 +1946,7 @@ const countInside = (el: Element): number => (el.instanceOf ? 0 : el.children.re
 
 /** Tile size per shape, so a circle reads as a circle and a person stands upright. */
 const TILE: Record<string, [number, number]> = {
-  circle: [34, 34], person: [26, 36], diamond: [40, 34], cylinder: [30, 36], document: [34, 38],
+  circle: [34, 34], diamond: [40, 34], cylinder: [30, 36], document: [34, 38],
   or: [32, 32], sum: [32, 32], tape: [34, 32], cross: [32, 32], collate: [30, 34], switch: [34, 34], sort: [40, 34], corner: [32, 32], tee: [34, 32],
   'arrow-up': [26, 38], 'arrow-down': [26, 38], 'double-arrow-v': [26, 38], 'off-page': [32, 36], 'loop-limit': [40, 30],
   note: [32, 36], text: [40, 20], class: [36, 38], interface: [36, 38], entity: [36, 38], 'link-table': [36, 38], actor: [28, 40], component: [40, 30], box3d: [40, 32],
@@ -2099,7 +2099,7 @@ function ArrowTile({ label, relation }: { label: string; /** Between two tables:
  * Enter work; Escape, a click elsewhere, a scroll or leaving the window closes it.
  */
 function QuickPicker({ shapes, same, at, onPick, onRelate, onClose }: { shapes: KindChoice[]; same: ElementInfo | undefined; at: { side: 'top' | 'right' | 'bottom' | 'left'; screen: { x: number; y: number } }; onPick: (kind: string) => void; onRelate: (o: { kind: string; relation: string; reverse?: boolean; label: string }) => void; onClose: () => void }) {
-  const items: { name: string; label: string; shape: string }[] = [...(same && !same.instanceOf ? [{ name: same.kind, label: same.kindLabel, shape: same.shape }] : []), ...shapes.filter((c) => c.name !== same?.kind)];
+  const items: { name: string; label: string; shape: string; icon?: string }[] = [...(same && !same.instanceOf ? [{ ...shapes.find((c) => c.name === same.kind), name: same.kind, label: same.kindLabel, shape: same.shape }] : []), ...shapes.filter((c) => c.name !== same?.kind)];
   // From a class: a related class in one step (Visual Paradigm's Resource Catalog; ADR-0026).
   const table = !!same && ENTITY_SHAPES.has(same.shape);
   const related = !same || !CLASS_SHAPES.has(same.shape) ? [] : table ? QUICK_TABLES : QUICK_RELATIONS;
@@ -2147,7 +2147,7 @@ function QuickPicker({ shapes, same, at, onPick, onRelate, onClose }: { shapes: 
         return (
           <button key={c.name} role="menuitem" className={i === 0 && same ? 'same' : ''} title={`${c.label}, connected`} onClick={() => onPick(c.name)}>
             <svg width={32} height={28} viewBox={`${-(32 - tw * 0.62) / 2} ${-(28 - th * 0.62) / 2} 32 28`} aria-hidden="true">
-              {c.name === 'text' ? <TextGlyph w={tw * 0.62} h={th * 0.62} /> : <ShapeOutline shape={c.name === 'container' ? 'rectangle' : c.shape} w={tw * 0.62} h={th * 0.62} fill="none" stroke="currentColor" strokeWidth={1.3} />}
+              {c.icon ? <IconGlyph name={c.icon} x={(tw * 0.62 - 24) / 2} y={(th * 0.62 - 24) / 2} size={24} /> : c.name === 'text' ? <TextGlyph w={tw * 0.62} h={th * 0.62} /> : <ShapeOutline shape={c.name === 'container' ? 'rectangle' : c.shape} w={tw * 0.62} h={th * 0.62} fill="none" stroke="currentColor" strokeWidth={1.3} />}
             </svg>
           </button>
         );
@@ -2396,7 +2396,7 @@ function Picker({ choices, page, screen, onPick, onClose }: { choices: KindChoic
                 return (
                   <button key={`${c.name}:${c.label}`} role="option" aria-selected={n === i} aria-label={c.label} title={c.label} className={n === i ? 'active' : ''} onMouseDown={(e) => e.preventDefault()} onMouseEnter={() => setI(n)} onClick={() => onPick(c)}>
                     <svg width={36} height={30} viewBox={`${-(36 - tw * 0.7) / 2} ${-(30 - th * 0.7) / 2} 36 30`} aria-hidden="true">
-                      {c.name === 'text' ? <TextGlyph w={tw * 0.7} h={th * 0.7} /> : c.name === 'lane' ? <LaneGlyph w={tw * 0.7} h={th * 0.7} /> : CLASS_SHAPES.has(c.shape) ? <ClassTile c={c} w={tw * 0.7} h={th * 0.7} /> : <ShapeOutline shape={c.name === 'container' ? 'rectangle' : c.shape} w={tw * 0.7} h={th * 0.7} fill="none" stroke="currentColor" strokeWidth={1.3} />}
+                      {c.icon ? <IconGlyph name={c.icon} x={(tw * 0.7 - 26) / 2} y={(th * 0.7 - 26) / 2} size={26} /> : c.name === 'text' ? <TextGlyph w={tw * 0.7} h={th * 0.7} /> : c.name === 'lane' ? <LaneGlyph w={tw * 0.7} h={th * 0.7} /> : CLASS_SHAPES.has(c.shape) ? <ClassTile c={c} w={tw * 0.7} h={th * 0.7} /> : <ShapeOutline shape={c.name === 'container' ? 'rectangle' : c.shape} w={tw * 0.7} h={th * 0.7} fill="none" stroke="currentColor" strokeWidth={1.3} />}
                     </svg>
                   </button>
                 );

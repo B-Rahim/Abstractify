@@ -81,7 +81,9 @@ export const CORE_SHAPES: Record<string, string> = {
 };
 
 /** Kinds drawn as another shape: a sequence and its fragments are frames with a tab. */
-const SHAPE_OF: Record<string, string> = { container: 'rectangle', lane: 'rectangle', sequence: 'fragment', alt: 'fragment', opt: 'fragment', loop: 'fragment', par: 'fragment', break: 'fragment', critical: 'fragment', case: 'rectangle' };
+/** A person is an Icon with the picture `user` (the user's request, 2026-12-25; ADR-0029). */
+const ICON_OF: Record<string, string> = { person: 'user' };
+const SHAPE_OF: Record<string, string> = { person: 'icon', container: 'rectangle', lane: 'rectangle', sequence: 'fragment', alt: 'fragment', opt: 'fragment', loop: 'fragment', par: 'fragment', break: 'fragment', critical: 'fragment', case: 'rectangle' };
 
 /** A sequence's fragments (ADR-0027). */
 export const FRAGMENT_KINDS: ReadonlySet<string> = new Set(['alt', 'opt', 'loop', 'par', 'break', 'critical']);
@@ -178,7 +180,7 @@ export const ADVANCED_SHAPES: readonly string[] = SHAPE_CATEGORIES.find((c) => c
 export function coreKinds(): Record<string, KindInfo> {
   const kinds: Record<string, KindInfo> = Object.create(null);
   for (const [name, label] of Object.entries(CORE_SHAPES)) {
-    kinds[name] = { name, label, shape: SHAPE_OF[name] ?? name, style: {} };
+    kinds[name] = { name, label, shape: SHAPE_OF[name] ?? name, ...(ICON_OF[name] ? { icon: ICON_OF[name] } : {}), style: {} };
   }
   return kinds;
 }

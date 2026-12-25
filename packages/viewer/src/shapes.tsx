@@ -59,15 +59,6 @@ export function ShapeOutline({ shape, w, h, fill, stroke, strokeWidth, dash, rad
           {...common}
         />
       );
-    case 'person': {
-      const r = Math.min(13, h / 6);
-      return (
-        <g {...common}>
-          <circle cx={w / 2} cy={r + i + 1} r={r} />
-          <rect x={i} y={r * 2 + 6} width={W} height={h - r * 2 - 6 - i} rx={14} />
-        </g>
-      );
-    }
     case 'package':
       return (
         <g {...common}>
@@ -347,8 +338,6 @@ export function labelInsets(shape: string, h = 60): { top: number; bottom: numbe
       return { top: 4, bottom: 16, side: 10 };
     case 'component':
       return { top: 4, bottom: 4, side: 30 };
-    case 'person':
-      return { top: 34, bottom: 4, side: 8 };
     case 'cylinder':
       return { top: 14, bottom: 4, side: 10 };
     case 'cloud':
@@ -380,7 +369,7 @@ export function labelInsets(shape: string, h = 60): { top: number; bottom: numbe
 /** Shapes with no box corners to round: `border-radius` does not change them. */
 const NO_CORNERS: ReadonlySet<string> = new Set([
   'icon', 'actor', 'actor-lifeline', 'arrow-down', 'arrow-left', 'arrow-right', 'arrow-up', 'bar', 'box3d', 'callout', 'circle', 'cloud', 'collate', 'corner', 'cross', 'cylinder', 'delay', 'destroy',
-  'diamond', 'display', 'document', 'double-arrow', 'double-arrow-v', 'final', 'hexagon', 'initial', 'loop-limit', 'manual-input', 'note', 'off-page', 'or', 'oval', 'package', 'parallelogram', 'person',
+  'diamond', 'display', 'document', 'double-arrow', 'double-arrow-v', 'final', 'hexagon', 'initial', 'loop-limit', 'manual-input', 'note', 'off-page', 'or', 'oval', 'package', 'parallelogram',
   'queue', 'sort', 'step', 'stored-data', 'sum', 'switch', 'tape', 'tee',
 ]);
 const SQUARE_CORNERS: ReadonlySet<string> = new Set(['rectangle', 'component', 'activation', 'fragment']);

@@ -56,6 +56,8 @@ export interface KindChoice {
   /** Library name, `module`, or `shape` for the core shapes. */
   group: string;
   shape: string;
+  /** The picture it comes with (a person is the `user` icon). */
+  icon?: string;
   /** The stereotype it starts with (UML's "Data class" is a class that says «data»). */
   stereotype?: string;
 }
@@ -91,7 +93,7 @@ export function kindChoices(project: Project): KindChoice[] {
   for (const [k, name] of names) {
     const info = k as Project['kinds'][string];
     if (info.library) lib.push({ name, label: info.label, group: info.library, shape: info.shape });
-    else shapes.push({ name, label: info.label, group: 'shape', shape: info.shape });
+    else shapes.push({ name, label: info.label, group: 'shape', shape: info.shape, ...(info.icon ? { icon: info.icon } : {}) });
   }
   const modules = project.modules.map((m) => ({ name: m, label: m, group: 'module', shape: 'rectangle' }));
   const byLabel = (a: KindChoice, b: KindChoice) => a.group.localeCompare(b.group) || a.label.localeCompare(b.label);
