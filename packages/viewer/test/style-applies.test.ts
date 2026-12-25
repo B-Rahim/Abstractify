@@ -108,7 +108,23 @@ describe('what a setting reaches', () => {
   it('an open container shows a picked colour as it is, and its own only faintly', () => {
     const style = { fill: '#ff00ff', stroke: '#0000ff' };
     expect(part('rectangle', style, { role: 'frame' })).toMatch(/fill="#ff00ff" stroke="#0000ff"/);
-    expect(part('rectangle', style, { role: 'frame' }, { autoColor: true })).toMatch(/fill="light-dark\(color-mix/);
+    expect(part('rectangle', style, { role: 'frame' }, { autoColor: true })).toMatch(/fill="color-mix\(in srgb, #0000ff 5%, transparent\)"/);
+  });
+
+  it('a shape has the colour of its kind, until any colour is picked (ADR-0042)', () => {
+    expect(part('diamond', {})).toContain('fill="var(--tone-choice)" stroke="var(--tone-choice-line)"');
+    expect(part('cylinder', {})).toContain('var(--tone-store)');
+    expect(part('rectangle', {}, { lifeline: { head: 40 }, height: 280 })).toContain('var(--tone-step)');
+    for (const style of [{ fill: '#ff00ff' }, { stroke: '#0000ff' }]) expect(part('diamond', style)).not.toContain('--tone-');
+    // Notes, text and symbols stay plain, and other settings change no colour.
+    for (const shape of ['note', 'text', 'or', 'final', 'arrow-right']) expect(part(shape, {}), shape).not.toContain('--tone-');
+    expect(part('diamond', { 'stroke-width': 7 })).toContain('var(--tone-choice)');
+  });
+
+  it('a closed container has its own colour, calmed, and a picked one as it is', () => {
+    const style = { fill: '#ff00ff', stroke: '#0000ff' };
+    expect(part('rectangle', style, { role: 'block' }, { autoColor: true })).not.toContain('fill="#ff00ff"');
+    expect(part('rectangle', style, { role: 'block' })).toContain('fill="#ff00ff" stroke="#0000ff"');
   });
 
   it('a class box: font, size and colour are those of its rows too', () => {
