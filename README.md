@@ -49,7 +49,7 @@ Basic, flowchart, UML and database table shapes, searchable icons, and technolog
 - **Reusable modules** with ports: define a part once, place it many times.
 - **Styles by tag**: colour every sensor or every service in one line.
 - **Automatic layout** that keeps what you placed by hand.
-- **Familiar editing**: snapping, alignment, undo, copy and paste, right-click menus.
+- **Familiar editing**: snapping, alignment, undo, copy and paste, right-click menus, side panels that hide with a click.
 - **Export** as PNG, SVG or HTML from the editor, and as PNG, SVG, PDF or HTML from the command line.
 - **Light and dark**, for the window and the canvas separately.
 

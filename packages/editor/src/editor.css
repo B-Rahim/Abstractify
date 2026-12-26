@@ -23,7 +23,7 @@
 .react-flow__node .frame-title .icon-btn:hover:not(:disabled) { background: var(--accent-soft); }
 .editor .project { flex: none; padding: 0 6px; font-weight: 400; color: var(--bar-dim); }
 .bar-right { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
-.look-btns { flex: none; display: inline-flex; align-items: center; gap: 2px; }
+.look-btns, .panel-btns { flex: none; display: inline-flex; align-items: center; gap: 2px; }
 .canvas-btn { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 6px; border: 0; border-radius: 3px; background: transparent; color: var(--bar-ink); cursor: pointer; }
 .canvas-btn:hover { background: var(--hover); }
 .canvas-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -33,7 +33,14 @@
 .editor .search > kbd { top: 4px; }
 
 /* ---------------------------------------------------------------- panels */
-.workbench { display: grid; grid-template-columns: 244px minmax(0, 1fr) 276px; min-height: 0; }
+/* A hidden panel leaves its column empty (SidePanels.tsx); the others stay in theirs. */
+.workbench { --left: 244px; --right: 276px; display: grid; grid-template-columns: var(--left) minmax(0, 1fr) var(--right); min-height: 0; }
+.workbench.no-left { --left: 0px; }
+.workbench.no-right { --right: 0px; }
+.workbench.no-left > .explorer, .workbench.no-right > .properties { display: none; }
+.explorer { grid-column: 1; }
+.center { grid-column: 2; }
+.properties { grid-column: 3; }
 .explorer, .properties { background: var(--panel); min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .explorer { border-right: 1px solid var(--line); }
 .properties { border-left: 1px solid var(--line); }
@@ -109,14 +116,14 @@
 .canvas-empty b { color: var(--ink); }
 
 /* Narrow windows: the side panels make way for the canvas. */
-@media (max-width: 1100px) { .workbench { grid-template-columns: 212px minmax(0, 1fr) 248px; } }
+@media (max-width: 1100px) { .workbench { --left: 212px; --right: 248px; } }
 @media (max-width: 900px) {
   .workbench { position: relative; grid-template-columns: minmax(0, 1fr); }
-  .explorer, .properties { display: none; }
+  .center, .explorer, .properties { grid-column: auto; }
   /* Opened over the canvas with their buttons in the row above it, which stays in reach. */
-  .workbench.with-shapes > .explorer, .workbench.with-properties > .properties { display: flex; position: absolute; top: 28px; bottom: 0; z-index: 40; width: min(276px, 85%); box-shadow: 0 6px 24px rgb(0 0 0 / 0.3); }
-  .workbench.with-shapes > .explorer { left: 0; }
-  .workbench.with-properties > .properties { right: 0; }
+  .explorer, .properties { position: absolute; top: 28px; bottom: 0; z-index: 40; width: min(276px, 85%); box-shadow: 0 6px 24px rgb(0 0 0 / 0.3); }
+  .explorer { left: 0; }
+  .properties { right: 0; }
   .level-row .side-toggle { display: block; }
 }
 @media (max-width: 700px) {

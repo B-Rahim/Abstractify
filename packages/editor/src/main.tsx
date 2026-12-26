@@ -13,10 +13,12 @@ import { PAGE_NAMES, pageText } from './page-kinds';
 import { NewPageDialog } from './Pages';
 import { useProjectMenu } from './projects';
 import { SaveState, useSaving } from './saving';
+import { PanelButtons, useSidePanels } from './SidePanels';
 import { useWorkspace, type Workspace } from './workspace';
 
 /** The editor's frame, greyed out: what is there once a page is. Its File menu opens and creates projects. */
 function Shell({ file, note, errors, status }: { file: Menu['items']; note: ReactNode; errors?: number; status?: ReactNode }) {
+  const sidePanels = useSidePanels();
   const [dark, setDark] = useState(isDark);
   const [sheet, setSheetState] = useState(getSheet);
   useEffect(() => onThemeChange(() => setDark(isDark())), []);
@@ -39,9 +41,10 @@ function Shell({ file, note, errors, status }: { file: Menu['items']; note: Reac
         </div>
         <div className="bar-right">
           <LookButtons dark={dark} onDark={() => setTheme(dark ? 'light' : 'dark')} sheet={sheet} onSheet={toggleSheet} />
+          <PanelButtons {...sidePanels} />
         </div>
       </header>
-      <div className="workbench">
+      <div className={sidePanels.className}>
         <aside className="explorer" aria-label="Explorer">
           <h3 className="panel-title">Shapes</h3>
         </aside>
