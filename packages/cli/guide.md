@@ -76,7 +76,7 @@ There is no `service`, `database` or `api` kind. Use the shape that fits:
 | user, role | `person` |
 | system outside this one | `cloud`, or any shape with `tags: [external]` |
 | a process: its steps, choices, who does what | a `page: flowchart` file (see Flowcharts) |
-| decision | `diamond` |
+| decision: a choice between two or more options | `diamond` |
 | file, report | `document` |
 | class, interface | `class`, `interface` |
 | the tables of a database and their keys | a `page: entity` file (see Entity diagrams) |
@@ -240,10 +240,34 @@ shop.ship -> customer.done
 ```
 
 - **One start and a clear end**, both `oval`. Steps are `rounded` and begin with a verb. Input or output is a `parallelogram`.
-- **Every choice is a `diamond` with a question**, and **every way out of it has a label**: "yes", "no", "retry". A step that is not a choice has one way out; use a `bar` when several things start at once.
+- **Every choice is a `diamond` with a question**, and **every way out of it has a label**: the option it stands for. Two or more options: "yes" and "no", or "card", "cash" and "transfer". Ask one question with three answers rather than two yes-or-no questions in a row. A step that is not a choice has one way out; use a `bar` when several things start at once.
 - **Lanes when several people or systems take part.** A `lane` is a column: put each step in the lane of who does it. Lanes stand at the top level of the file, in the order written, and hold steps, not other lanes. Write the one who starts first. Without lanes when only one takes part.
 - **Write the connections in the order of the flow**, the main way first and the loops back last. The chart is laid out in that order.
 - Keep it to about 15 steps. A longer process is several pages, or steps that are containers with `collapsed: true`.
+
+A choice between three options:
+
+```
+title: "Take a payment"
+page: flowchart
+
+start = oval "Order ready"
+how = diamond "How do they pay?"
+card = rounded "Charge the card"
+cash = rounded "Count the cash"
+transfer = rounded "Wait for the transfer"
+receipt = rounded "Print the receipt"
+done = oval "Paid"
+
+start -> how
+how -> card "card"
+how -> cash "cash"
+how -> transfer "transfer"
+card -> receipt
+cash -> receipt
+transfer -> receipt
+receipt -> done
+```
 
 ### Sequence diagrams
 
