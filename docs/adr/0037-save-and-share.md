@@ -17,3 +17,7 @@ The user could not tell what saving meant, which file opens where, or how to giv
 
 - Untick the box to keep comments in the text private: a viewing-only page has everything the diagrams hold, but not the files themselves.
 - The format has a version; an older Abstractify says it needs an update rather than opening a newer file wrongly.
+
+## The browser tab names what is shown (2026-12-26)
+
+The title was written once, by the export, for the first page. The viewer now sets it to the page shown, with the level inside it in front ("Engine - 2. Proposed"). The title in the file stays, for programs that only read it.

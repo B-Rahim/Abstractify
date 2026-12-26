@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ViewerBundle } from '../src/data';
-import { pageGroups, pageHome, pageRows, shownPlace } from '../src/pages';
+import { levelsTo, pageGroups, pageHome, pageRows, shownPlace, tabTitle } from '../src/pages';
 
 const page = (file: string, kind?: 'sequence' | 'class' | 'flowchart' | 'entity') => ({ file, title: file, ...(kind ? { page: kind } : {}) });
 const shown = (pages: ReturnType<typeof page>[]) => pageGroups(pages).map((g) => `${g.label}: ${g.pages.map((d) => d.file).join(' ')}`);
@@ -69,5 +69,27 @@ describe('the view a page opens on', () => {
   it('is the top level of any other page, and of a sequence page with something beside the sequence', () => {
     expect(pageHome(bundle(), 'main.abs')).toBe('');
     expect(pageHome(bundle('sequence', 'x'), 'main.abs')).toBe('');
+  });
+});
+
+describe('the title of the browser tab', () => {
+  const el = (label: string) => ({ label });
+  const bundle = {
+    project: 'Voice',
+    diagrams: [{ file: 'a.abs', title: '1. Today' }, { file: 'b.abs', title: '2. Proposed' }, { file: 's.abs', title: 'Log in', page: 'sequence' }],
+    views: { 'a.abs#': { nodes: [] }, 'b.abs#': { nodes: [] }, 'b.abs#engine': { nodes: [] }, 'b.abs#engine.mix': { nodes: [] }, 's.abs#': { nodes: [{ id: 'login' }] }, 's.abs#login': { nodes: [], sequence: {} } },
+    elements: { 'b.abs#engine': el('Engine'), 'b.abs#engine.mix': el('Mix'), 's.abs#login': el('Login') },
+  } as unknown as ViewerBundle;
+  const title = (file: string, view = '') => tabTitle(levelsTo(bundle, shownPlace(bundle, { file, view })));
+
+  it('names the page shown, as the export does for the first one', () => {
+    expect(title('a.abs')).toBe('1. Today');
+    expect(title('b.abs')).toBe('2. Proposed');
+    expect(title('s.abs')).toBe('Log in');
+  });
+
+  it('and the level inside it, the nearest one first', () => {
+    expect(title('b.abs', 'engine')).toBe('Engine - 2. Proposed');
+    expect(title('b.abs', 'engine.mix')).toBe('Mix - Engine - 2. Proposed');
   });
 });

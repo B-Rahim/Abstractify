@@ -20,3 +20,7 @@ Every shape was a white box with a grey line until someone picked a colour. The 
 ## Changed the same day: white inside, the colour on the edge
 
 The user found the soft fills old and washed-out, and chose "white shapes with just a coloured edge, like the modern tools". The kinds and their hues stay; the fill is now the plain one (white, dark in the dark theme) and the edge is a clear colour instead of a greyed one. Closed containers follow. No shadow: they are not the white cards considered above, and the edge tells a shape from the container it is in.
+
+## A queue's label stands beside its round end (2026-12-26)
+
+The label had equal room left and right, but the round end takes 20 px on the right only, so a name ran into it. The label now has the part left of the round end, also at the head of a lifeline, and new queues are 18 px wider for it.

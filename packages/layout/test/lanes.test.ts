@@ -45,6 +45,16 @@ function expectRow(v: View, ids: string[]) {
   }
 }
 
+/** How far two lines run on top of each other, or so close that they look like one. */
+function shared(a: View['edges'][number], b: View['edges'][number]): number {
+  const parts = (e: typeof a) => e.points.slice(1).map((q, i) => {
+    const p = e.points[i]!;
+    const down = p.x === q.x;
+    return { down, at: down ? p.x : p.y, lo: down ? Math.min(p.y, q.y) : Math.min(p.x, q.x), hi: down ? Math.max(p.y, q.y) : Math.max(p.x, q.x) };
+  });
+  return parts(a).flatMap((s) => parts(b).map((t) => (s.down === t.down && Math.abs(s.at - t.at) <= 2 ? Math.max(0, Math.min(s.hi, t.hi) - Math.max(s.lo, t.lo)) : 0))).reduce((x, y) => x + y, 0);
+}
+
 /** Every line starts and ends on the border of its step. */
 function expectAttached(v: View) {
   for (const e of v.edges) {
@@ -177,6 +187,45 @@ describe('lanes', () => {
     const v = more.views[0]!;
     expectRow(v, ['guest', 'kiosk', 'backend', 'staff']);
     for (const id of ['guest.start', 'guest.keep', 'kiosk.count']) expect(mid(v, id), id).toEqual(mid(old, id));
+  });
+});
+
+// Boxes stand on whole pixels, so the middles of an odd and an even one differ by half a pixel.
+describe('an answer that goes back', () => {
+  const text = (rate: string, pass: string) => `page: flowchart
+team = lane "Team" {
+  train = rounded "Train"
+  samples = rounded "Convert the recordings"
+  publish = rounded "Publish"
+}
+listeners = lane "Listeners" {
+  rate = rounded "${rate}"
+  pass = diamond "${pass}"
+}
+team.train -> team.samples
+team.samples -> listeners.rate
+listeners.rate -> listeners.pass
+listeners.pass -> team.publish "yes"
+listeners.pass -> team.train "no"
+`;
+  const RATES = ['Rate the samples blind', 'Rate the samples blindl', 'Rate the samples', 'Rate them all'];
+  const PASSES = ['Dialect kept and voice natural?', 'Dialect kept, voice natural?', 'Is the dialect kept?', 'Is the dialect kept now?'];
+
+  it('leaves the question where no line arrives, whatever the widths of the boxes', async () => {
+    const apart = new Set<number>();
+    for (const r of RATES) for (const p of PASSES) {
+      const v = (await lay(text(r, p))).views[0]!;
+      apart.add(Math.abs(mid(v, 'listeners.rate').x - mid(v, 'listeners.pass').x));
+      const [into, no] = [v.edges.find((e) => e.source === 'listeners.rate')!, v.edges.find((e) => e.label === 'no')!];
+      expect(shared(into, no), `${r} / ${p}`).toBe(0);
+    }
+    expect([...apart].sort()).toEqual([0, 0.5]); // both cases were tried
+  });
+
+  it('and so it does when only that line is drawn again', async () => {
+    const { sidecar } = await lay(text(RATES[0]!, PASSES[0]!).replace('listeners.pass -> team.train "no"\n', ''));
+    const v = (await lay(text(RATES[0]!, PASSES[0]!), sidecar)).views[0]!;
+    expect(shared(v.edges.find((e) => e.source === 'listeners.rate')!, v.edges.find((e) => e.label === 'no')!)).toBe(0);
   });
 });
 

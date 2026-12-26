@@ -1358,7 +1358,7 @@ export function NodeBody({ id, data, width: liveW, height: liveH }: NodeProps<No
     paddingTop: ins.top,
     paddingBottom: ins.bottom,
     paddingLeft: ins.side,
-    paddingRight: ins.side,
+    paddingRight: ins.right ?? ins.side,
     ...(ins.start ? { alignItems: 'flex-start', justifyContent: 'flex-start', textAlign: 'start' } : {}),
   };
   // On the label itself: its own CSS size and weight would win over inherited ones.
@@ -1395,7 +1395,7 @@ export function NodeBody({ id, data, width: liveW, height: liveH }: NodeProps<No
           {node.lifeline.crosses?.map((y) => <path key={y} className="lifeline-end" d={`M${node.width / 2 - 7},${y - 7} l14,14 m0,-14 l-14,14`} stroke={stroke} strokeWidth={2} fill="none" />)}
           {data.bars?.map((b, i) => <rect key={i} className="activation" x={b.x} y={b.y} width={b.width} height={b.height} fill="var(--node-bg)" stroke={stroke} strokeWidth={1.2} />)}
         </svg>
-        <div className="node-text" style={{ height: head, bottom: 'auto', paddingTop: below ? head - 16 * (lines + 1) : hi.top, paddingLeft: 4, paddingRight: 4, justifyContent: below ? 'flex-start' : 'center' }}>
+        <div className="node-text" style={{ height: head, bottom: 'auto', paddingTop: below ? head - 16 * (lines + 1) : hi.top, paddingLeft: 4, paddingRight: hi.right ?? 4, justifyContent: below ? 'flex-start' : 'center' }}>
           {editing?.renaming === node.id ? <RenameBox initial={node.label} typed={editing.renameText} onDone={(v) => editing.rename(node.id, v)} /> : <div className="node-label" style={look}>{node.label}</div>}
         </div>
       </div>

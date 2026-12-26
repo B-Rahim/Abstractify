@@ -18,3 +18,11 @@ Agents could draw a flowchart from ovals and diamonds, but it read badly: a loop
 - **Lanes as rows.** Common too. One direction keeps the text and the layout simple; rows can come later.
 - **A `lane:` key on each step** (Mermaid and PlantUML switch lanes in the middle of the steps). A step would be in no place of its own, and dragging it to another lane would not be a move.
 - **Warnings as errors.** A diagram in progress would not pass `check`, and the editor would refuse the first of two answers drawn.
+
+## The same place is near, not equal (2026-12-26)
+
+An agent's "no" left a decision through its top, on top of the line arriving there, and seemed to come from the step above. The router does charge for that, but it looked places up by their exact coordinates. Boxes stand on whole pixels, so the middles of an odd and an even one differ by half a pixel; the arriving line had been drawn straight at 801, the decision's middle was 800.5, and the place counted as free. Whether it happened depended on the widths of the two boxes.
+
+Drawn lines and their ends are now compared by distance, within the same pixel by which a line may be straightened (`SAME` in `route.ts`). Remembering each line as it was before it was straightened would not do: lines stored earlier are known only as drawn.
+
+What a crossing costs is still not counted here, so an answer may cross another one. A stored page keeps its lines until it changes or is arranged again.

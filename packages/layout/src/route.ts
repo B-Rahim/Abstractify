@@ -67,7 +67,7 @@ const SIDES: Side[] = ['left', 'right', 'top', 'bottom'];
 /** Routes edges one after the other; later ones avoid the segments earlier ones use. */
 export function routeEdges(requests: RouteRequest[], options: RouteOptions = {}): Map<string, Point[]> {
   const used = new Map<string, number>();
-  const drawn: Drawn | undefined = options.flow ? { segs: new Map(), ends: new Map() } : undefined;
+  const drawn: Drawn | undefined = options.flow ? { segs: [], ends: [] } : undefined;
   const draw = (pts: Point[]) => drawn && addDrawn(drawn, pts);
   options.existing?.forEach(draw);
   const out = new Map<string, Point[]>();
@@ -148,29 +148,35 @@ function shift(routes: Map<string, Point[]>, boxes: Map<string, Rect[]>, sg: { i
   routes.set(sg.id, moved);
 }
 
+/**
+ * How far apart two places may be and still be the same one to the eye. Boxes
+ * stand on whole pixels, so the middles of an odd and an even one differ by
+ * half a pixel, and `unjog` draws such a line straight: a drawn line may be this
+ * far from the middle it was led to. So places are compared by distance, never
+ * by equal coordinates.
+ */
+const SAME = 1;
+
 /** What a flowchart's next line keeps clear of: the stretches drawn so far, and the points lines leave from and arrive at. */
 interface Drawn {
-  segs: Map<string, [number, number][]>;
-  ends: Map<string, { out: number; in: number }>;
+  segs: { upright: boolean; at: number; lo: number; hi: number }[];
+  ends: { at: Point; way: 'out' | 'in' }[];
 }
-const endKey = (p: Point) => `${r1(p.x)},${r1(p.y)}`;
 function addDrawn(d: Drawn, pts: Point[]): void {
   for (let i = 1; i < pts.length; i++) {
     const [a, b] = [pts[i - 1]!, pts[i]!];
-    const k = segKey(a, b);
-    d.segs.set(k, [...(d.segs.get(k) ?? []), a.x === b.x ? [Math.min(a.y, b.y), Math.max(a.y, b.y)] : [Math.min(a.x, b.x), Math.max(a.x, b.x)]]);
+    const upright = a.x === b.x;
+    d.segs.push(upright ? { upright, at: a.x, lo: Math.min(a.y, b.y), hi: Math.max(a.y, b.y) } : { upright, at: a.y, lo: Math.min(a.x, b.x), hi: Math.max(a.x, b.x) });
   }
-  const at = (p: Point) => {
-    const e = d.ends.get(endKey(p)) ?? { out: 0, in: 0 };
-    d.ends.set(endKey(p), e);
-    return e;
-  };
-  if (pts.length > 1) (at(pts[0]!).out++, at(pts[pts.length - 1]!).in++);
+  if (pts.length > 1) d.ends.push({ at: pts[0]!, way: 'out' }, { at: pts[pts.length - 1]!, way: 'in' });
 }
+/** The stretches a line along x (or y, when not upright) = `at` would run over. */
+const drawnAlong = (d: Drawn, upright: boolean, at: number) => d.segs.filter((s) => s.upright === upright && Math.abs(s.at - at) <= SAME);
 /** What it costs to share a side's middle: two arriving lines may meet there, an answer never leaves where another line is. */
 function endCost(d: Drawn | undefined, p: Point, way: 'out' | 'in'): number {
-  const e = d?.ends.get(endKey(p));
-  return e ? (way === 'in' ? e.in * 60 + e.out * 400 : (e.in + e.out) * 400) : 0;
+  let cost = 0;
+  for (const e of d?.ends ?? []) if (Math.abs(e.at.x - p.x) <= SAME && Math.abs(e.at.y - p.y) <= SAME) cost += way === 'in' && e.way === 'in' ? 60 : 400;
+  return cost;
 }
 
 const r1 = (v: number) => Math.round(v * 2) / 2;
@@ -241,8 +247,8 @@ function routeOne(req: RouteRequest, opt: RouteOptions, used: Map<string, number
 function unjog(pts: Point[]): Point[] {
   if (pts.length !== 4) return pts;
   const [a, b, c, d] = pts as [Point, Point, Point, Point];
-  if (a.x === b.x && c.x === d.x && Math.abs(b.x - c.x) <= 1 && Math.sign(b.y - a.y) === Math.sign(d.y - c.y)) return [a, { x: a.x, y: d.y }];
-  if (a.y === b.y && c.y === d.y && Math.abs(b.y - c.y) <= 1 && Math.sign(b.x - a.x) === Math.sign(d.x - c.x)) return [a, { x: d.x, y: a.y }];
+  if (a.x === b.x && c.x === d.x && Math.abs(b.x - c.x) <= SAME && Math.sign(b.y - a.y) === Math.sign(d.y - c.y)) return [a, { x: a.x, y: d.y }];
+  if (a.y === b.y && c.y === d.y && Math.abs(b.y - c.y) <= SAME && Math.sign(b.x - a.x) === Math.sign(d.x - c.x)) return [a, { x: d.x, y: a.y }];
   return pts;
 }
 
@@ -338,6 +344,10 @@ function routeIn(req: RouteRequest, opt: RouteOptions, used: Map<string, number>
   const stepFree = (i: number, j: number, i2: number, j2: number) =>
     j === j2 ? !hBlock[j * W + Math.min(i, i2)] : !vBlock[Math.min(j, j2) * W + i];
 
+  // Lines already drawn along each grid line.
+  const overX = drawn && X.map((x) => drawnAlong(drawn, true, x));
+  const overY = drawn && Y.map((y) => drawnAlong(drawn, false, y));
+
   // A* over (point, heading). Headings: 0 right, 1 left, 2 down, 3 up.
   const HD = [{ x: 1, y: 0 }, { x: -1, y: 0 }, { x: 0, y: 1 }, { x: 0, y: -1 }];
   const hOf = (d: Point) => HD.findIndex((h) => h.x === d.x && h.y === d.y);
@@ -381,11 +391,12 @@ function routeIn(req: RouteRequest, opt: RouteOptions, used: Map<string, number>
       const j2 = j + HD[nh]!.y;
       if (i2 < 0 || j2 < 0 || i2 >= W || j2 >= H || !stepFree(i, j, i2, j2)) continue;
       const len = Math.abs(X[i2]! - X[i]!) + Math.abs(Y[j2]! - Y[j]!);
-      const key = nh < 2 ? `h${Y[j]}` : `v${X[i]}`;
-      const over = drawn
-        ? // Only where it would run along a line that is there, and by how much.
-          3 * (drawn.segs.get(key)?.reduce((sum, [lo, hi]) => sum + Math.max(0, Math.min(hi, Math.max(nh < 2 ? X[i]! : Y[j]!, nh < 2 ? X[i2]! : Y[j2]!)) - Math.max(lo, Math.min(nh < 2 ? X[i]! : Y[j]!, nh < 2 ? X[i2]! : Y[j2]!))), 0) ?? 0)
-        : len * sharedCost * Math.min(3, used.get(key) ?? 0);
+      let over = 0;
+      if (overX && overY) {
+        // Only where it would run along a line that is there, and by how much.
+        const [from, to] = nh < 2 ? [X[i]!, X[i2]!] : [Y[j]!, Y[j2]!];
+        for (const s of nh < 2 ? overY[j]! : overX[i]!) over += 3 * Math.max(0, Math.min(s.hi, Math.max(from, to)) - Math.max(s.lo, Math.min(from, to)));
+      } else over = len * sharedCost * Math.min(3, used.get(nh < 2 ? `h${Y[j]}` : `v${X[i]}`) ?? 0);
       const c = g[st]! + len + over + (nh === h ? 0 : bendCost);
       const ns = (j2 * W + i2) * 4 + nh;
       if (c < g[ns]!) {
