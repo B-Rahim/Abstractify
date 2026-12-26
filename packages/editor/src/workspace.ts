@@ -1,5 +1,5 @@
 import type { Connection, CopyResult, EditOp, EditResult, Endpoint, ThroughPorts } from '@abstractify/core';
-import type { Anchor, Arrange, NodeMove, OrderChange, View } from '@abstractify/layout';
+import type { Drawing, Anchor, Arrange, NodeMove, OrderChange, View } from '@abstractify/layout';
 import { useEffect, useRef, useState } from 'react';
 import { loadSnapshot, removeFile, watchChanges, writeFile, type WriteResult } from './api';
 import { EditorModel, type ArrowChange, type EditOptions, type ModelState } from './model';
@@ -15,6 +15,8 @@ export interface Workspace extends ModelState {
   throughPorts(file: string, from: Endpoint, to: Endpoint, direction?: Connection['direction'], picked?: { from?: string; to?: string }): ThroughPorts;
   /** Copies elements of a diagram as DSL text (see EditorModel.copy). */
   copy(file: string, paths: string[]): CopyResult;
+  /** How the elements at `paths` are drawn in `view`, for a later paste. */
+  drawing(file: string, view: string, paths: string[]): Drawing | undefined;
   /** Moves dragged nodes of a view (layout only). */
   move(file: string, view: string, moves: NodeMove[]): void;
   /** The view as it would be with these moves, drawn while dragging (nothing is kept). */
@@ -113,6 +115,7 @@ export function useWorkspace(): { ws?: Workspace; error?: string } {
       edit: (file, ops, opts) => m.edit(file, ops, opts),
       throughPorts: (file, from, to, direction, picked) => m.throughPorts(file, from, to, direction, picked),
       copy: (file, paths) => m.copy(file, paths),
+      drawing: (file, view, paths) => m.drawing(file, view, paths),
       move: (file, view, moves) => m.move(file, view, moves),
       previewMove: (file, view, moves) => m.previewMove(file, view, moves),
       resize: (file, view, id, rect) => m.resize(file, view, id, rect),

@@ -214,7 +214,7 @@ function marked(bends: ViewEdge['bends'], a: { x: number; y: number }, b: { x: n
  * children inside (never shrink), routes are drawn again where needed, and the
  * touched nodes are recorded as pinned (and sized).
  */
-function finish(sidecar: Sidecar, viewId: string, entry: SidecarView, nodes: Map<string, ViewNode>, input: ViewEdge[], force: Set<string>, mark: { pinned: string[]; sized?: string[] }, preview = false): Sidecar {
+export function finish(sidecar: Sidecar, viewId: string, entry: SidecarView, nodes: Map<string, ViewNode>, input: ViewEdge[], force: Set<string>, mark: { pinned: string[]; sized?: string[] }, preview = false, keep?: ReadonlySet<string>): Sidecar {
   if (preview) {
     const next = { ...entry.view, nodes: [...nodes.values()], edges: keepEnds(entry.view, nodes, input) };
     return { ...sidecar, views: { ...sidecar.views, [viewId]: { ...entry, view: fitArrows(withRoutes(next, next, force)) } } };
@@ -260,7 +260,7 @@ function finish(sidecar: Sidecar, viewId: string, entry: SidecarView, nodes: Map
   const lanes = fitLanes({ ...entry.view, nodes: [...nodes.values()], edges }, { ...entry.view, nodes: beforeGrowth, edges }, entry.view);
   // Compared with the view before frames grew: routes to a grown frame are drawn again too.
   // Loose arrows attached to a moved box follow it now, not at the next layout.
-  const after = fitArrows(withRoutes(lanes.view, lanes.prev, new Set([...force, ...lanes.force])));
+  const after = fitArrows(withRoutes(lanes.view, lanes.prev, new Set([...force, ...lanes.force]), keep));
   const pinned = [...new Set([...(entry.pinned ?? []), ...mark.pinned])];
   const sized = [...new Set([...(entry.sized ?? []), ...(mark.sized ?? [])])];
   return { ...sidecar, views: { ...sidecar.views, [viewId]: { ...entry, ...forgetFolds(entry, mark.pinned), view: after, pinned, ...(sized.length ? { sized } : {}) } } };

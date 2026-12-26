@@ -39,7 +39,8 @@ import { IconGlyph, ImageGlyph, imageSrc, isImagePath } from './icons';
 
 interface CanvasActions {
   open(nodeId: string): void;
-  peek(nodeId: string): void;
+  /** A quick look inside, for readers. In the editor, which has no such look, the button is not there. */
+  peek?(nodeId: string): void;
   select(nodeId: string | undefined): void;
   hover(nodeId: string | undefined): void;
 }
@@ -1451,9 +1452,11 @@ export function NodeBody({ id, data, width: liveW, height: liveH }: NodeProps<No
       {interactive && node.role === 'block' && node.drillable && collapse}
       {interactive && node.role === 'block' && node.drillable && (
         <div className="block-actions">
-          <button className="icon-btn" title="Peek inside" onClick={(e) => (e.stopPropagation(), actions?.peek(node.id))}>
-            <PeekIcon />
-          </button>
+          {actions?.peek && (
+            <button className="icon-btn" title="Peek inside" onClick={(e) => (e.stopPropagation(), actions.peek?.(node.id))}>
+              <PeekIcon />
+            </button>
+          )}
           <button className="icon-btn" title="Open (double-click)" onClick={(e) => (e.stopPropagation(), actions?.open(node.id))}>
             <OpenIcon />
           </button>

@@ -374,8 +374,9 @@ function assemble(fresh: View, prev: View, boxes: Map<string, Box>, force: Reado
 /**
  * Keeps the routes of edges whose ends did not move and that no node now
  * covers; routes the others around the nodes. Also sets the view's size.
+ * Those in `keep` stay across a node too, as long as their ends don't move.
  */
-export function withRoutes(input: View, prev: View | undefined, force: ReadonlySet<string> = new Set()): View {
+export function withRoutes(input: View, prev: View | undefined, force: ReadonlySet<string> = new Set(), keep: ReadonlySet<string> = new Set()): View {
   let view = input;
   const byId = new Map(view.nodes.map((n) => [n.id, n]));
   const prevNodes = new Map(prev?.nodes.map((n) => [n.id, n]) ?? []);
@@ -421,7 +422,7 @@ export function withRoutes(input: View, prev: View | undefined, force: ReadonlyS
     const loop = e.source === e.target;
     const sameAnchors = JSON.stringify([old?.sourceAnchor, old?.targetAnchor, old?.bends]) === JSON.stringify([e.sourceAnchor, e.targetAnchor, e.bends]);
     // A route shaped by hand stays even across a box: that is the human's choice (ADR-0024).
-    if (!force.has(e.id) && old && old.points.length > 1 && sameAnchors && old.source === e.source && old.target === e.target && old.sourcePort === e.sourcePort && old.targetPort === e.targetPort && same(e.source) && same(e.target) && (e.bends?.length || !crossed(e, old.points))) {
+    if (!force.has(e.id) && old && old.points.length > 1 && sameAnchors && old.source === e.source && old.target === e.target && old.sourcePort === e.sourcePort && old.targetPort === e.targetPort && same(e.source) && same(e.target) && (e.bends?.length || keep.has(e.id) || !crossed(e, old.points))) {
       const k: ViewEdge = { ...e, points: old.points };
       delete k.labelBox;
       if (e.labelBox) {
@@ -509,7 +510,7 @@ export function withRoutes(input: View, prev: View | undefined, force: ReadonlyS
   });
   const drawn = new Set(todo.map((e) => e.id));
   if (flow) clearLabels(edges, view.nodes, drawn);
-  else freeLabels(edges, view.nodes, drawn);
+  else freeLabels(edges, view.nodes, drawn, keep);
   const xs = [...view.nodes.map((n) => n.x + n.width), ...edges.flatMap((e) => [...e.points.map((p) => p.x), ...(e.labelBox ? [e.labelBox.x + e.labelBox.width] : [])])];
   const ys = [...view.nodes.map((n) => n.y + n.height), ...edges.flatMap((e) => [...e.points.map((p) => p.y), ...(e.labelBox ? [e.labelBox.y + e.labelBox.height] : [])])];
   // The view starts at 0, or further left and up where a part was dragged there, with the margin around it.
@@ -567,7 +568,7 @@ function clearLabels(edges: ViewEdge[], nodes: ViewNode[], drawn: ReadonlySet<st
  * its line to the nearest place where it covers no box, title, line or label,
  * or as little as possible (ADR-0049). The others stay.
  */
-function freeLabels(edges: ViewEdge[], nodes: ViewNode[], drawn: ReadonlySet<string>): void {
+function freeLabels(edges: ViewEdge[], nodes: ViewNode[], drawn: ReadonlySet<string>, keep: ReadonlySet<string>): void {
   const boxes = nodes.filter((n) => n.role !== 'frame').map(rectOf);
   const titles = nodes.filter((n) => n.role === 'frame').map((n) => ({ x: n.x, y: n.y, width: Math.min(n.width, n.label.length * 8 + 28), height: 28 }));
   const over = (r: Rect, o: Rect, pad = 2) => r.x < o.x + o.width + pad && o.x < r.x + r.width + pad && r.y < o.y + o.height + pad && o.y < r.y + r.height + pad;
@@ -604,7 +605,7 @@ function freeLabels(edges: ViewEdge[], nodes: ViewNode[], drawn: ReadonlySet<str
   };
   const labelled = edges.filter((e) => e.labelBox && e.points.length > 1 && e.source !== e.target);
   for (const e of labelled) if (drawn.has(e.id)) place(e);
-  for (const e of labelled) if (!drawn.has(e.id) && covers(e.labelBox!, e)) place(e);
+  for (const e of labelled) if (!drawn.has(e.id) && !keep.has(e.id) && covers(e.labelBox!, e)) place(e);
 }
 
 /** Room a corner next to a box keeps from it when the box comes closer: the router's margin. */
