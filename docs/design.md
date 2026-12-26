@@ -233,7 +233,7 @@ A single self-contained HTML file, read-only, rendered by the same components as
 - `abstract edit` and `abstract view` (added 2026-12-22): open the editor or the read-only viewer, in a window of its own or with `--browser` in a normal tab ([ADR-0039](./adr/0039-app-window.md)). `abstract` is the short name of the command; `abstractify` does the same.
 - `abstract check`: validation, with errors written for agents.
 - `abstract fmt`: canonical formatting.
-- `abstract export`: the self-contained HTML viewer.
+- `abstract export`: the self-contained HTML viewer, or pictures (PNG, SVG, PDF).
 - `abstract serve`: the local server hosting the browser editor, with file watching, versioned writes and a session token ([ADR-0012](./adr/0012-local-cli-plus-browser-ui.md)).
 - `abstract guide`: prints the agent-oriented DSL guide, which can also be pasted into an agent's instructions.
 
@@ -296,7 +296,7 @@ Planned 2026-12-20, after the M2 tag. Each slice is a branch, reviewed and teste
 
 1. **Copy, paste and duplicate** in the editor (Ctrl+C, Ctrl+V, Ctrl+D, Ctrl+X). The clipboard holds the selected elements as DSL text, with the connections between them, their tags and inline style, plus their sizes and relative positions. Pasting goes into the view on screen (at the pointer, or offset when it would cover the original), may cross containers and files, gives new ids from the names, and is one undo step. Plain DSL text copied from anywhere else pastes too, so an agent's snippet can be dropped onto the canvas. *Done 2026-12-20 (#46): `copyElements` and the `paste` edit op in core; Cut, Copy, Paste here and Duplicate in the editor's keys and right-click menu. Paste goes at the pointer, inside the frame there; without a pointer, beside the originals. A copy keeps its drawing, insides and line shapes included, and the originals stay as they are ([ADR-0051](./adr/0051-copies-keep-their-drawing.md), 2026-12-26).*
 2. **MCP server for agents**: dropped on 2026-12-26 (#28), see "Out of scope".
-3. **Export pictures**: SVG, PNG and PDF of one view or every view, from the CLI (`abstractify export --format`) and from an Export button in the editor. A short prototype first: how to rasterize to PNG and PDF without a browser in the CLI, with the same fonts as on screen. *Done in the editor: Export as PNG, Export as SVG and Print, which can save a PDF. Pictures from the CLI are still to do (#47).*
+3. **Export pictures**: SVG, PNG and PDF of one view or every view, from the CLI (`abstractify export --format`) and from an Export button in the editor. A short prototype first: how to rasterize to PNG and PDF without a browser in the CLI, with the same fonts as on screen. *Done in the editor: Export as PNG, Export as SVG and Print, which can save a PDF. Done from the CLI on 2026-12-26 with the computer's own browser ([ADR-0052](./adr/0052-pictures-from-the-command-line.md)).*
 
 **Next slices** (decided by the user on 2026-12-22, after a look at DrillFlow, see [the notes](./research/drillflow.md)). The concrete UI of each is agreed before it is built.
 

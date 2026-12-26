@@ -50,7 +50,7 @@ Basic, flowchart, UML and database table shapes, searchable icons, and technolog
 - **Styles by tag**: colour every sensor or every service in one line.
 - **Automatic layout** that keeps what you placed by hand.
 - **Familiar editing**: snapping, alignment, undo, copy and paste, right-click menus.
-- **Export** as PNG, SVG or HTML.
+- **Export** as PNG, SVG or HTML from the editor, and as PNG, SVG, PDF or HTML from the command line.
 - **Light and dark**, for the window and the canvas separately.
 
 ## The text
@@ -107,6 +107,7 @@ abstract edit corpus/irrigation
 | `abstract check [dir]` | validate, with errors written for agents (exit code 1 on errors) |
 | `abstract fmt [dir] [--check]` | rewrite files in canonical form |
 | `abstract export [dir] [-o file] [--include-project]` | write one self-contained HTML viewer; with the project in it, Abstractify can open the file and edit a copy |
+| `abstract export [dir] --format png` | write pictures of every page and level (`png`, `svg` or `pdf`); `-o page.png` writes one, chosen with `--page` and `--level` |
 | `abstract serve [dir]` | run the editor on a fixed port without opening the browser (for scripts) |
 | `abstract guide` | print the [DSL guide for agents](packages/cli/guide.md) |
 

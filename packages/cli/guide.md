@@ -10,10 +10,27 @@ The command is `abstract`. On Windows, `abstractify` may open the app's window i
 | `abstract fmt [dir]` | rewrites the files in the standard form |
 | `abstract view [dir]` | opens the project to look at, read-only: nothing in the project is written |
 | `abstract export [dir] -o file.html` | writes the result as one HTML file to share (without `-o`: `out/index.html` in the project) |
+| `abstract export [dir] -o page.png` | writes one picture, to look at your drawing: see "Look at your drawing" |
 
 `dir` is the project's folder; without it, the current one.
 
-To see how a page looks, use `abstract view`, not the editor. `check` finds mistakes in the text; it does not say whether a drawing is easy to read.
+### Look at your drawing
+
+`check` finds mistakes in the text; it does not say whether a drawing is easy to read. When `check` says `ok:`, export a picture, open it and look:
+
+```
+abstract export docs/diagrams -o main.png                               the first page
+abstract export docs/diagrams --page orders -o orders.png               the page orders.abs
+abstract export docs/diagrams --page orders --level cloud.api -o api.png  inside the block cloud.api
+abstract export docs/diagrams --format png -o pictures                  every page and every level, in the folder pictures
+```
+
+Look for lines that cross or run through many boxes, labels that are hard to read, and levels with too much on them. Then change the text (split a crowded level into containers, shorten labels, remove what does not help the reader), run `check` and export again.
+
+- The output's ending chooses the format: `.png`, `.svg` or `.pdf`. PNG is the one to look at; SVG and PDF stay sharp in documents.
+- In a folder, a picture is named after its page and level: `orders.png`, `orders.cloud.api.png`.
+- Exporting pictures changes nothing in the project. It needs Edge, Chrome or Brave on the computer; no window opens.
+- For a person, `abstract view` opens the project to click through.
 
 ## A project
 
