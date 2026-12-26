@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 import { Command } from 'commander';
 import { guideText } from './assets.js';
-import { check, exportHtml, fmt } from './commands.js';
+import { check, fmt } from './commands.js';
+import { exportProject, type ExportOptions } from './export.js';
 import { join } from 'node:path';
 import { edit, start, startApart, view } from './open.js';
 import { homeDir, Recent } from './projects.js';
@@ -82,12 +83,19 @@ program
 
 program
   .command('export')
-  .description('write a self-contained HTML viewer')
+  .description('write a self-contained HTML viewer, or pictures of the pages and their levels')
   .argument('[dir]', 'project folder', '.')
-  .option('-o, --output <file>', 'output file (default: <dir>/out/index.html)')
-  .option('--include-project', 'put the project itself inside too, so Abstractify can open the file and edit a copy')
-  .action(async (dir: string, opts: { output?: string; includeProject?: boolean }) => {
-    process.exitCode = await exportHtml(dir, opts);
+  .option('-f, --format <format>', 'html, png, svg or pdf (default: what the output file ends in, else html)')
+  .option('-o, --output <path>', 'output file; for several pictures a folder (default: <dir>/out)')
+  .option('--page <file>', 'pictures of this page only, such as `orders` for orders.abs')
+  .option('--level <path>', 'a picture of the inside of this block only, such as `cloud.api`')
+  .option('--include-project', 'HTML: put the project itself inside too, so Abstractify can open the file and edit a copy')
+  .action(async (dir: string, opts: ExportOptions) => {
+    try {
+      process.exitCode = await exportProject(dir, opts);
+    } catch (e) {
+      fail(e);
+    }
   });
 
 program
