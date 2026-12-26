@@ -1,5 +1,6 @@
 // Lines the way a person would draw them (ADR-0046).
 import { buildProject } from '@abstractify/core';
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { layoutDiagram, moveNodes, type Sidecar, type View, type ViewEdge, type ViewNode } from '../src/index.js';
 import { clearTitles, labelsOnLines, simplerLines, titleOf } from '../src/simpler.js';
@@ -67,7 +68,7 @@ describe('stored diagrams', () => {
     const next = await layoutDiagram(diagram, s);
     expect(next.views[0]!.edges[0]!.points).toHaveLength(2);
     expect(next.views[0]!.nodes).toEqual(old.view.nodes);
-    expect(next.sidecar.views['']!.simpler).toBe(3);
+    expect(next.sidecar.views['']!.simpler).toBe(4);
     // Done already: what is stored is what is drawn.
     s.views['']!.simpler = 2;
     expect((await layoutDiagram(diagram, s)).views[0]!.edges[0]!.points).toEqual(crooked);
@@ -75,7 +76,7 @@ describe('stored diagrams', () => {
 
   it('an edit keeps the mark', async () => {
     const { sidecar } = await layoutDiagram(diagram);
-    expect(moveNodes(sidecar, '', [{ id: 'a', x: 300, y: 300 }]).views['']!.simpler).toBe(3);
+    expect(moveNodes(sidecar, '', [{ id: 'a', x: 300, y: 300 }]).views['']!.simpler).toBe(4);
   });
 });
 
@@ -115,7 +116,7 @@ describe('labels', () => {
     e.labelBox = { ...e.labelBox!, x: e.labelBox!.x + 40, y: e.labelBox!.y + 14 };
     const next = await layoutDiagram(d, s);
     expect(next.views[0]!.edges.every(on)).toBe(true);
-    expect(next.sidecar.views['']!.simpler).toBe(3);
+    expect(next.sidecar.views['']!.simpler).toBe(4);
   });
 });
 
@@ -159,7 +160,27 @@ describe('names of frames', () => {
     const s = structuredClone(sidecar) as Sidecar;
     s.views['']!.simpler = 2;
     const next = await layoutDiagram(d, s);
-    expect(next.sidecar.views['']!.simpler).toBe(3);
+    expect(next.sidecar.views['']!.simpler).toBe(4);
     expect(next.views[0]!.nodes).toEqual(sidecar.views['']!.view.nodes);
+  });
+});
+
+describe('lines side by side', () => {
+  it('no two unrelated lines share a stretch in a crowded overview', async () => {
+    const text = readFileSync(new URL('./fixtures/overview.abs', import.meta.url), 'utf8');
+    const p = buildProject({ name: 't', root: 'main.abs', files: [{ file: 'main.abs', text }] });
+    expect(p.diagnostics).toEqual([]);
+    const { edges } = (await layoutDiagram(p.diagrams[0]!)).views.find((x) => x.id === '')!;
+    const ends = (e: ViewEdge) => [e.sourcePort && `${e.source} ${e.sourcePort}`, e.targetPort && `${e.target} ${e.targetPort}`].filter(Boolean);
+    const shared: string[] = [];
+    edges.forEach((e, i) => edges.slice(i + 1).forEach((o) => {
+      if (ends(e).some((x) => ends(o).includes(x))) return;
+      for (let k = 1; k < e.points.length; k++) for (let m = 1; m < o.points.length; m++) for (const [u, w] of [['x', 'y'], ['y', 'x']] as const) {
+        const [a, b, c, d] = [e.points[k - 1]!, e.points[k]!, o.points[m - 1]!, o.points[m]!];
+        if (a[u] !== b[u] || c[u] !== d[u] || Math.abs(a[u] - c[u]) >= 4) continue;
+        if (Math.min(Math.max(a[w], b[w]), Math.max(c[w], d[w])) - Math.max(Math.min(a[w], b[w]), Math.min(c[w], d[w])) > 4) shared.push(`${e.id} over ${o.id}`);
+      }
+    }));
+    expect(shared).toEqual([]);
   });
 });

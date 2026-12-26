@@ -252,6 +252,17 @@ describe('numbers, groups, notes and participants that come and go', () => {
     expect(v.edges).toHaveLength(1);
   });
 
+  it('a note grows down to hold a text that does not fit on one line', async () => {
+    const high = async (label: string) => {
+      const p = build(`s = sequence "S" {\n  a = rectangle "A"\n  n = note "${label}"\n  n -- a\n}\n`);
+      return (await layoutDiagram(p.diagrams[0]!)).views.find((x) => x.id === 's')!.nodes.find((n) => n.element === 's.n')!;
+    };
+    expect((await high('Kept')).height).toBe(34);
+    const long = await high('A page nobody arranged is drawn afresh. An arranged one keeps its places.');
+    expect(long.width).toBeLessThanOrEqual(240);
+    expect(long.height).toBe(34 + 2 * 16);
+  });
+
   it('starts a participant at the message that creates it, and stops it at the one that ends it', async () => {
     const { v, node, line } = await open(`${ABC}  a -> b "work"\n  b -> c "new" { message: create }\n  b -> c "go"\n  b -> c "bye" { message: destroy }\n  b -> a "done" { message: return }`);
     const [work, made, go, bye, done] = v.edges.map((e) => e.points);

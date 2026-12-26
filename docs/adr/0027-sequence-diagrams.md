@@ -87,3 +87,7 @@ Rejected: a new `group` kind (`container` already means a box around parts), and
 A fragment with cases drew only its cases: messages, notes and fragments written beside them were left out with no word, while `check` said ok. They are now a part of the frame at the place where they are written. Before the first case that part has the fragment's own label as its guard, so `alt "kept" { … again = case "again" { … } }` reads as two branches; later ones have none. Messages written in a participant's braces, or in a `case` outside a fragment, are drawn at their place too.
 
 Rejected: an error for steps beside a case. The text has one clear meaning, and an error would break files that are valid today.
+
+## Long notes (2026-12-26)
+
+A note is at most 240 px wide and its text wraps. Its height now counts the wrapped lines, not only those written with `\n`.

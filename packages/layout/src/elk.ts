@@ -1,7 +1,7 @@
 import ElkModule from 'elkjs/lib/elk.bundled.js';
 import type { ElkExtendedEdge, ElkNode, ElkPort, LayoutOptions } from 'elkjs/lib/elk-api.js';
 import { pointsUp, type Connection } from '@abstractify/core';
-import { elementSize, fontSizeOf, lineCount, textWidth } from './measure.js';
+import { elementSize, fontSizeOf, lineCount, stubTextWidth, textWidth } from './measure.js';
 import { withRoutes } from './reconcile.js';
 import { simplerLines } from './simpler.js';
 import type { View, ViewEdge, ViewNode, ViewPort } from './types.js';
@@ -326,7 +326,7 @@ export function leafSize(n: GraphNode): { width: number; height: number } {
     if (n.element && !n.element.children.length) return { width: Math.max(textWidth(n.label) + 60, CONTAINER_FRAME.width), height: CONTAINER_FRAME.height };
     return { width: textWidth(n.label) + 60, height: 60 };
   }
-  if (n.role === 'stub') return { width: Math.round(Math.max(textWidth(n.label.replace(/\n/g, ' '), true), n.context ? textWidth(n.context, true) * 0.9 : 0) + 28), height: n.context ? 40 : 28 };
+  if (n.role === 'stub') return { width: Math.max(stubTextWidth(n.label.replace(/\n/g, ' ')), n.context ? Math.ceil(stubTextWidth(n.context) * 0.875) : 0) + 28, height: n.context ? 40 : 28 };
   const size = n.element ? elementSize(n.element) : { width: 120, height: 54 };
   if (n.role === 'block') {
     const labelW = Math.max(textWidth(n.label), n.element ? textWidth(n.element.kindLabel, true) : 0) + 32;

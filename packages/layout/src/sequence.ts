@@ -7,7 +7,7 @@
  */
 import { FRAGMENT_KINDS, findElement, parentPath, walkElements, type Connection, type Diagram, type Element } from '@abstractify/core';
 import { edgeLabelSize } from './elk.js';
-import { fontSizeOf, lineCount, textWidth } from './measure.js';
+import { fontSizeOf, lineCount, textWidth, wrappedLines } from './measure.js';
 import type { SequenceDecor, View, ViewEdge, ViewNode } from './types.js';
 
 const PAD = 24;
@@ -294,7 +294,7 @@ export function layoutSequence(diagram: Diagram, seqPath: string): View {
         else if (kind === 'destroy' && a === b) y += 12;
       } else if (st.kind === 'note') {
         const spot = noteSpot(st.el, st.on, xs);
-        const h = 34 + (lineCount(st.el.label) - 1) * 16;
+        const h = 34 + (wrappedLines(st.el.label, Math.round(spot.width) - 26) - 1) * 16;
         y += 14;
         for (const p of st.on) if (col.has(p)) track.cols.add(p);
         track.lo = Math.min(track.lo, spot.x);
