@@ -18,6 +18,24 @@ export function shownPlace(bundle: ViewerBundle, p: Place): Place {
   return p.selected && p.selected !== home ? { file: p.file, view: home, selected: p.selected } : { file: p.file, view: home };
 }
 
+/** The levels from the page down to the one shown, as the row above the drawing names them. */
+export function levelsTo(bundle: ViewerBundle, place: Place): { label: string; view: string }[] {
+  const out = [{ label: bundle.diagrams.find((d) => d.file === place.file)?.title ?? 'Top', view: '' }];
+  if (!place.view) return out;
+  const home = pageHome(bundle, place.file);
+  const segs = place.view.split('.');
+  for (let i = 1; i <= segs.length; i++) {
+    const path = segs.slice(0, i).join('.');
+    if (path === home) continue; // the page itself
+    const el = bundle.elements[key(place.file, path)];
+    if (el && bundle.views[key(place.file, path)]) out.push({ label: el.label, view: path });
+  }
+  return out;
+}
+
+/** What the browser tab says: the level shown first, since a tab cuts off the end. */
+export const tabTitle = (levels: { label: string }[]): string => levels.map((l) => l.label).reverse().join(' - ');
+
 /** The pages of one kind: a menu of the exported viewer. */
 export interface PageGroup {
   label: string;

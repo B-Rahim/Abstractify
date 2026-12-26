@@ -40,7 +40,7 @@ export function ShapeOutline({ shape, w, h, fill, stroke, strokeWidth, dash, rad
       );
     }
     case 'queue': {
-      const e = Math.min(10, w / 8);
+      const e = Math.min(QUEUE_END, w / 8);
       return (
         <g {...common}>
           <path d={`M${e + i},${i} H${w - e - i} A${e},${H / 2} 0 0 1 ${w - e - i},${h - i} H${e + i} A${e},${H / 2} 0 0 1 ${e + i},${i}`} />
@@ -309,8 +309,11 @@ function blockArrow(shape: string, w: number, h: number, i: number): string {
   return turned.map(([x, y]) => `${x},${y}`).join(' ');
 }
 
-/** Where the label sits inside a shape, as padding of the text box. */
-export function labelInsets(shape: string, h = 60): { top: number; bottom: number; side: number; start?: boolean } {
+/** Half the width of a queue's round end, at most. */
+const QUEUE_END = 10;
+
+/** Where the label sits inside a shape, as padding of the text box. `right` where a shape has less room there than on the left. */
+export function labelInsets(shape: string, h = 60): { top: number; bottom: number; side: number; right?: number; start?: boolean } {
   switch (shape) {
     // The name sits in the top compartment, the head, or under the figure.
     case 'class':
@@ -348,7 +351,7 @@ export function labelInsets(shape: string, h = 60): { top: number; bottom: numbe
     case 'parallelogram':
       return { top: 4, bottom: 4, side: 22 };
     case 'queue':
-      return { top: 4, bottom: 4, side: 18 };
+      return { top: 4, bottom: 4, side: 12, right: 2 * QUEUE_END + 6 };
     case 'document':
       return { top: 4, bottom: 12, side: 10 };
     case 'manual-input':

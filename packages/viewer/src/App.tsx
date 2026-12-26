@@ -5,7 +5,7 @@ import { Section } from './Section';
 import { PageMenus } from './PageMenus';
 import { ThemeButton } from './ThemeButton';
 import { isDark, onThemeChange, switchTheme } from './theme';
-import { pageGroups, pageHome, shownPlace } from './pages';
+import { levelsTo, pageGroups, pageHome, shownPlace, tabTitle } from './pages';
 import { presentationSteps } from './steps';
 import { key, readHash, writeHash, type ElementInfo, type Place, type ViewerBundle } from './data';
 
@@ -105,18 +105,11 @@ export function App({ bundle }: { bundle: ViewerBundle }) {
     return () => removeEventListener('keydown', onKey);
   }, [peek, place, select, up, open, nodeOf]);
 
-  const crumbs = useMemo(() => {
-    const out: { label: string; view: string }[] = [{ label: bundle.diagrams.find((d) => d.file === place.file)?.title ?? 'Top', view: '' }];
-    if (!place.view) return out;
-    const segs = place.view.split('.');
-    for (let i = 1; i <= segs.length; i++) {
-      const path = segs.slice(0, i).join('.');
-      if (path === home) continue; // the page itself
-      const el = elementOf(path);
-      if (el && bundle.views[key(place.file, path)]) out.push({ label: el.label, view: path });
-    }
-    return out;
-  }, [bundle, place, home, elementOf]);
+  const crumbs = useMemo(() => levelsTo(bundle, place), [bundle, place]);
+  // The export names the page after its first one; from here on the tab says what is shown.
+  useEffect(() => {
+    document.title = tabTitle(crumbs);
+  }, [crumbs]);
 
   const selectedInfo = elementOf(nodeOf(place.selected)?.element ?? place.selected);
   const peekView = peek ? bundle.views[key(place.file, peek)] : undefined;

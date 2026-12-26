@@ -76,7 +76,7 @@ const SYMBOLS = new Set(['or', 'sum', 'tape', 'cross', 'collate', 'switch', 'sor
 const HALF = new Set(['cloud', 'arrow-left', 'arrow-right', 'double-arrow']);
 /** Shapes of limited width, and how much of it their label can't use. The others widen with their label, or show it outside. */
 const WRAPS: Record<string, number | undefined> = {
-  rectangle: 22, rounded: 22, text: 22, package: 22, document: 22, cylinder: 22, note: 26, callout: 26, queue: 38, hexagon: 46, parallelogram: 46, step: 46, 'stored-data': 46, cloud: 70, component: 62, box3d: 40,
+  rectangle: 22, rounded: 22, text: 22, package: 22, document: 22, cylinder: 22, note: 26, callout: 26, queue: 40, hexagon: 46, parallelogram: 46, step: 46, 'stored-data': 46, cloud: 70, component: 62, box3d: 40,
   'manual-input': 22, 'off-page': 22, display: 42, delay: 42, corner: 30, tee: 30, 'loop-limit': 30, 'arrow-left': 50, 'arrow-right': 50, 'double-arrow': 50, 'arrow-up': 40, 'arrow-down': 40, 'double-arrow-v': 40,
   or: 42, sum: 42, tape: 42, cross: 42, collate: 42, switch: 42, sort: 42,
 };
@@ -100,6 +100,9 @@ function shapeSize(el: Element): { width: number; height: number } {
       return { width: Math.max(120, content * 1.5 + 30), height: 84 };
     case 'cylinder':
       return { width: clamp(content + 36, 120, 280), height: 40 + lines * 15 };
+    // Its round end takes room on the right.
+    case 'queue':
+      return { width: clamp(content + 54, 120, 280), height: 24 + lines * 15 };
     case 'hexagon':
     case 'parallelogram':
       return { width: clamp(content + 56, 130, 300), height: 26 + lines * 15 };

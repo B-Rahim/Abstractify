@@ -141,7 +141,7 @@ export function layoutSequence(diagram: Diagram, seqPath: string): View {
     }
   const col = new Map(parts.map((p, i) => [p.path, i]));
   const headH = (parts.some((p) => tallHead(p)) ? ACTOR_HEAD : HEAD) + (Math.max(1, ...parts.map((p) => lineCount(p.label))) - 1) * 16;
-  const widthOf = (p: Element) => Math.max(textWidth(p.label) + 28, tallHead(p) ? 70 : 96);
+  const widthOf = (p: Element) => Math.max(textWidth(p.label) + (p.shape === 'queue' ? 44 : 28), tallHead(p) ? 70 : 96);
 
   // Columns: far enough apart for the heads and for the labels of the messages between them.
   const gaps = parts.slice(1).map((p, i) => widthOf(parts[i]!) / 2 + widthOf(p) / 2 + GAP);
