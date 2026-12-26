@@ -132,3 +132,11 @@ pnpm typecheck
 Tests run against the TypeScript sources (the `source` export condition), so no build is needed before testing, except for the one that exports a page, which uses the built viewer.
 
 `pnpm executable` builds the standalone program for the system you are on, in `packages/cli/out/`, and `pnpm --filter @abstractify/cli run executable:try` tries it. On Windows, `pnpm --filter @abstractify/cli run installer` then makes the installer ([ADR-0038](docs/adr/0038-windows-installer.md)); it needs [Inno Setup 6](https://jrsoftware.org/isinfo.php). `installer:try` installs and uninstalls it for real.
+
+## Contributing
+
+Bug reports, ideas, better docs and code are all welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to report a problem, set up the project and send a change.
+
+## Licence
+
+Abstractify is under the [MIT licence](LICENSE).

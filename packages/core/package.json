@@ -1,6 +1,7 @@
 {
   "name": "@abstractify/core",
   "version": "0.0.1",
+  "license": "MIT",
   "type": "module",
   "description": "Abstractify DSL: parser, model, checker and formatter. Headless.",
   "exports": {
