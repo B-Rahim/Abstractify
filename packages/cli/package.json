@@ -1,6 +1,7 @@
 {
   "name": "@abstractify/cli",
   "version": "0.0.1",
+  "license": "MIT",
   "type": "module",
   "description": "Abstractify command line: edit, view, check, fmt, export, serve, guide.",
   "bin": {

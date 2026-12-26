@@ -1,6 +1,7 @@
 {
   "name": "@abstractify/editor",
   "version": "0.0.1",
+  "license": "MIT",
   "type": "module",
   "description": "Abstractify browser editor, served by `abstractify serve`.",
   "exports": {

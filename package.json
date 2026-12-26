@@ -1,6 +1,7 @@
 {
   "name": "abstractify-monorepo",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "packageManager": "pnpm@10.14.0",
   "scripts": {

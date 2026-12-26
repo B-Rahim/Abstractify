@@ -1,6 +1,7 @@
 {
   "name": "@abstractify/layout",
   "version": "0.0.1",
+  "license": "MIT",
   "type": "module",
   "description": "Abstractify layout: views per container, ELK auto-layout, layout sidecar.",
   "exports": {
