@@ -2,7 +2,7 @@
  "version": 2,
  "views": {
   "": {
-   "hash": "0bcc970c",
+   "hash": "1d8fbb6c",
    "view": {
     "id": "",
     "diagram": "system.abs",
@@ -15,10 +15,10 @@
       "role": "element",
       "label": "Customer",
       "drillable": false,
-      "x": 0,
-      "y": 143,
-      "width": 96,
-      "height": 92,
+      "x": 12,
+      "y": 151,
+      "width": 72,
+      "height": 80,
       "ports": [],
       "element": "customer"
      },
@@ -65,9 +65,9 @@
       "label": "Flight planner",
       "drillable": true,
       "x": 800,
-      "y": 166,
-      "width": 130,
-      "height": 70,
+      "y": 174,
+      "width": 124,
+      "height": 54,
       "ports": [],
       "element": "cloud.planner",
       "parent": "cloud"
@@ -90,9 +90,9 @@
       "role": "element",
       "label": "Flight events",
       "drillable": false,
-      "x": 533,
+      "x": 524,
       "y": 320,
-      "width": 120,
+      "width": 138,
       "height": 69,
       "ports": [],
       "element": "cloud.events",
@@ -271,6 +271,12 @@
        }
       ],
       "label": "delivery",
+      "labelBox": {
+       "x": 703,
+       "y": 193,
+       "width": 54,
+       "height": 16
+      },
       "sourceAnchor": {
        "side": "right",
        "at": 0.5
@@ -278,12 +284,6 @@
       "targetAnchor": {
        "side": "left",
        "at": 0.5
-      },
-      "labelBox": {
-       "x": 701,
-       "y": 193,
-       "width": 54,
-       "height": 16
       }
      },
      {
@@ -313,7 +313,7 @@
       },
       "labelBox": {
        "x": 570,
-       "y": 270,
+       "y": 272,
        "width": 47,
        "height": 16
       }
@@ -471,15 +471,21 @@
       "direction": "forward",
       "points": [
        {
-        "x": 96,
-        "y": 200
+        "x": 84,
+        "y": 201
        },
        {
         "x": 220,
-        "y": 200
+        "y": 201
        }
       ],
       "label": "orders",
+      "labelBox": {
+       "x": 132,
+       "y": 193,
+       "width": 47,
+       "height": 16
+      },
       "sourceAnchor": {
        "side": "right",
        "at": 0.62
@@ -487,12 +493,6 @@
       "targetAnchor": {
        "side": "left",
        "at": 0.5
-      },
-      "labelBox": {
-       "x": 135,
-       "y": 192,
-       "width": 47,
-       "height": 16
       }
      },
      {
@@ -535,15 +535,15 @@
       "direction": "forward",
       "points": [
        {
-        "x": 930,
+        "x": 924,
         "y": 201
        },
        {
-        "x": 942,
+        "x": 937,
         "y": 201
        },
        {
-        "x": 942,
+        "x": 937,
         "y": 650
        },
        {
@@ -557,15 +557,15 @@
       ],
       "targetPort": "net",
       "label": "flight plan",
+      "labelBox": {
+       "x": 904,
+       "y": 417,
+       "width": 67,
+       "height": 16
+      },
       "sourceAnchor": {
        "side": "right",
        "at": 0.5
-      },
-      "labelBox": {
-       "x": 909,
-       "y": 418,
-       "width": 67,
-       "height": 16
       }
      },
      {
@@ -592,7 +592,7 @@
         "y": 355
        },
        {
-        "x": 653,
+        "x": 662,
         "y": 355
        }
       ],
@@ -604,7 +604,7 @@
       },
       "labelBox": {
        "x": 762,
-       "y": 495,
+       "y": 498,
        "width": 63,
        "height": 16
       }
@@ -622,14 +622,6 @@
        },
        {
         "x": 895,
-        "y": 669.5
-       },
-       {
-        "x": 564,
-        "y": 669.5
-       },
-       {
-        "x": 564,
         "y": 689
        },
        {
@@ -644,8 +636,8 @@
        "at": 0.5
       },
       "labelBox": {
-       "x": 711,
-       "y": 662,
+       "x": 709,
+       "y": 681,
        "width": 38,
        "height": 16
       }
@@ -673,7 +665,9 @@
    "sized": [
     "cloud",
     "drone"
-   ]
+   ],
+   "simpler": 4,
+   "lines": "all"
   },
   "cloud": {
    "hash": "60b308f6",
@@ -755,7 +749,7 @@
       "drillable": false,
       "x": 0,
       "y": 197,
-      "width": 82,
+      "width": 97,
       "height": 28,
       "ports": [],
       "element": "app"
@@ -767,7 +761,7 @@
       "drillable": false,
       "x": 800,
       "y": 350,
-      "width": 136,
+      "width": 156,
       "height": 28,
       "ports": [],
       "element": "link"
@@ -878,7 +872,7 @@
       "direction": "forward",
       "points": [
        {
-        "x": 82,
+        "x": 97,
         "y": 211
        },
        {
@@ -887,6 +881,12 @@
        }
       ],
       "label": "HTTPS",
+      "labelBox": {
+       "x": 153,
+       "y": 203,
+       "width": 44,
+       "height": 16
+      },
       "sourceAnchor": {
        "side": "right",
        "at": 0.5
@@ -894,12 +894,6 @@
       "targetAnchor": {
        "side": "left",
        "at": 0.5
-      },
-      "labelBox": {
-       "x": 149,
-       "y": 203,
-       "width": 44,
-       "height": 16
       }
      },
      {
@@ -914,23 +908,21 @@
         "y": 211
        },
        {
-        "x": 682,
+        "x": 878,
         "y": 211
        },
        {
-        "x": 682,
-        "y": 338
-       },
-       {
-        "x": 868,
-        "y": 338
-       },
-       {
-        "x": 868,
+        "x": 878,
         "y": 350
        }
       ],
       "label": "flight plan",
+      "labelBox": {
+       "x": 845,
+       "y": 319,
+       "width": 67,
+       "height": 16
+      },
       "sourceAnchor": {
        "side": "right",
        "at": 0.5
@@ -938,12 +930,6 @@
       "targetAnchor": {
        "side": "top",
        "at": 0.5
-      },
-      "labelBox": {
-       "x": 742,
-       "y": 330,
-       "width": 67,
-       "height": 16
       }
      },
      {
@@ -963,6 +949,12 @@
        }
       ],
       "label": "telemetry",
+      "labelBox": {
+       "x": 561,
+       "y": 356,
+       "width": 63,
+       "height": 16
+      },
       "sourceAnchor": {
        "side": "left",
        "at": 0.5
@@ -970,12 +962,6 @@
       "targetAnchor": {
        "side": "right",
        "at": 0.5
-      },
-      "labelBox": {
-       "x": 560,
-       "y": 356,
-       "width": 63,
-       "height": 16
       }
      }
     ],
@@ -993,7 +979,9 @@
    ],
    "sized": [
     "cloud"
-   ]
+   ],
+   "simpler": 4,
+   "lines": "all"
   },
   "cloud.planner": {
    "hash": "35a6b615",
@@ -1075,7 +1063,7 @@
       "drillable": false,
       "x": 134,
       "y": 24,
-      "width": 90,
+      "width": 97,
       "height": 40,
       "ports": [],
       "element": "cloud.api",
@@ -1088,7 +1076,7 @@
       "drillable": false,
       "x": 111,
       "y": 770,
-      "width": 136,
+      "width": 156,
       "height": 28,
       "ports": [],
       "element": "link"
@@ -1121,8 +1109,8 @@
       ],
       "label": "areas",
       "labelBox": {
-       "x": 254,
-       "y": 359,
+       "x": 231,
+       "y": 351,
        "width": 41,
        "height": 16
       }
@@ -1145,7 +1133,7 @@
       ],
       "label": "wind map",
       "labelBox": {
-       "x": 53,
+       "x": 82,
        "y": 359,
        "width": 54,
        "height": 16
@@ -1169,7 +1157,7 @@
       ],
       "label": "route",
       "labelBox": {
-       "x": 86,
+       "x": 109,
        "y": 484,
        "width": 41,
        "height": 16
@@ -1183,17 +1171,17 @@
       "direction": "forward",
       "points": [
        {
-        "x": 179,
+        "x": 182.5,
         "y": 64
        },
        {
-        "x": 179,
+        "x": 182.5,
         "y": 208
        }
       ],
       "label": "delivery",
       "labelBox": {
-       "x": 123,
+       "x": 156,
        "y": 128,
        "width": 54,
        "height": 16
@@ -1207,24 +1195,26 @@
       "direction": "forward",
       "points": [
        {
-        "x": 179,
+        "x": 189,
         "y": 626
        },
        {
-        "x": 179,
+        "x": 189,
         "y": 770
        }
       ],
       "label": "flight plan",
       "labelBox": {
-       "x": 110,
+       "x": 156,
        "y": 690,
        "width": 67,
        "height": 16
       }
      }
     ]
-   }
+   },
+   "simpler": 4,
+   "lines": "all"
   },
   "link": {
    "hash": "0f2d2411",
@@ -1332,7 +1322,7 @@
       ],
       "label": "encrypted",
       "labelBox": {
-       "x": 46,
+       "x": 81,
        "y": 196,
        "width": 65,
        "height": 16
@@ -1357,7 +1347,9 @@
       "targetPort": "uart"
      }
     ]
-   }
+   },
+   "simpler": 4,
+   "lines": "all"
   },
   "drone": {
    "hash": "0afa7551",
@@ -1365,7 +1357,7 @@
     "id": "drone",
     "diagram": "system.abs",
     "title": "Drone",
-    "width": 508,
+    "width": 517,
     "height": 663,
     "nodes": [
      {
@@ -1464,7 +1456,7 @@
       "drillable": false,
       "x": 117,
       "y": 24,
-      "width": 119,
+      "width": 140,
       "height": 28,
       "ports": [],
       "element": "link"
@@ -1497,8 +1489,8 @@
       ],
       "label": "position",
       "labelBox": {
-       "x": 194,
-       "y": 375,
+       "x": 223,
+       "y": 373,
        "width": 54,
        "height": 16
       }
@@ -1529,8 +1521,8 @@
       ],
       "label": "marker",
       "labelBox": {
-       "x": 348,
-       "y": 375,
+       "x": 374,
+       "y": 373,
        "width": 47,
        "height": 16
       }
@@ -1562,8 +1554,8 @@
       "sourcePort": "in:drone.power.reg",
       "label": "5 V",
       "labelBox": {
-       "x": 77,
-       "y": 375,
+       "x": 93,
+       "y": 367,
        "width": 27,
        "height": 16
       }
@@ -1586,7 +1578,7 @@
       ],
       "label": "PWM",
       "labelBox": {
-       "x": 159,
+       "x": 177,
        "y": 512,
        "width": 31,
        "height": 16
@@ -1600,24 +1592,35 @@
       "direction": "both",
       "points": [
        {
-        "x": 176,
-        "y": 52
+        "x": 117,
+        "y": 38
        },
        {
-        "x": 176,
-        "y": 421
+        "x": 16,
+        "y": 38
+       },
+       {
+        "x": 16,
+        "y": 456.5
+       },
+       {
+        "x": 111,
+        "y": 456.5
        }
       ],
       "label": "UART",
       "labelBox": {
-       "x": 136,
-       "y": 116,
+       "x": -3,
+       "y": 178,
        "width": 38,
        "height": 16
       }
      }
-    ]
-   }
+    ],
+    "x": -9
+   },
+   "simpler": 4,
+   "lines": "all"
   },
   "drone.power": {
    "hash": "7386517a",
@@ -1686,7 +1689,7 @@
       "drillable": false,
       "x": 204,
       "y": 420,
-      "width": 119,
+      "width": 127,
       "height": 40,
       "ports": [],
       "element": "drone.fc",
@@ -1712,7 +1715,7 @@
       ],
       "label": "cells",
       "labelBox": {
-       "x": 77,
+       "x": 97,
        "y": 159,
        "width": 36,
        "height": 16
@@ -1744,8 +1747,8 @@
       ],
       "label": "22 V",
       "labelBox": {
-       "x": 267,
-       "y": 159,
+       "x": 247,
+       "y": 161,
        "width": 34,
        "height": 16
       }
@@ -1758,24 +1761,26 @@
       "direction": "forward",
       "points": [
        {
-        "x": 264,
+        "x": 263.5,
         "y": 249
        },
        {
-        "x": 264,
+        "x": 263.5,
         "y": 420
        }
       ],
       "label": "5 V",
       "labelBox": {
-       "x": 235,
-       "y": 340,
+       "x": 250,
+       "y": 329,
        "width": 27,
        "height": 16
       }
      }
     ]
-   }
+   },
+   "simpler": 4,
+   "lines": "all"
   }
  }
 }
