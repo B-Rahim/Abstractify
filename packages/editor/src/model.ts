@@ -1,5 +1,5 @@
 import { applyEdits, buildProject, copyElements, throughPorts, type Connection, type CopyResult, type Diagnostic, type Diagram, type EditOp, type EditResult, type Endpoint, type Project, type SourceFile, type ThroughPorts } from '@abstractify/core';
-import { addArrow, applyIdDeltas, arrangeMoves, type Arrange, buildBundle, followText, mergeLayouts, nothingLost, relayoutView, setLines, type Lost, moveArrow, moveNodes, removeArrows, reorderNodes, resizeNode, setAnchor, setBends, type OrderChange, setArrowEnd, setArrowLook, upgradeSidecar, type Anchor, type ArrowEnd, type ArrowLook, type NodeMove, type Sidecar, type View, type ViewerBundle } from '@abstractify/layout';
+import { addArrow, applyIdDeltas, arrangeMoves, type Arrange, buildBundle, followText, mergeLayouts, nothingLost, drawingOf, pasteDrawing, type Drawing, relayoutView, setLines, type Lost, moveArrow, moveNodes, removeArrows, reorderNodes, resizeNode, setAnchor, setBends, type OrderChange, setArrowEnd, setArrowLook, upgradeSidecar, type Anchor, type ArrowEnd, type ArrowLook, type NodeMove, type Sidecar, type View, type ViewerBundle } from '@abstractify/layout';
 import type { Change, LayoutFor, Snapshot, WriteResult } from './api';
 import { mergeTexts } from './merge';
 import { pageText } from './page-kinds';
@@ -86,6 +86,8 @@ export interface Placement {
   anchors?: AnchorSet[];
   /** Loose arrows the edit replaces (one that became a connection). */
   removeArrows?: string[];
+  /** A pasted copy, drawn as it was: `to` gives each copied element's new path (ADR-0051). */
+  paste?: { drawing: Drawing; to: Record<string, string>; by?: { dx: number; dy: number } };
 }
 
 /** A change to the loose arrows of a view (layout only). */
@@ -281,6 +283,12 @@ export class EditorModel {
     }
     if (place) this.pending.push(place);
     this.follow(project);
+    if (place?.paste) {
+      const { drawing, to, by } = place.paste;
+      const d = project.diagrams.find((x) => x.file === place.file);
+      const sc = this.sidecars[place.file];
+      if (d && sc) this.sidecars[place.file] = pasteDrawing(sc, d, place.view, drawing, to, by);
+    }
     const redraw = new Set([...this.outside].filter((f) => !broken.includes(f)));
     let { bundle, sidecars } = await buildBundle(project, this.sidecars, { redraw });
     if (gen !== this.gen) return; // a newer rebuild started: it places what was dropped
@@ -585,6 +593,13 @@ export class EditorModel {
     const r = copyElements({ ...this.snap.project, files }, file, paths);
     if (this.state) this.publish({ ...this.state, status: r.ok ? `copied ${plural(Object.keys(r.roots).length, 'element')}` : r.error });
     return r;
+  }
+
+  /** How the elements at `paths` are drawn in `view`, for a later paste (ADR-0051). */
+  drawing(file: string, view: string, paths: string[]): Drawing | undefined {
+    const d = this.last?.project.diagrams.find((x) => x.file === file);
+    const sc = this.sidecars[file];
+    return d && sc && drawingOf(sc, d, view, paths);
   }
 
   /** Moves nodes the user dragged (layout only; the text does not change). */

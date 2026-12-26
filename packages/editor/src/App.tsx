@@ -18,7 +18,7 @@ import { definitionOf as moduleView, insideOf, levelsTo, openedFrom, type Level 
 import { ConfirmDialog, NewPageDialog, PagesBar, PageTree, type PageTab } from './Pages';
 import { afterClosing, copyTitle, openTabs, PAGE_NAMES, pageFile, pageText, retitle, type PageKind } from './page-kinds';
 import type { TextFocus } from './DslEditor';
-import { clipOf, pasteMoves, type Clip } from './clipboard';
+import { clipOf, pastePlacement, type Clip } from './clipboard';
 import { childIds, dragOf, dropParent, firstRows, kindChoices, matchKinds, moduleName, flowSpot, laneSpot, nextAnswer, ownPalette, pagePalettes, parentOf, pickerStep, quickSpot, readDrag, shapeChoices, slug, uniqueId, type KindChoice } from './edits';
 import { ContextMenu, type MenuItem } from './ContextMenu';
 import { IconPalette } from './IconPalette';
@@ -232,7 +232,6 @@ export function App({ ws }: { ws: Workspace }) {
   const actions = useMemo(
     () => ({
       open,
-      peek: open,
       select: (id: string | undefined) => {
         setSelectedEdge(undefined);
         setSelectedArrow(undefined);
@@ -929,7 +928,7 @@ export function App({ ws }: { ws: Workspace }) {
     const r = ws.copy(file, paths);
     if (!r.ok) return undefined;
     const parents = new Set(paths.map(parentOf));
-    clip.current = { ...clipOf(r.text, file, view, r.roots), parent: parents.size === 1 ? [...parents][0]! : current.view };
+    clip.current = { ...clipOf(r.text, file, view, r.roots, ws.drawing(file, current.view, Object.keys(r.roots))), parent: parents.size === 1 ? [...parents][0]! : current.view };
     pasteStep.current = 0;
     return r.text;
   }, [editing, view, selectedPaths, ws, file, current.view]);
@@ -952,7 +951,7 @@ export function App({ ws }: { ws: Workspace }) {
       const offset = at ? 0 : (pasteStep.current += 20);
       const r = ws.edit(file, [{ op: 'paste', parent, text }], {
         status: 'pasted',
-        place: (res) => ({ view: current.view, moves: pasteMoves(clip.current, text, file, current.view, res.pasted ?? {}, at ? { at } : { offset }) }),
+        place: (res) => pastePlacement(clip.current, text, file, current.view, res.pasted ?? {}, at ? { at } : { offset }),
       });
       if (r.ok && r.pasted) {
         const paths = Object.values(r.pasted);
