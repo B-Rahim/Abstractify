@@ -55,6 +55,19 @@ function shared(a: View['edges'][number], b: View['edges'][number]): number {
   return parts(a).flatMap((s) => parts(b).map((t) => (s.down === t.down && Math.abs(s.at - t.at) <= 2 ? Math.max(0, Math.min(s.hi, t.hi) - Math.max(s.lo, t.lo)) : 0))).reduce((x, y) => x + y, 0);
 }
 
+/** How often two lines cross. */
+function crossings(a: View['edges'][number], b: View['edges'][number]): number {
+  let n = 0;
+  for (const [e, f] of [[a, b], [b, a]] as const)
+    for (let i = 1; i < e.points.length; i++) for (let k = 1; k < f.points.length; k++) {
+      const [p, q, r, s] = [e.points[i - 1]!, e.points[i]!, f.points[k - 1]!, f.points[k]!];
+      if (p.x === q.x && r.y === s.y && Math.min(r.x, s.x) < p.x && p.x < Math.max(r.x, s.x) && Math.min(p.y, q.y) < r.y && r.y < Math.max(p.y, q.y)) n++;
+    }
+  return n;
+}
+/** Every pair of lines that cross or run on top of each other. */
+const tangles = (v: View) => v.edges.flatMap((a, i) => v.edges.slice(i + 1).filter((b) => crossings(a, b) || shared(a, b)).map((b) => `${a.id} / ${b.id}`));
+
 /** Every line starts and ends on the border of its step. */
 function expectAttached(v: View) {
   for (const e of v.edges) {
@@ -226,6 +239,81 @@ listeners.pass -> team.train "no"
     const { sidecar } = await lay(text(RATES[0]!, PASSES[0]!).replace('listeners.pass -> team.train "no"\n', ''));
     const v = (await lay(text(RATES[0]!, PASSES[0]!), sidecar)).views[0]!;
     expect(shared(v.edges.find((e) => e.source === 'listeners.rate')!, v.edges.find((e) => e.label === 'no')!)).toBe(0);
+  });
+});
+
+describe('a choice between several options', () => {
+  const OPTIONS = ['card', 'cash', 'transfer', 'voucher', 'points'];
+  const text = (n: number, after: boolean, order = OPTIONS.slice(0, n)) => `page: flowchart
+buyer = lane "Buyer" {
+  start = oval "Order ready"
+  how = diamond "How do they pay?"
+}
+shop = lane "Shop" {
+${OPTIONS.slice(0, n).map((o) => `  ${o} = rounded "Take the ${o}"`).join('\n')}
+${after ? '  receipt = rounded "Print the receipt"\n' : ''}}
+buyer.start -> buyer.how
+${order.map((o) => `buyer.how -> shop.${o} "${o}"`).join('\n')}
+${after ? order.map((o) => `shop.${o} -> shop.receipt`).join('\n') : ''}
+`;
+
+  it.each([2, 3, 4, 5])('%i options: no line crosses another or runs over it', async (n) => {
+    const v = (await lay(text(n, false))).views[0]!;
+    expect(tangles(v)).toEqual([]);
+    expectAttached(v);
+  });
+
+  it('each leaves from a place of its own', async () => {
+    const v = (await lay(text(5, true))).views[0]!;
+    const from = v.edges.filter((e) => e.source === 'buyer.how').map((e) => e.points[0]!);
+    for (const [i, p] of from.entries()) for (const q of from.slice(i + 1)) expect(Math.abs(p.x - q.x) + Math.abs(p.y - q.y)).toBeGreaterThan(8);
+  });
+
+  it('a single way out still leaves from the middle of a side', async () => {
+    const v = (await lay(ORDER)).views[0]!;
+    for (const e of v.edges) {
+      const [n, p] = [mid(v, e.source), e.points[0]!];
+      expect(Math.min(Math.abs(p.x - n.x), Math.abs(p.y - n.y)), e.id).toBeLessThanOrEqual(1);
+    }
+  });
+
+  // Either side is as good for the answer, so the line into the question comes from both in turn.
+  it.each(['left', 'right'])('an answer that skips a step leaves the straight line from the %s into the question alone', async (side) => {
+    const kernel = 'kernel = lane "Kernel" {\n  drivers = rounded "Start drivers and the core app"\n}\n';
+    const core = `core = lane "Core app" {
+  images = diamond "Bootloader or Bluetooth image outdated?"
+  update = rounded "Install the carried images"
+  main = rounded "Run and unlock with the PIN"
+}
+`;
+    const v = (await lay(`page: flowchart
+${side === 'left' ? kernel + core : core + kernel}kernel.drivers -> core.images
+core.images -> core.update "yes"
+core.images -> core.main "no"
+core.update -> core.main
+`)).views[0]!;
+    expect(v.edges.find((e) => e.source === 'kernel.drivers')!.points).toHaveLength(2);
+    expect(tangles(v)).toEqual([]);
+  });
+
+  it('an answer that goes back does not cross the other one', async () => {
+    const v = (await lay(`page: flowchart
+team = lane "Team" {
+  train = rounded "Train and keep several versions"
+  samples = rounded "Convert the test recordings"
+  publish = rounded "Publish with the best settings"
+}
+listeners = lane "Listeners" {
+  rate = rounded "Rate the samples blind"
+  pass = diamond "Dialect kept and voice natural?"
+}
+team.train -> team.samples
+team.samples -> listeners.rate
+listeners.rate -> listeners.pass
+listeners.pass -> team.publish "yes"
+listeners.pass -> team.train "no"
+`)).views[0]!;
+    expect(tangles(v)).toEqual([]);
   });
 });
 
