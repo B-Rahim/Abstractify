@@ -25,6 +25,7 @@ import { IconPalette } from './IconPalette';
 import { exportHtml, imageUrl, uploadImage } from './api';
 import { ExportHtmlDialog } from './ExportHtml';
 import { useSaving } from './saving';
+import { PanelButtons, panelItems, panelKey, useSidePanels, type SidePanels } from './SidePanels';
 import { LookButtons } from './LookButtons';
 import { Logo, MenuBar, type Menu } from './MenuBar';
 import { useProjectMenu } from './projects';
@@ -90,8 +91,7 @@ export function App({ ws }: { ws: Workspace }) {
   const [menu, setMenu] = useState<{ target: ContextTarget; screen: { x: number; y: number } }>();
   /** The line whose label is being typed (a new message at once, ADR-0027), and the text that started with. */
   const [labeling, setLabeling] = useState<{ id: string; text?: string }>();
-  /** In a narrow window: the side panel shown over the canvas. */
-  const [side, setSide] = useState<'shapes' | 'properties'>();
+  const sidePanels = useSidePanels();
   /** A request to open a new row in a class box (menu, Ctrl+Enter, the bar under a selected class). */
   const [addRow, setAddRow] = useState<{ node: string; part: 'fields' | 'methods'; seq: number }>();
   const requestRow = useCallback((node: string, part: 'fields' | 'methods') => setAddRow((r) => ({ node, part, seq: (r?.seq ?? 0) + 1 })), []);
@@ -1073,6 +1073,12 @@ export function App({ ws }: { ws: Workspace }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
+      const side = panelKey(e);
+      if (side) {
+        e.preventDefault();
+        sidePanels.toggle(side);
+        return;
+      }
       // The DSL panel's text editor handles its own keys (its Undo is this one too).
       if (target?.closest?.('.dsl-editor')) return;
       const typing = target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA' || target?.tagName === 'SELECT';
@@ -1186,7 +1192,7 @@ export function App({ ws }: { ws: Workspace }) {
     };
     addEventListener('keydown', onKey);
     return () => removeEventListener('keydown', onKey);
-  }, [current, select, up, open, nodeOf, elementOf, requestRow, view, picker, selectedEdge, selectedArrow, editing, remove, travel, menu, reorder, selectAll, editableSelection, selection, renaming, ws, file, duplicate]);
+  }, [current, select, up, open, nodeOf, elementOf, requestRow, view, picker, selectedEdge, selectedArrow, editing, remove, travel, menu, reorder, selectAll, editableSelection, selection, renaming, ws, file, duplicate, sidePanels.toggle]);
 
   /** The right-click menu's items, for what was clicked (draw.io's menu, trimmed to what the editor can do). */
   const menuItems = useMemo((): MenuItem[] => {
@@ -1542,6 +1548,7 @@ export function App({ ws }: { ws: Workspace }) {
         { label: 'Actual size (100 %)', run: () => canvas.current?.actualSize() },
         { label: 'Fit', shortcut: 'Ctrl+Shift+H', run: () => canvas.current?.fit() },
         'separator',
+        ...panelItems(sidePanels),
         { label: 'DSL text', shortcut: 'Ctrl+J', checked: panel === 'dsl', run: () => setPanel((t) => (t === 'dsl' ? undefined : 'dsl')) },
         { label: 'Problems', checked: panel === 'problems', run: () => setPanel((t) => (t === 'problems' ? undefined : 'problems')) },
         'separator',
@@ -1611,10 +1618,11 @@ export function App({ ws }: { ws: Workspace }) {
         <div className="bar-right">
           <LookButtons dark={dark} onDark={() => chooseTheme(dark ? 'light' : 'dark')} sheet={sheet} onSheet={toggleSheet} />
           <Search bundle={bundle} file={current.file} inputRef={searchRef} onPick={(path) => reveal(path)} />
+          <PanelButtons {...sidePanels} />
         </div>
       </header>
 
-      <div className={`workbench${side ? ` with-${side}` : ''}`}>
+      <div className={sidePanels.className}>
         <aside className="explorer" aria-label="Explorer">
           {/* Its own library per kind of page, so one starts at its top with its own folding. */}
           <Library key={`${current.file}|${shapesFor}`} file={current.file} disabled={!editable} choices={choices} page={shapesFor} />
@@ -1661,8 +1669,8 @@ export function App({ ws }: { ws: Workspace }) {
                 return { label: el.label, icon: <TreeIcon el={el} />, ...(deeper ? { note: `${deeper} inside` } : {}), run: () => go({ file, view }, undefined, to) };
               })
             }
-            side={side}
-            onSide={(s) => setSide((x) => (x === s ? undefined : s))}
+            open={sidePanels.open}
+            onSide={sidePanels.toggle}
           />
           <main className="stage">
             {ws.configError && (
@@ -2280,7 +2288,7 @@ const ARRANGE_TOOLS: { how: Arrange; title: string; d: string; needs?: number }[
  * Where you are: one level up, then the levels down to the open one, marked as the page tabs mark theirs.
  * After it, a short block with a double arrow opens the menu of blocks to go into; it is left out when there are none.
  */
-function LevelRow({ names, onOpen, onUp, inside, side, onSide }: { names: string[]; onOpen: (level: number) => void; onUp: () => void; /** The menu of the double arrow. */ inside: () => MenuItem[]; side: 'shapes' | 'properties' | undefined; onSide: (side: 'shapes' | 'properties') => void }) {
+function LevelRow({ names, onOpen, onUp, inside, open, onSide }: { names: string[]; onOpen: (level: number) => void; onUp: () => void; /** The menu of the double arrow. */ inside: () => MenuItem[]; open: SidePanels['open']; onSide: SidePanels['toggle'] }) {
   const last = names.length - 1;
   const next = useRef<HTMLButtonElement>(null);
   const [menu, setMenu] = useState<{ x: number; y: number }>();
@@ -2299,7 +2307,7 @@ function LevelRow({ names, onOpen, onUp, inside, side, onSide }: { names: string
   return (
     <nav className="level-row" aria-label="Levels">
       {/* Shown only where the window is too narrow for the side panels. */}
-      <button type="button" className={`side-toggle${side === 'shapes' ? ' on' : ''}`} aria-pressed={side === 'shapes'} onClick={() => onSide('shapes')}>Shapes</button>
+      <button type="button" className={`side-toggle${open.left ? ' on' : ''}`} aria-pressed={open.left} onClick={() => onSide('left')}>Shapes</button>
       <button type="button" className="level-up" title={last > 0 ? 'Up one level (Backspace)' : 'You are at the top level'} aria-label="Up one level" disabled={last < 1} onClick={onUp}>
         <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
           <path d="M8 13V3.5M4 7.5l4-4 4 4" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
@@ -2326,7 +2334,7 @@ function LevelRow({ names, onOpen, onUp, inside, side, onSide }: { names: string
         </>
       )}
       {menu && items.length > 0 && <ContextMenu label={into} items={items} screen={menu} onClose={closeMenu} keepOpenIn={next} />}
-      <button type="button" className={`side-toggle end${side === 'properties' ? ' on' : ''}`} aria-pressed={side === 'properties'} onClick={() => onSide('properties')}>Properties</button>
+      <button type="button" className={`side-toggle end${open.right ? ' on' : ''}`} aria-pressed={open.right} onClick={() => onSide('right')}>Properties</button>
     </nav>
   );
 }
