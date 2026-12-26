@@ -16,6 +16,16 @@ export function textWidth(text: string, small = false): number {
   return Math.ceil(w);
 }
 
+/**
+ * Width of an outside part's name as drawn (semibold, 12px), by the letters'
+ * real widths: its box has no other room, and a name too wide is cut off.
+ */
+export function stubTextWidth(text: string): number {
+  let w = 0;
+  for (const ch of text) w += /[mwMW@%]/.test(ch) ? 11 : /[A-Z0-9#&]/.test(ch) ? 8.2 : ch === ' ' || /[iljtfr.,:;'|!()]/.test(ch) ? 4.4 : 7;
+  return Math.ceil(w) + 2;
+}
+
 /** Height of a label line as drawn: 13px at 1.2. */
 const LINE = 16;
 /** The lines written in a label (`\n`), before any wrapping. */

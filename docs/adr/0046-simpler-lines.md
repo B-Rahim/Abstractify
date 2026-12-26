@@ -22,3 +22,11 @@ On a project of 22 pages: 1113 corners became 918, 88 small steps became 22, and
 
 - **Another way for ELK to place boxes** (`bk.fixedAlignment: NONE`). It leaves fewer steps, but moves the boxes. It can be added later.
 - **Our own router for every line.** It does not know where ELK kept room for labels and other lines.
+
+## Unrelated lines on top of each other (2026-12-26)
+
+A line may run along others no more than it did before. Lines that leave the same port run along each other from there, and that was counted too: a line that left such a bundle could pay with it for a stretch right over a line it had nothing to do with, and the two looked like one. Lines that meet at an end and unrelated ones are now counted apart, and neither may grow.
+
+## Names of outside parts (2026-12-26)
+
+The box of a part outside the open level was measured with narrower letters than the viewer draws, so names ended in "…". It is now measured by the letters' real widths. A page stored earlier gets the wider boxes once, when it is next opened (`simpler: 4`); only these boxes and the lines to them change, unless one needs room.

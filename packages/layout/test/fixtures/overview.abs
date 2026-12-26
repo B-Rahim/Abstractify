@@ -1,0 +1,353 @@
+title: "Abstractify"
+
+user = person "User" { description: "Draws, reads and shares diagrams." }
+
+agent = icon "AI agent" {
+  icon: "robot"
+  description: "Writes the text of the diagrams and checks it. The guide for it: packages/cli/guide.md, printed by abstract guide."
+}
+
+files = container "Project folder" {
+  description: "One folder per project. Its text is the source of truth (ADR-0001)."
+  collapsed: true
+
+  abs = document "Diagrams (.abs)" {
+    description: "One file per page. Modules and kinds can be in any of them."
+  }
+
+  layouts = document "Layouts (.layout.json)" {
+    description: "Where everything is on each page, next to its .abs file. Written by the editor and by export."
+  }
+
+  yml = document "abstractify.yml" {
+    description: "The project's name, main page and enabled libraries."
+  }
+
+  images = icon "images/" { icon: "folder", description: "Pictures the diagrams show." }
+}
+
+html = document "Exported HTML page" {
+  description: "One file that works alone: the viewer with the drawn pages and pictures inside. With --include-project it also holds the project itself, to open it again (ADR-0037)."
+}
+
+home = document "Program's own files" {
+  description: "recent.json, the projects opened lately, and running.json, the port of the Abstractify already started. In the user's application data folder."
+}
+
+program = container "Command line program" {
+  description: "The abstract command. It also serves the editor to the browser. packages/cli/"
+  tech: "Node.js"
+  collapsed: true
+
+  entry = rectangle "Commands" {
+    description: "edit, start, view, check, fmt, export, serve and guide. src/index.ts"
+    tech: "commander"
+  }
+
+  open = rectangle "Open and start" {
+    description: "Finds a free port from 4100, uses an Abstractify already running, and writes the page of abstract view. src/open.ts"
+  }
+
+  window = rectangle "Window opener" {
+    description: "Opens a window of its own in the default browser if it can, else Edge or Chrome, else a normal tab. src/app-window.ts"
+  }
+
+  server = rectangle "Local server" {
+    description: "HTTP on this computer only. It checks host, origin and a token, and stores text: it does not edit it. src/serve.ts"
+  }
+
+  workspace = rectangle "Project files" {
+    description: "Reads, writes and watches one project folder. A write against an old version is refused. src/workspace.ts"
+  }
+
+  projects = rectangle "Projects" {
+    description: "Recent projects, a new project, a project taken out of an HTML page. src/projects.ts"
+  }
+
+  work = rectangle "Check, format, export" {
+    description: "fmt rewrites the .abs files. export writes the layouts, and the drawn pages into the viewer page. src/commands.ts"
+  }
+
+  embed = rectangle "Project inside the page" { description: "src/embed.ts" }
+
+  assets = rectangle "Built-in files" {
+    description: "The built editor, the viewer page and the guide: from the packages, or from inside the standalone executable. src/assets.ts"
+  }
+
+  dialogs = rectangle "System windows" {
+    description: "The system's folder window and file manager. src/choose-folder.ts, src/show-folder.ts"
+  }
+
+  entry -> open "edit, start, view"
+  entry -> work "check, fmt, export"
+  entry -> server "serve"
+  open -> server "starts"
+  open -> window "address to open"
+  open -> projects "folder, recent list"
+  open -> work "page to view"
+  server -> workspace "read, write, watch"
+  server -> projects "open, create"
+  server -> work "preview, export"
+  server -> assets "editor's files"
+  server -> dialogs "choose, show folder"
+  work -> embed "project to include"
+  work -> assets "viewer page"
+}
+
+editor = container "Editor" {
+  description: "Runs in the browser. It builds, edits and lays out the project there; the server only stores the text (ADR-0022). packages/editor/"
+  tech: "React"
+  collapsed: true
+
+  main = rectangle "Frame" {
+    description: "Shows the start window, an empty project, or the editor. src/main.tsx"
+  }
+
+  app = rectangle "Editor screen" {
+    description: "Menus, shapes, canvas and shortcuts. Turns what the user does into edits. src/App.tsx"
+  }
+
+  pages = rectangle "Pages" {
+    description: "The pages of the project and the New page window. src/Pages.tsx"
+  }
+
+  properties = rectangle "Properties" {
+    description: "What is selected, and its settings. src/PropertiesPanel.tsx"
+  }
+
+  text = rectangle "Text panel" {
+    description: "The text of a page, with its problems marked. src/BottomPanel.tsx, src/DslEditor.tsx"
+    tech: "Monaco"
+  }
+
+  projects = rectangle "Project windows" {
+    description: "Open, New project and Export. src/projects.tsx"
+  }
+
+  shared = rectangle "HTML page reader" {
+    description: "Takes the project out of an exported page. src/shared.ts"
+  }
+
+  workspace = rectangle "Workspace" {
+    description: "Loads the project, keeps the working copy and hands it to the screen. src/workspace.ts"
+  }
+
+  model = rectangle "Working copy" {
+    description: "The texts and layouts being edited, one undo history for both, and the queue of saves. src/model.ts"
+  }
+
+  merge = rectangle "Text merge" {
+    description: "Carries undo steps over a change made by someone else. src/merge.ts"
+  }
+
+  api = rectangle "Server calls" { description: "src/api.ts" }
+
+  main -> projects "start window"
+  main -> workspace "load"
+  main -> app "project"
+  app -> pages "list of pages"
+  app -> properties "selection"
+  app -> text "text, problems"
+  app -> projects "File menu"
+  app -> workspace "edits, moves"
+  projects -> shared "HTML file"
+  projects -> api "open, create"
+  workspace -> model "edits, outside changes"
+  workspace -> api "load, follow changes"
+  model -> merge "two changes"
+  model -> api "save"
+}
+
+viewer = container "Viewer" {
+  description: "Draws the pages, in the exported page and on the editor's canvas. packages/viewer/"
+  tech: "React"
+  collapsed: true
+
+  start = rectangle "Start" { description: "src/main.tsx" }
+
+  data = rectangle "Page data" {
+    description: "Reads the drawn pages out of the HTML page, and the place from its address. src/data.ts"
+  }
+
+  app = rectangle "Reading screen" { description: "Levels, peek, search and details. src/App.tsx" }
+
+  menus = rectangle "Page menus" {
+    description: "The pages by kind. src/PageMenus.tsx, src/pages.ts"
+  }
+
+  present = rectangle "Presentation" {
+    description: "Shows a page step by step. src/Present.tsx, src/steps.ts"
+  }
+
+  canvas = rectangle "Canvas" {
+    description: "Boxes, lines, selection and dragging. The editor turns its editing on. src/Canvas.tsx"
+    tech: "React Flow"
+  }
+
+  looks = rectangle "Shapes and icons" {
+    description: "src/shapes.tsx, src/icons.tsx, src/class-look.ts, src/shape-look.ts"
+  }
+
+  snap = rectangle "Snapping" {
+    description: "Straight lines, guides, even spacing and the grid while dragging. src/snap.ts"
+  }
+
+  picture = rectangle "Picture export" { description: "src/picture.ts" }
+
+  start -> data "load"
+  start -> app "drawn pages"
+  app -> menus "pages"
+  app -> present "page"
+  app -> canvas "level to draw"
+  present -> canvas "step to show"
+  canvas -> looks "shape, icon"
+  canvas -> snap "box being dragged"
+  canvas -> picture "level to save"
+}
+
+layout = container "Layout" {
+  description: "Decides where every box and line goes. Runs in the program and in the browser. packages/layout/"
+  collapsed: true
+
+  bundle = rectangle "Whole project" {
+    description: "Lays out every page and gathers what the viewer needs: boxes, lines, colours, details. src/bundle.ts"
+  }
+
+  page = rectangle "One page" {
+    description: "For each level: keep the stored drawing, fit it to a changed text, or draw it afresh. src/index.ts"
+  }
+
+  views = rectangle "Levels" {
+    description: "What a level shows: open frames, closed blocks with ports, and what lies outside. src/views.ts"
+  }
+
+  sequence = rectangle "Sequences" {
+    description: "Laid out by time, from the text, every time. src/sequence.ts"
+  }
+
+  fresh = rectangle "Fresh drawing" {
+    description: "Tries it downwards and to the right, and keeps the one that shows larger. src/elk.ts"
+    tech: "elkjs"
+  }
+
+  lanes = rectangle "Lanes" {
+    description: "A flowchart's steps in rows, in a column per lane. src/lanes.ts"
+  }
+
+  keep = rectangle "Keep places" {
+    description: "Fits a drawing to a changed text and leaves what was there in place. src/reconcile.ts"
+  }
+
+  folds = rectangle "Open and close" {
+    description: "Makes room when a container is opened in place, and takes it back. src/fold.ts"
+  }
+
+  route = rectangle "Line router" {
+    description: "Right-angled lines around the boxes. src/route.ts"
+  }
+
+  simpler = rectangle "Simpler lines" {
+    description: "Fewer corners, labels on their lines, no line through a frame's name. src/simpler.ts"
+  }
+
+  measure = rectangle "Sizes" {
+    description: "How large a box is for its text. src/measure.ts, src/measure-view.ts"
+  }
+
+  hand = rectangle "Hand edits" {
+    description: "Move, resize, attach and bend; what was moved is pinned. src/edit.ts"
+  }
+
+  follow = rectangle "Follow the text" {
+    description: "Finds what was renamed or moved in the text, so it keeps its place. src/follow.ts"
+  }
+
+  bundle -> page "diagram, stored layout"
+  page -> views "level"
+  page -> sequence "sequence"
+  page -> fresh "new level"
+  page -> keep "changed level"
+  page -> folds "opened, closed"
+  page -> simpler "older drawing"
+  fresh <-> lanes "lanes, frames in them"
+  fresh -> simpler "lines"
+  fresh -> measure "text"
+  sequence -> measure "text"
+  keep -> route "lines to draw"
+  hand -> keep "lines to redraw"
+  follow -> hand "new ids"
+}
+
+core = container "Core" {
+  description: "The language: reads, checks, formats and edits the text. Runs in the program and in the browser. packages/core/"
+  collapsed: true
+
+  grammar = document "Grammar" {
+    description: "Syntax only. The parser is generated from it."
+    tech: "Langium"
+  }
+
+  parse = rectangle "Parser" {
+    description: "Text to syntax tree; reports syntax errors. src/parse.ts"
+  }
+
+  build = rectangle "Project builder" {
+    description: "Syntax trees to one checked project: kinds, modules, references, warnings. src/build.ts"
+  }
+
+  kinds = rectangle "Kinds" {
+    description: "The shapes, attributes and style keys the language knows. src/kinds.ts"
+  }
+
+  problems = rectangle "Problems" {
+    description: "Messages with their place, and did you mean. src/diagnostics.ts"
+  }
+
+  format = rectangle "Formatter" { description: "The one standard form of a file. src/format.ts" }
+
+  edit = rectangle "Text edits" {
+    description: "A change made on the canvas, written into the text and checked. src/edit.ts"
+  }
+
+  ports = rectangle "Lines into modules" {
+    description: "Leads a line to a part inside a module through its port. src/through-ports.ts"
+  }
+
+  node = rectangle "Folder reader" {
+    description: "Reads a project from disk. The only part that needs Node.js. src/node.ts"
+    tech: "yaml"
+  }
+
+  grammar -> parse "generated parser"
+  node -> build "files, settings"
+  build -> parse "text"
+  build -> kinds "kind"
+  build -> problems "what is wrong"
+  parse -> problems "syntax error"
+  format -> parse "text"
+  edit -> format "text to print"
+  edit -> build "before, after"
+  ports -> build "project"
+}
+
+user -> program.entry "opens"
+user -> editor.app "draws, types"
+user -> html "reads"
+agent -> files.abs "writes"
+agent -> program.entry "check, fmt"
+program.workspace <-> files "text, layouts, pictures"
+program.work -> files.layouts "layouts"
+core.node -> files.abs "reads"
+program.projects -> home "recent projects"
+program.server <-> editor.api "files, changes" { type: "HTTP, server-sent events" }
+program.work -> core.node "load"
+program.work -> layout.bundle "lay out"
+program.assets -> viewer "built page"
+program.work -> html "writes"
+editor.model -> core.edit "canvas edits"
+editor.model -> core.build "texts"
+editor.model -> layout.bundle "lay out"
+editor.model -> layout.follow "changed text"
+editor.model -> core.ports "line into a module"
+editor.model -> layout.hand "moves"
+editor.app -> viewer.canvas "page to draw"

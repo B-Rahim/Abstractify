@@ -26,3 +26,29 @@ describe('long labels', () => {
     expect([n.width, n.height]).toEqual([120, 54]);
   });
 });
+
+describe('names of parts outside a level', () => {
+  // As the viewer draws them (600 12px), measured in a browser.
+  it.each([['Viewer', 38], ['Working copy', 80], ['Commands', 61.5], ['commander', 65.4], ['Command line program', 129.9], ['MMMM gateway', 93.2]])('%s fits in its box', async (label, drawn) => {
+    const p = buildProject({ name: 't', root: 'main.abs', files: [{ file: 'main.abs', text: `o = rectangle "${label}"\nc = container "C" { a = rectangle "A" }\no -> c.a\n` }] });
+    const stub = (await layoutDiagram(p.diagrams[0]!)).views.find((v) => v.id === 'c')!.nodes.find((n) => n.role === 'stub')!;
+    expect(stub.width - 27).toBeGreaterThanOrEqual(drawn); // 12 px of room and the border on each side
+    expect(stub.width - 27).toBeLessThan(drawn * 1.15 + 6);
+  });
+
+  it('a page stored with narrower ones gets them wide enough once, and nothing else moves', async () => {
+    const d = buildProject({ name: 't', root: 'main.abs', files: [{ file: 'main.abs', text: 'o = rectangle "Command line program"\nc = container "C" { a = rectangle "A" }\no -> c.a\n' }] }).diagrams[0]!;
+    const now = (await layoutDiagram(d)).sidecar;
+    const stored = structuredClone(now);
+    const c = stored.views.c!;
+    c.simpler = 3;
+    const stub = c.view.nodes.find((n) => n.role === 'stub')!;
+    stub.width -= 30;
+    const next = await layoutDiagram(d, stored);
+    const v = next.views.find((x) => x.id === 'c')!;
+    expect(v.nodes.find((n) => n.role === 'stub')!.width).toBe(stub.width + 30);
+    expect(v.nodes.filter((n) => n.role !== 'stub')).toEqual(c.view.nodes.filter((n) => n.role !== 'stub'));
+    expect(next.sidecar.views.c!.simpler).toBe(4);
+    expect((await layoutDiagram(d, next.sidecar)).sidecar).toEqual(next.sidecar);
+  });
+});

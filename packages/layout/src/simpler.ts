@@ -264,6 +264,10 @@ function redraw(view: View, round: ReadonlySet<string>, what: 'corners' | 'title
     // ELK's own first or last stretch may be shorter: then no shorter than that.
     const endings = [span(p[0]!, p[1]!), span(p[last - 1]!, p[last]!)].map((n) => (what === 'titles' ? Math.min(END, n) : END));
     const now = against(segs[i]!, lines);
+    // Lines that meet this one at a port run beside it from there. Leaving them must not pay for a stretch over an unrelated line.
+    const meets = (o: ViewEdge) => [o.points[0], o.points[o.points.length - 1]].some((r) => r && (span(r, p[0]!) === 0 || span(r, p[last]!) === 0));
+    const strangers = segs.flatMap((s, k) => (k === i || meets(edges[k]!) ? [] : s));
+    const overOthers = against(segs[i]!, strangers).along;
     const cost = (q: Point[], crossings: number) => (q.length - 2) * COST.corner + stepsIn(q) * COST.step + crossings * COST.crossing + lengthOf(q) * COST.length;
     // Past a name the line may take more corners, or cross one line more; past all it runs through is best, past some is better than none.
     let left = through.length;
@@ -289,7 +293,7 @@ function redraw(view: View, round: ReadonlySet<string>, what: 'corners' | 'title
       if (path.some((s, k) => obstacles.some((o) => near(s, o, CLEAR)) || labels.some((o) => near(s, o, 2)) || (k > 0 && k < path.length - 1 && ends.some((o) => near(s, o, CLEAR))))) continue;
       if (path.some(([sx, sy, tx]) => [...outside].some((f) => (sx === tx ? Math.min(Math.abs(sx - f.x), Math.abs(sx - f.x - f.width)) : Math.min(Math.abs(sy - f.y), Math.abs(sy - f.y - f.height))) < CLEAR))) continue;
       const then = against(path, lines);
-      if (then.crossings > now.crossings + (what === 'titles' ? 1 : 0) || then.along > now.along + 1) continue;
+      if (then.crossings > now.crossings + (what === 'titles' ? 1 : 0) || then.along > now.along + 1 || against(path, strangers).along > overOthers + 1) continue;
       const total = cost(q, then.crossings) + moved;
       if (total >= least && still === left) continue;
       const labelBox = e.labelBox && labelOn(q, e.labelBox, labels, shapes, lines);
