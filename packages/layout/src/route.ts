@@ -53,8 +53,8 @@ export interface RouteOptions {
   /** Distance between parallel segments of different routes. */
   spacing?: number;
   /**
-   * A flowchart's lines (ADR-0041): from and to the middles of sides only, each
-   * side for one line as far as possible, and apart only from lines they would run over.
+   * A flowchart's lines (ADR-0041): from and to the middles of sides, beside
+   * the middle where that is taken, crossing and running over as few others as possible.
    */
   flow?: boolean;
   /** Routes already drawn, which new routes prefer not to share lines with. */
@@ -66,26 +66,42 @@ const SIDES: Side[] = ['left', 'right', 'top', 'bottom'];
 
 /** Routes edges one after the other; later ones avoid the segments earlier ones use. */
 export function routeEdges(requests: RouteRequest[], options: RouteOptions = {}): Map<string, Point[]> {
+  const out = options.flow ? routeFlow(requests, options) : routeApart(requests, options);
+  // Each route may only be nudged into space that was free for it.
+  const boxes = new Map(requests.map((r) => [r.id, [...r.obstacles, ...(r.source.inward || r.source.point ? [] : [r.source.rect]), ...(r.target.inward || r.target.point ? [] : [r.target.rect])]]));
+  nudge(out, boxes, options.spacing ?? 6, new Map(requests.map((r) => [r.id, r.line ?? r.id])));
+  return out;
+}
+
+/** Lines that keep off the grid lines others are on. */
+function routeApart(requests: RouteRequest[], options: RouteOptions): Map<string, Point[]> {
   const used = new Map<string, number>();
-  const drawn: Drawn | undefined = options.flow ? { segs: [], ends: [] } : undefined;
-  const draw = (pts: Point[]) => drawn && addDrawn(drawn, pts);
-  options.existing?.forEach(draw);
   const out = new Map<string, Point[]>();
   for (const pts of options.existing ?? []) for (let i = 1; i < pts.length; i++) used.set(segKey(pts[i - 1]!, pts[i]!), (used.get(segKey(pts[i - 1]!, pts[i]!)) ?? 0) + 1);
   // The parts of one connection don't avoid each other: they count as taken once all are drawn.
   let own: Point[][] = [];
   requests.forEach((r, i) => {
-    const pts = routeOne(r, options, used, drawn);
-    draw(pts);
+    const pts = routeOne(r, options, used);
     out.set(r.id, pts);
     own.push(pts);
     if (r.line !== undefined && requests[i + 1]?.line === r.line) return;
     for (const p of own) for (let k = 1; k < p.length; k++) used.set(segKey(p[k - 1]!, p[k]!), (used.get(segKey(p[k - 1]!, p[k]!)) ?? 0) + 1);
     own = [];
   });
-  // Each route may only be nudged into space that was free for it.
-  const boxes = new Map(requests.map((r) => [r.id, [...r.obstacles, ...(r.source.inward || r.source.point ? [] : [r.source.rect]), ...(r.target.inward || r.target.point ? [] : [r.target.rect])]]));
-  nudge(out, boxes, options.spacing ?? 6, new Map(requests.map((r) => [r.id, r.line ?? r.id])));
+  return out;
+}
+
+/**
+ * A flowchart's lines. Each is led around those drawn before it, which could
+ * not know of it. So the ones in each other's way are then drawn once more,
+ * now that all the others are there. (More rounds find next to nothing.)
+ */
+function routeFlow(requests: RouteRequest[], options: RouteOptions): Map<string, Point[]> {
+  const out = new Map<string, Point[]>();
+  const others = (id: string) => [...(options.existing ?? []), ...[...out].flatMap(([o, pts]) => (o === id ? [] : [pts]))];
+  const route = (r: RouteRequest) => out.set(r.id, routeOne(r, options, new Map(), drawnFrom(others(r.id))));
+  requests.forEach(route);
+  for (const r of requests) if (inTheWay(out.get(r.id)!, others(r.id))) route(r);
   return out;
 }
 
@@ -157,25 +173,66 @@ function shift(routes: Map<string, Point[]>, boxes: Map<string, Rect[]>, sg: { i
  */
 const SAME = 1;
 
-/** What a flowchart's next line keeps clear of: the stretches drawn so far, and the points lines leave from and arrive at. */
+/** What a flowchart's line keeps clear of: the stretches of the others, and the points they leave from and arrive at. */
 interface Drawn {
-  segs: { upright: boolean; at: number; lo: number; hi: number }[];
+  segs: Seg[];
   ends: { at: Point; way: 'out' | 'in' }[];
 }
-function addDrawn(d: Drawn, pts: Point[]): void {
-  for (let i = 1; i < pts.length; i++) {
-    const [a, b] = [pts[i - 1]!, pts[i]!];
-    const upright = a.x === b.x;
-    d.segs.push(upright ? { upright, at: a.x, lo: Math.min(a.y, b.y), hi: Math.max(a.y, b.y) } : { upright, at: a.y, lo: Math.min(a.x, b.x), hi: Math.max(a.x, b.x) });
-  }
-  if (pts.length > 1) d.ends.push({ at: pts[0]!, way: 'out' }, { at: pts[pts.length - 1]!, way: 'in' });
+/** A straight stretch: at `at`, from `lo` to `hi`. */
+interface Seg {
+  upright: boolean;
+  at: number;
+  lo: number;
+  hi: number;
+}
+const segsOf = (pts: Point[]): Seg[] =>
+  pts.slice(1).map((b, i) => {
+    const a = pts[i]!;
+    return a.x === b.x ? { upright: true, at: a.x, lo: Math.min(a.y, b.y), hi: Math.max(a.y, b.y) } : { upright: false, at: a.y, lo: Math.min(a.x, b.x), hi: Math.max(a.x, b.x) };
+  });
+const drawnFrom = (lines: Point[][]): Drawn => ({
+  segs: lines.flatMap(segsOf),
+  ends: lines.filter((l) => l.length > 1).flatMap((l) => [{ at: l[0]!, way: 'out' as const }, { at: l[l.length - 1]!, way: 'in' as const }]),
+});
+/** Whether a line crosses one of the others, or runs over it. */
+function inTheWay(line: Point[], others: Point[][]): boolean {
+  const theirs = others.flatMap(segsOf);
+  return segsOf(line).some((s) =>
+    theirs.some((o) => (s.upright === o.upright ? Math.abs(s.at - o.at) <= SAME && Math.min(s.hi, o.hi) > Math.max(s.lo, o.lo) : o.lo < s.at && s.at < o.hi && s.lo < o.at && o.at < s.hi)),
+  );
 }
 /** The stretches a line along x (or y, when not upright) = `at` would run over. */
 const drawnAlong = (d: Drawn, upright: boolean, at: number) => d.segs.filter((s) => s.upright === upright && Math.abs(s.at - at) <= SAME);
-/** What it costs to share a side's middle: two arriving lines may meet there, an answer never leaves where another line is. */
-function endCost(d: Drawn | undefined, p: Point, way: 'out' | 'in'): number {
-  let cost = 0;
-  for (const e of d?.ends ?? []) if (Math.abs(e.at.x - p.x) <= SAME && Math.abs(e.at.y - p.y) <= SAME) cost += way === 'in' && e.way === 'in' ? 60 : 400;
+/** Crossing a line costs as much as a detour of this many pixels. */
+const CROSSING = 300;
+/**
+ * Getting onto a line costs more than crossing it, however short the stretch:
+ * two lines on top of each other look like one, and a line that turns onto
+ * another and off again on its far side has crossed it too.
+ */
+const ONTO = 600;
+/** And each pixel along it. */
+const ALONG = 3;
+/** Leaving or arriving beside the middle of a side: better than sharing the middle with a line that goes the other way, worse than a free side near by. */
+const BESIDE = 120;
+/**
+ * What it costs to attach at a point, with the short stretch from there to the
+ * grid. Two arriving lines may meet; an answer never leaves where another line is.
+ */
+function endCost(d: Drawn, s: Start, way: 'out' | 'in'): number {
+  const near = (p: Point) => Math.abs(p.x - s.at.x) <= SAME && Math.abs(p.y - s.at.y) <= SAME;
+  let cost = s.beside ? BESIDE : 0;
+  for (const e of d.ends) if (near(e.at)) cost += way === 'in' && e.way === 'in' ? 60 : 400;
+  const [stub] = segsOf([s.at, s.stub]);
+  for (const o of d.segs) {
+    if (o.upright !== stub!.upright) {
+      if (o.at > stub!.lo && o.at < stub!.hi && stub!.at > o.lo && stub!.at < o.hi) cost += CROSSING;
+    } else if (Math.abs(o.at - stub!.at) <= SAME && Math.min(o.hi, stub!.hi) > Math.max(o.lo, stub!.lo)) {
+      // Lines that end at this very point are counted above.
+      const [a, b] = o.upright ? [{ x: o.at, y: o.lo }, { x: o.at, y: o.hi }] : [{ x: o.lo, y: o.at }, { x: o.hi, y: o.at }];
+      if (!near(a) && !near(b)) cost += ONTO;
+    }
+  }
   return cost;
 }
 
@@ -188,6 +245,8 @@ interface Start {
   /** First grid point, `margin` away from the border. */
   stub: Point;
   dir: Point;
+  /** Beside the middle of a flowchart step's side, for when that is taken. */
+  beside?: true;
 }
 
 /** Where an end may attach: a side's centre, and points facing the other end so aligned boxes get straight lines. */
@@ -220,6 +279,11 @@ function starts(end: RouteEnd, other: Rect, margin: number, flow = false): Start
     for (const v of new Set((d.x ? alongY : alongX).map(r1))) {
       const at = d.x ? { x: d.x > 0 ? r.x + r.width : r.x, y: v } : { x: v, y: d.y > 0 ? r.y + r.height : r.y };
       out.push({ at, stub: { x: at.x + dir.x * margin, y: at.y + dir.y * margin }, dir });
+    }
+    if (!flow) continue;
+    for (const part of [0.25, 0.75]) {
+      const at = d.x ? { x: d.x > 0 ? r.x + r.width : r.x, y: r1(r.y + r.height * part) } : { x: r1(r.x + r.width * part), y: d.y > 0 ? r.y + r.height : r.y };
+      out.push({ at, stub: { x: at.x + dir.x * margin, y: at.y + dir.y * margin }, dir, beside: true });
     }
   }
   return out;
@@ -347,6 +411,7 @@ function routeIn(req: RouteRequest, opt: RouteOptions, used: Map<string, number>
   // Lines already drawn along each grid line.
   const overX = drawn && X.map((x) => drawnAlong(drawn, true, x));
   const overY = drawn && Y.map((y) => drawnAlong(drawn, false, y));
+  const cross = drawn && crossingsOn(drawn, X, Y);
 
   // A* over (point, heading). Headings: 0 right, 1 left, 2 down, 3 up.
   const HD = [{ x: 1, y: 0 }, { x: -1, y: 0 }, { x: 0, y: 1 }, { x: 0, y: -1 }];
@@ -357,7 +422,7 @@ function routeIn(req: RouteRequest, opt: RouteOptions, used: Map<string, number>
   const goal = new Map<number, { want: number; cost: number }[]>(); // point index -> final headings that enter the target, and what that side costs
   for (const t of T) {
     const p = yi.get(r1(t.stub.y))! * W + xi.get(r1(t.stub.x))!;
-    goal.set(p, [...(goal.get(p) ?? []), { want: hOf({ x: -t.dir.x, y: -t.dir.y }), cost: endCost(drawn, t.at, 'in') }]);
+    goal.set(p, [...(goal.get(p) ?? []), { want: hOf({ x: -t.dir.x, y: -t.dir.y }), cost: drawn ? endCost(drawn, t, 'in') : 0 }]);
   }
   const tx = T.map((t) => t.stub);
   const heur = (i: number, j: number) => Math.min(...tx.map((p) => Math.abs(X[i]! - p.x) + Math.abs(Y[j]! - p.y)));
@@ -366,7 +431,7 @@ function routeIn(req: RouteRequest, opt: RouteOptions, used: Map<string, number>
   for (const s of S) {
     const p = yi.get(r1(s.stub.y))! * W + xi.get(r1(s.stub.x))!;
     const st = p * 4 + hOf(s.dir);
-    g[st] = endCost(drawn, s.at, 'out');
+    g[st] = drawn ? endCost(drawn, s, 'out') : 0;
     heap.push(st, g[st]! + heur(p % W, Math.floor(p / W)));
   }
   let best = -1;
@@ -379,7 +444,7 @@ function routeIn(req: RouteRequest, opt: RouteOptions, used: Map<string, number>
     const i = p % W;
     const j = (p - i) / W;
     for (const { want, cost } of goal.get(p) ?? []) {
-      const c = g[st]! + cost + (want === h ? 0 : bendCost * (want === (h ^ 1) ? 2 : 1));
+      const c = g[st]! + cost + (cross && want === h ? CROSSING * cross.at[h < 2 ? 0 : 1]![p]! : 0) + (want === h ? 0 : bendCost * (want === (h ^ 1) ? 2 : 1));
       if (c < bestCost) {
         bestCost = c;
         best = st;
@@ -395,7 +460,14 @@ function routeIn(req: RouteRequest, opt: RouteOptions, used: Map<string, number>
       if (overX && overY) {
         // Only where it would run along a line that is there, and by how much.
         const [from, to] = nh < 2 ? [X[i]!, X[i2]!] : [Y[j]!, Y[j2]!];
-        for (const s of nh < 2 ? overY[j]! : overX[i]!) over += 3 * Math.max(0, Math.min(s.hi, Math.max(from, to)) - Math.max(s.lo, Math.min(from, to)));
+        for (const s of nh < 2 ? overY[j]! : overX[i]!) {
+          const along = Math.min(s.hi, Math.max(from, to)) - Math.max(s.lo, Math.min(from, to));
+          if (along <= 0) continue;
+          const already = nh === h && from > s.lo && from < s.hi;
+          over += ALONG * along + (already ? 0 : ONTO);
+        }
+        // A line crossed on the way to the next point, or at this one when it goes straight on.
+        if (cross) over += CROSSING * (cross.after[nh < 2 ? 0 : 1]![Math.min(j, j2) * W + Math.min(i, i2)]! + (nh === h ? cross.at[nh < 2 ? 0 : 1]![p]! : 0));
       } else over = len * sharedCost * Math.min(3, used.get(nh < 2 ? `h${Y[j]}` : `v${X[i]}`) ?? 0);
       const c = g[st]! + len + over + (nh === h ? 0 : bendCost);
       const ns = (j2 * W + i2) * 4 + nh;
@@ -420,6 +492,27 @@ function routeIn(req: RouteRequest, opt: RouteOptions, used: Map<string, number>
   const t = T.find((x) => r1(x.stub.x) === path[path.length - 1]!.x && r1(x.stub.y) === path[path.length - 1]!.y && hOf({ x: -x.dir.x, y: -x.dir.y }) === lastH)
     ?? T.find((x) => r1(x.stub.x) === path[path.length - 1]!.x && r1(x.stub.y) === path[path.length - 1]!.y)!;
   return simplify([s.at, ...path, t.at]);
+}
+
+/** How many drawn lines a path crosses at each grid point, and between it and the next: `[0]` going along x, `[1]` along y. */
+function crossingsOn(d: Drawn, X: number[], Y: number[]): { at: [Uint8Array, Uint8Array]; after: [Uint8Array, Uint8Array] } {
+  const W = X.length;
+  const table = (): [Uint8Array, Uint8Array] => [new Uint8Array(W * Y.length), new Uint8Array(W * Y.length)];
+  const at = table();
+  const after = table();
+  for (const s of d.segs) {
+    // An upright line is crossed by going along x, at the y it covers.
+    const [own, other] = s.upright ? [X, Y] : [Y, X];
+    const way = s.upright ? 0 : 1;
+    const on = own.findIndex((v) => Math.abs(v - s.at) <= SAME);
+    const k = on >= 0 ? on : own.findLastIndex((v) => v < s.at);
+    if (k < 0 || (on < 0 && k === own.length - 1)) continue;
+    const into = (on >= 0 ? at : after)[way];
+    other.forEach((v, m) => {
+      if (v > s.lo && v < s.hi) into[s.upright ? m * W + k : k * W + m]!++;
+    });
+  }
+  return { at, after };
 }
 
 function best0(st: number, prev: Int32Array): number {

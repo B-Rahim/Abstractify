@@ -25,4 +25,23 @@ An agent's "no" left a decision through its top, on top of the line arriving the
 
 Drawn lines and their ends are now compared by distance, within the same pixel by which a line may be straightened (`SAME` in `route.ts`). Remembering each line as it was before it was straightened would not do: lines stored earlier are known only as drawn.
 
-What a crossing costs is still not counted here, so an answer may cross another one. A stored page keeps its lines until it changes or is arranged again.
+A stored page keeps its lines until it changes or is arranged again.
+
+## Crossings count, and options share a side (2026-12-26)
+
+A diamond is a choice between two or more options, and the arriving line takes one of its four sides. With three options in lanes two lines crossed; with four, two also ran on top of each other. The router had no price for a crossing, offered only the middle of each side, and drew each line once, not knowing those after it.
+
+- **A crossing costs as much as a detour of 300 px.** Getting onto another line costs 600, however short the stretch: a line that turns onto another and off on its far side has crossed it too. The short stretch at a box counts as well.
+- **Beside the middle.** A line may also attach at a quarter or three quarters of a side, when that is better than the middles still free.
+- **A second look.** Lines in each other's way are drawn once more when all are there. More rounds found next to nothing.
+- **Straight lines first** now means that no step stands between the two. An answer that skips the step below it used to count as straight and could take the side of a line that was.
+
+| 150 generated flowcharts | before | after |
+|---|---|---|
+| crossings | 615 | 110 |
+| lines on top of each other | 32 | 0 |
+| corners | 1683 | 1488 |
+
+The lines got 1% shorter in all. It takes longer: 36 ms instead of 25 for a chart of 15 steps, 0.4 s instead of 0.12 for one of 80.
+
+Pricing crossings without pricing how a line gets onto another brought the overlaps to 110: the router ran along lines to avoid crossing them.

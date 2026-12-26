@@ -488,7 +488,13 @@ export function withRoutes(input: View, prev: View | undefined, force: ReadonlyS
   if (flow) {
     // Lines that can be straight first, then the short ones down the chart; what goes back up, or far, finds its way around them.
     const middle = (r: Rect) => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 });
-    const cost = ({ source: { rect: a }, target: { rect: b } }: RouteRequest) => Math.abs(middle(a).x - middle(b).x) + Math.abs(middle(a).y - middle(b).y) + (Math.abs(middle(a).x - middle(b).x) > 1 && Math.abs(middle(a).y - middle(b).y) > 1 ? 1e4 : 0) + (middle(b).y < middle(a).y - 1 ? 1e6 : 0);
+    const cost = ({ source, target, obstacles }: RouteRequest) => {
+      const [a, b] = [middle(source.rect), middle(target.rect)];
+      const [dx, dy] = [Math.abs(a.x - b.x), Math.abs(a.y - b.y)];
+      // In line with each other, and no other step between them.
+      const straight = (dx <= 1 || dy <= 1) && !obstacles.some((o) => segmentHits(a, dx <= dy ? { x: a.x, y: b.y } : { x: b.x, y: a.y }, o));
+      return dx + dy + (straight ? 0 : 1e4) + (b.y < a.y - 1 ? 1e6 : 0);
+    };
     if (reqs.every((r) => !r.line)) reqs.sort((a, b) => cost(a) - cost(b));
   }
   const routes = routeEdges(reqs, { flow, existing: [...kept.values()].map((e) => e.points) });
