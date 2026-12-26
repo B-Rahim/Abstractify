@@ -295,8 +295,8 @@ Order rationale: [ADR-0017](./adr/0017-viewer-before-editor.md).
 Planned 2026-12-20, after the M2 tag. Each slice is a branch, reviewed and tested, merged with a demo.
 
 1. **Copy, paste and duplicate** in the editor (Ctrl+C, Ctrl+V, Ctrl+D, Ctrl+X). The clipboard holds the selected elements as DSL text, with the connections between them, their tags and inline style, plus their sizes and relative positions. Pasting goes into the view on screen (at the pointer, or offset when it would cover the original), may cross containers and files, gives new ids from the names, and is one undo step. Plain DSL text copied from anywhere else pastes too, so an agent's snippet can be dropped onto the canvas. *Done 2026-12-20 (#46): `copyElements` and the `paste` edit op in core; Cut, Copy, Paste here and Duplicate in the editor's keys and right-click menu. Paste goes at the pointer, inside the frame there; without a pointer, beside the originals. A copy keeps its drawing, insides and line shapes included, and the originals stay as they are ([ADR-0051](./adr/0051-copies-keep-their-drawing.md), 2026-12-26).*
-2. **MCP server for agents**: moved to Later on 2026-12-22 (#28).
-3. **Export pictures**: SVG, PNG and PDF of one view or every view, from the CLI (`abstractify export --format`) and from an Export button in the editor. A short prototype first: how to rasterize to PNG and PDF without a browser in the CLI, with the same fonts as on screen.
+2. **MCP server for agents**: dropped on 2026-12-26 (#28), see "Out of scope".
+3. **Export pictures**: SVG, PNG and PDF of one view or every view, from the CLI (`abstractify export --format`) and from an Export button in the editor. A short prototype first: how to rasterize to PNG and PDF without a browser in the CLI, with the same fonts as on screen. *Done in the editor: Export as PNG, Export as SVG and Print, which can save a PDF. Pictures from the CLI are still to do (#47).*
 
 **Next slices** (decided by the user on 2026-12-22, after a look at DrillFlow, see [the notes](./research/drillflow.md)). The concrete UI of each is agreed before it is built.
 
@@ -305,7 +305,7 @@ Planned 2026-12-20, after the M2 tag. Each slice is a branch, reviewed and teste
 - **Open in place** (#24): one click opens a container where it is, neighbours move aside, one undo restores everything ([ADR-0011](./adr/0011-expand-in-place-push-vs-peek.md)). Lines go around the opened frame. *Done 2026-12-22: [ADR-0032](./adr/0032-open-in-place.md).*
 - **Templates** (#52): starters in the New page dialog, from mixed domains, each at least two levels deep.
 
-**Shape palettes** (2026-12-20, the user's request, after draw.io's libraries and D2's shapes): the left panel offers shapes in palettes, Basic open and the others folded: Basic (the general shapes, D2's note and text), Advanced (draw.io's symbols, D2's step, callout and stored data), UML and Sequence. Tiles show pictures only; the name shows on hover and the search finds it. A shape may sit in several palettes under the name it has there (UML's "Use case" is an oval, "State" a rounded rectangle), so palettes add names, not copies (`SHAPE_CATEGORIES` in core). Sequence shapes are drawn by hand for now; a sequence layout (D2's `layout: sequence`) stays in "Later". The Flowchart palette came with flowchart pages ([ADR-0041](./adr/0041-flowcharts-and-lanes.md)). The Entities palette came with entity pages ([ADR-0044](./adr/0044-entity-diagrams.md)). Next palettes in view: Architecture (C4), Network; and a class box filled from its fields and methods, as D2's `shape: class`.
+**Shape palettes** (2026-12-20, the user's request, after draw.io's libraries and D2's shapes): the left panel offers shapes in palettes, Basic open and the others folded: Basic (the general shapes, D2's note and text), Advanced (draw.io's symbols, D2's step, callout and stored data), UML and Sequence. Tiles show pictures only; the name shows on hover and the search finds it. A shape may sit in several palettes under the name it has there (UML's "Use case" is an oval, "State" a rounded rectangle), so palettes add names, not copies (`SHAPE_CATEGORIES` in core). Sequences are laid out in time order ([ADR-0027](./adr/0027-sequence-diagrams.md)). The Flowchart palette came with flowchart pages ([ADR-0041](./adr/0041-flowcharts-and-lanes.md)). The Entities palette came with entity pages ([ADR-0044](./adr/0044-entity-diagrams.md)). A class box is filled from its fields and methods, as D2's `shape: class` ([ADR-0026](./adr/0026-class-members-and-relations.md)). Architecture (C4) and Network palettes won't be built (#49).
 
 **Simpler lines** (2026-12-25, the user's request; [ADR-0046](./adr/0046-simpler-lines.md)): once ELK has placed the boxes, each line takes a path with fewer corners where there is one that touches nothing. Stored diagrams get it once, when next opened.
 
@@ -316,8 +316,7 @@ Planned 2026-12-20, after the M2 tag. Each slice is a branch, reviewed and teste
 - Copy/paste style, create tag style from this, select all of a kind or tag, multi-select editing of fields other than style. (Hover quick-add, override indicators with reset, and style for several selected elements are done.)
 - Detach instance and detach style, tag filtering in the viewer, net tracing across levels.
 - Sequence diagrams as views over the same elements (element paths are already stable for this).
-- Comments and review, real-time collaboration, icons, D2 import, a VS Code extension, one-key tools.
-- **MCP server for agents** (#28) (`abstractify mcp`, stdio). Tools to read the guide, list and read a project's diagrams and elements, check, and change the model through the same edit operations as the canvas (`applyEdits`). Writes go through the same versioned file path as `serve`, so an editor that is open shows the agent's changes live, and they never move pinned elements ([ADR-0018](./adr/0018-agent-edits-never-move-pinned-elements.md)). Demo: an agent edits a diagram while it is open in the editor. Lessons from DrillFlow's server are in [the notes](./research/drillflow.md).
+- Comments and review, real-time collaboration, D2 import, a VS Code extension, one-key tools.
 
 ## Testing decisions
 
@@ -333,6 +332,8 @@ Planned 2026-12-20, after the M2 tag. Each slice is a branch, reviewed and teste
 
 ## Out of scope (for now)
 
+- An MCP server for agents (#28, decided 2026-12-26). Agents work with the guide (`abstract guide`) and `abstract check`.
+- Architecture (C4) and Network shape palettes (#49, decided 2026-12-26).
 - Diagram types other than architecture/block diagrams. Sequence, class, flowchart and entity pages came after the MVP.
 - Comments, approvals and review workflows. Review happens elsewhere for now; Figma-style comments may come later.
 - Real-time collaboration and hosted storage.
@@ -343,5 +344,5 @@ Planned 2026-12-20, after the M2 tag. Each slice is a branch, reviewed and teste
 ## Further notes
 
 - **Standing design principles.** (1) For every aspect (DSL, editor, viewer), study how the popular tools do it, borrow what works and name the traps to avoid: D2, Mermaid, PlantUML, Graphviz, Structurizr, LikeC4, draw.io, Lucidchart, Excalidraw, tldraw, Figma, Vivado, IcePanel. (2) Stay domain-neutral, and check every proposal and example for single-industry bias.
-- **Still open:** the name and positioning against draw.io, D2, Mermaid, Structurizr, LikeC4 and IcePanel; open-source licensing; multi-line label and escaping rules. The `check` error format is settled in [ADR-0019](./adr/0019-check-error-format.md).
+- **Still open:** the name and positioning against draw.io, D2, Mermaid, Structurizr, LikeC4 and IcePanel; multi-line label and escaping rules. The `check` error format is settled in [ADR-0019](./adr/0019-check-error-format.md).
 - **Milestone 1 implementation notes (2026-12-19).** Each container's drill-in view is laid out on its own for now, so a container's children can sit differently in the expanded and the drill-in view; sharing one set of positions waits for the pinned-layout prototype. The layout tries both flow directions per view and keeps the one closer to a 16:10 screen. The sidecar stores each view's full geometry, keyed by a hash of the view's structure and the layout settings.
