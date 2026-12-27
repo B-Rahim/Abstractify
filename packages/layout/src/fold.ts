@@ -85,7 +85,9 @@ export async function applyFolds(entry: SidecarView, g: ViewGraph, fresh: () => 
   const folds: Record<string, Fold> = structuredClone(entry.folds ?? {});
   const sized = new Set(entry.sized ?? []);
   const toggled = new Map<string, boolean>();
-  const inner = new Map<string, ViewEdge>();
+  /** Lines inside what was opened, relative to their container: opening the next one may still move it. */
+  const inner = new Map<string, { edge: ViewEdge; of: string }>();
+  const placed = ({ edge, of }: { edge: ViewEdge; of: string }) => shifted(edge, nodes.get(of)?.x ?? 0, nodes.get(of)?.y ?? 0);
   let laidOut: Map<string, ViewNode> | undefined;
   let laidOutEdges: ViewEdge[] = [];
   const lay = async () => {
@@ -139,11 +141,13 @@ export async function applyFolds(entry: SidecarView, g: ViewGraph, fresh: () => 
       n.role = 'frame';
       n.ports = at(look!, n).ports;
       for (const k of inside) nodes.set(k.id, movedBy(k, n.x, n.y));
-      for (const e of edges) inner.set(e.id, shifted(e, n.x, n.y));
+      for (const e of edges) inner.set(e.id, { edge: e, of: id });
     } else {
       const within = new Set([id]);
       for (const k of nodes.values()) if (k.parent && within.has(k.parent)) within.add(k.id);
-      const drawn = [...inner.values(), ...entry.view.edges.filter((e) => !inner.has(e.id))];
+      // The stored lines are where the container was before this step moved it.
+      const was0 = before.get(id) ?? n;
+      const drawn = [...[...inner.values()].map(placed), ...entry.view.edges.filter((e) => !inner.has(e.id)).map((e) => shifted(e, n.x - was0.x, n.y - was0.y))];
       fold.open = {
         ...lookOf(n),
         nodes: [...within].slice(1).map((k) => movedBy(nodes.get(k)!, -n.x, -n.y)),
@@ -182,7 +186,7 @@ export async function applyFolds(entry: SidecarView, g: ViewGraph, fresh: () => 
     if (!now || drawn.has(k.edge.id) || now.source.id !== k.edge.source || now.target.id !== k.edge.target || now.sourcePort !== k.edge.sourcePort || now.targetPort !== k.edge.targetPort) continue;
     if (sameBox(k.from, nodes.get(k.edge.source)) && sameBox(k.to, nodes.get(k.edge.target))) keep(k.edge);
   }
-  for (const e of inner.values()) if (!drawn.has(e.id) && nodes.has(e.source) && nodes.has(e.target)) keep(e);
+  for (const k of inner.values()) if (!drawn.has(k.edge.id) && nodes.has(k.edge.source) && nodes.has(k.edge.target)) keep(placed(k));
   for (const e of entry.view.edges) {
     if (drawn.has(e.id)) continue;
     const a = shiftOf(before.get(e.source), nodes.get(e.source));

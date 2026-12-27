@@ -344,7 +344,7 @@ export function applyIdDeltas(sidecar: Sidecar, idDeltas: Record<string, string 
     const m = mapPath(p);
     return m === undefined ? p : m;
   };
-  /** Node and port ids may carry a prefix: `stub:a.b`, `in:a.b`. */
+  /** Node and port ids may carry a prefix: `stub:a.b`, `in:a.b`, `out:a.b`. */
   const id = (s: string): string | null => {
     const i = s.indexOf(':');
     if (i < 0) return path(s);

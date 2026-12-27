@@ -19,7 +19,7 @@ Abstractify is a domain-neutral diagram tool for engineers of every discipline: 
 
 1. **A declarative text DSL.** Agents write it and humans can edit it. It's the single source of truth for structure, and positions live in a tool-managed layout sidecar next to each file.
 2. **A browser editor** served by a local CLI. People draw on a canvas with draw.io-level styling freedom, and every canvas edit is written back into the DSL. A closable split panel shows the DSL updating live in both directions.
-3. **A self-contained HTML viewer** exported by the CLI. Readers navigate the hierarchy, peek inside blocks and focus on one element's connections, all without a server.
+3. **A self-contained HTML viewer** exported by the CLI. Readers navigate the hierarchy, expand blocks in place and focus on one element's connections, all without a server.
 
 The defining feature is **hierarchy**. Any element can contain others. A container is shown either expanded (a frame around its children, like a draw.io group) or collapsed (a single block with ports where connections cross its border, which readers drill into, like Vivado). Reusable **modules** with explicit ports can be defined once and placed as many **instances**.
 
@@ -56,7 +56,7 @@ The design repeatedly borrows from existing tools and avoids their known traps. 
 
 20. As a reviewer, I want to open one HTML file in any browser and navigate the whole hierarchy, so that I can read diagrams without installing anything.
 21. As a reviewer, I want to hover or click an element and have everything unrelated grayed out, so that I can follow its connections.
-22. As a reviewer, I want to peek inside a collapsed block without the diagram moving, so that I keep my place.
+22. As a reviewer, I want to expand a collapsed block where it is, and collapse it again, so that I see how its inside connects to the rest.
 23. As a reviewer, I want to click an element to see its description, technology and metadata, so that the diagram carries detail without clutter.
 24. As a reviewer, I want to search for an element by name, so that I can find it in a large system.
 
@@ -69,7 +69,7 @@ The design repeatedly borrows from existing tools and avoids their known traps. 
 
 ### Layers
 
-- **The packages are layers, and each uses only those below it:** `core` (DSL: parse, model, text edits) ← `layout` (positions, sizes, routes, sidecar) ← `viewer` (drawing on the canvas) ← `editor` (connects them) ← `cli`. The viewer shares the layout's output types but none of its code, and only through `viewer/src/data.ts`. A bug or change in one layer stays there, and each layer is tested on its own. `packages/core/test/layer-boundaries.test.ts` fails on any import that crosses these lines or isn't declared.
+- **The packages are layers, and each uses only those below it:** `core` (DSL: parse, model, text edits) ← `layout` (positions, sizes, routes, sidecar) ← `viewer` (drawing on the canvas) ← `editor` (connects them) ← `cli`. The viewer shares the layout's output types, only through `viewer/src/data.ts`, and runs its code for one thing, expanding in place, only through `viewer/src/expand.ts` ([ADR-0011](./adr/0011-expand-in-place-push-vs-peek.md)). A bug or change in one layer stays there, and each layer is tested on its own. `packages/core/test/layer-boundaries.test.ts` fails on any import that crosses these lines or isn't declared.
 
 ### Model and files
 
@@ -224,9 +224,9 @@ Behavior:
 A single self-contained HTML file, read-only, rendered by the same components as the editor ([ADR-0016](./adr/0016-react-flow-shared-renderer.md)):
 
 - Drill-down with breadcrumbs, pan and zoom, and search.
-- Peek: a collapsed container's contents float above the dimmed diagram, with stubs where outside connections enter, and nothing moves ([ADR-0011](./adr/0011-expand-in-place-push-vs-peek.md)). The view state can be kept in the URL.
+- Expand: a button at a collapsed container's corner opens it where it is; the neighbors move aside, and collapsing puts everything back ([ADR-0011](./adr/0011-expand-in-place-push-vs-peek.md)). The view state can be kept in the URL.
 - Focus highlight: hovering previews it, clicking makes it stick, clicking empty space clears it. The element, its direct connections and the elements at their other ends stay lit; everything else is grayed out. Inside a collapsed container, the container lights up instead.
-- Details panel: description, tech, tags, metadata, link.
+- Details panel: description, tech, tags, metadata, link. It opens on a click, at the right edge, and a click on empty canvas closes it. For a shape a double-click enters it waits 300 ms, so it does not come under the second click; what it would cover slides aside.
 
 ### CLI and agents
 
@@ -265,7 +265,7 @@ Order rationale: [ADR-0017](./adr/0017-viewer-before-editor.md).
 - The library mechanism, the neutral core shapes, and **two sample libraries from different domains** (for example software and embedded). The sample libraries were removed on 2026-12-20: they repeated the core shapes, so the corpus uses shapes and tags (ADR-0008).
 - CLI `check`, `fmt`, `export`, `guide`, and a read-only `serve` with live reload.
 - ELK auto-layout and the layout sidecar.
-- The viewer: drill-down, breadcrumbs, pan/zoom, details, focus highlight, peek, search.
+- The viewer: drill-down, breadcrumbs, pan/zoom, details, focus highlight, expand in place, search.
 - The agent DSL guide.
 - **A benchmark corpus:** mixed-domain reference systems (for example an embedded board, a web backend, an FPGA pipeline, a data platform), each written in Abstractify, D2, Mermaid and LikeC4 for side-by-side comparison.
 - **A throwaway two-way-sync prototype.**

@@ -8,6 +8,7 @@ import { reconcile, withoutKinks } from './reconcile.js';
 import { applyFolds, hiddenIds, pruneFolds, rememberFolds, type Fold, type KeptRoute } from './fold.js';
 import { fitArrows } from './arrows.js';
 import { keepOrder } from './order.js';
+import { followPortWays } from './port-ways.js';
 import { clearTitles, labelsOnLines, simplerLines } from './simpler.js';
 import { buildViewGraph, crowded, viewIds, type ViewGraph } from './views.js';
 
@@ -92,8 +93,9 @@ export interface DiagramLayout {
  * `redraw`: the text was changed outside the editor (an agent, git). A changed
  * view on which nothing was placed by hand is then laid out afresh: its places
  * were ours, made for the old text (ADR-0049). Otherwise every place is kept.
+ * `only`: just this view.
  */
-export async function layoutDiagram(written: Diagram, previous?: Sidecar | SidecarV1, { redraw = false } = {}): Promise<DiagramLayout> {
+export async function layoutDiagram(written: Diagram, previous?: Sidecar | SidecarV1, { redraw = false, only }: { redraw?: boolean; only?: string } = {}): Promise<DiagramLayout> {
   // The modules defined in the file are laid out with it, each in its own view.
   const diagram = withDefinitions(written);
   const prev = upgradeSidecar(previous);
@@ -101,7 +103,7 @@ export async function layoutDiagram(written: Diagram, previous?: Sidecar | Sidec
   const views: View[] = [];
   const relaidOut: string[] = [];
   const conflicts: Record<string, [string, string][]> = {};
-  for (const id of viewIds(diagram)) {
+  for (const id of only === undefined ? viewIds(diagram) : [only]) {
     // A sequence is laid out by time, from its text, every time (ADR-0027): nothing in it is placed by hand.
     if (id && isSequence(findElement(diagram.elements, id))) {
       const view = layoutSequence(diagram, id);
@@ -126,7 +128,8 @@ export async function layoutDiagram(written: Diagram, previous?: Sidecar | Sidec
     }
     const hash = structureHash(graph);
     // A page that became a flowchart is arranged as one, unless something on it was placed by hand.
-    const old = stored && graph.flow && !stored.flow && !stored.pinned?.length ? undefined : stored;
+    let old = stored && graph.flow && !stored.flow && !stored.pinned?.length ? undefined : stored;
+    if (old && old.hash !== hash) old = followPortWays(old, graph);
     let view: View;
     let pinned = old?.pinned ?? [];
     let sized = old?.sized ?? [];
@@ -145,7 +148,8 @@ export async function layoutDiagram(written: Diagram, previous?: Sidecar | Sidec
       const fresh = (from && measureView(graph, diagram.file, from.view)) || (await arranged());
       if (old && from) {
         const r = reconcile(from.view, new Set(pinned), graph, fresh, new Set(sized), folded?.force);
-        view = r.view;
+        // Lines were drawn again around what opened: past the names of frames too (ADR-0050).
+        view = folded ? clearTitles(r.view, roundNodes(graph)) : r.view;
         if (folded) ({ folds, routes } = rememberFolds(old, folded, view, r.pushed));
         if (r.conflicts.length) conflicts[id] = r.conflicts;
       } else {
@@ -231,3 +235,4 @@ export { arrangeMoves, TIDY_GAP, type Arrange } from './arrange.js';
 export { isSequence, layoutSequence } from './sequence.js';
 export type { SequenceDecor } from './types.js';
 export { buildBundle, viewKey, type ViewerBundle, type ElementInfo, type ConnectionInfo } from './bundle.js';
+export { addExpansions, expansionOf, toggleExpanded, type Expansion, type Expansions } from './expand.js';

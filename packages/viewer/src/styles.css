@@ -142,7 +142,14 @@ button.level:hover, .level-up:hover:not(:disabled) { background: var(--hover); c
 /* ---------------------------------------------------------------- stage */
 .stage { position: relative; overflow: hidden; }
 .canvas-wrap { position: absolute; inset: 0; transition: filter 0.2s; }
-.canvas-wrap.peeking { filter: saturate(0.4) opacity(0.45); }
+/* While a container expands or closes in place: the shapes glide to their places, the new lines and parts come in. */
+.canvas-wrap.folding :is(.react-flow__node, .above-lines) { transition: transform 0.28s ease-out; }
+.canvas-wrap.folding .react-flow__edges, .canvas-wrap.folding .react-flow__edgelabel-renderer { animation: fold-in 0.4s ease-in; }
+@keyframes fold-in { from, 40% { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .canvas-wrap.folding :is(.react-flow__node, .above-lines) { transition: none; }
+  .canvas-wrap.folding .react-flow__edges, .canvas-wrap.folding .react-flow__edgelabel-renderer { animation: none; }
+}
 .react-flow { background: var(--bg); }
 .react-flow__controls { box-shadow: none; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
 .react-flow__controls-button { padding: 0; background: var(--panel); border: 0; border-bottom: 1px solid var(--line); fill: var(--ink); width: 28px; height: 28px; }
@@ -209,6 +216,10 @@ kbd { border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; }
 .icon-btn:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
 
 /* Opens or closes a container in place: outside its top right corner, clear of the selection's handle there, in the accent colour, always shown. --u: one screen pixel. */
+.above-lines { position: absolute; left: 0; top: 0; z-index: 140000; pointer-events: none; }
+.icon-place { flex: none; width: 24px; height: 24px; }
+.above-lines .icon-btn { pointer-events: auto; }
+.above-lines.state-dim { opacity: 0.35; }
 .fold-btn {
   position: absolute; left: calc(100% + 5px * var(--u, 1)); bottom: calc(100% + 5px * var(--u, 1)); z-index: 7; display: grid; place-items: center;
   width: calc(17px * var(--u, 1)); height: calc(17px * var(--u, 1)); padding: 0; border: 0; border-radius: calc(5px * var(--u, 1));
@@ -234,9 +245,9 @@ kbd { border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; }
 .stub-label { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .stub-context { font-size: 10.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-.port { position: absolute; background: var(--node-bg); border: 1.4px solid var(--node-stroke); border-radius: 2px; }
-.port.explicit { background: var(--node-stroke); }
-.state-focus .port, .state-lit .port { border-color: var(--accent); }
+.port { position: absolute; }
+.port > svg { display: block; width: 100%; height: 100%; overflow: visible; fill: var(--node-bg); stroke: var(--node-stroke); stroke-width: 1.4; stroke-linejoin: round; }
+.state-focus .port > svg, .state-lit .port > svg { stroke: var(--accent); }
 .port-label { position: absolute; font-size: 10.5px; color: var(--muted); white-space: nowrap; pointer-events: none; line-height: 1; }
 .port-label.side-left { left: 14px; top: 50%; transform: translateY(-50%); }
 .port-label.side-right { right: 14px; top: 50%; transform: translateY(-50%); }
@@ -272,9 +283,9 @@ kbd { border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; }
 
 /* ---------------------------------------------------------------- details */
 .details {
-  position: absolute; top: 12px; right: 12px; bottom: 12px; width: min(340px, calc(100% - 24px)); overflow-y: auto;
-  background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px;
-  box-shadow: var(--shadow); z-index: 20; font-size: 13px;
+  position: absolute; top: 0; right: 0; bottom: 0; width: min(340px, 100%); overflow-y: auto;
+  background: var(--panel); border-left: 1px solid var(--line); padding: 12px 14px;
+  z-index: 20; font-size: 13px;
 }
 .d-head { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; }
 .d-kind { font-size: 12px; color: var(--muted); }
@@ -310,17 +321,6 @@ kbd { border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; }
 .primary-btn:hover { background: color-mix(in srgb, var(--accent) 85%, var(--ink)); }
 .text-btn { background: none; border: 0; padding: 4px 6px; border-radius: 3px; cursor: pointer; color: var(--muted); display: inline-flex; align-items: center; gap: 4px; }
 .text-btn:hover { color: var(--ink); background: var(--hover); }
-
-/* ---------------------------------------------------------------- peek */
-.peek { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; z-index: 30; }
-.peek-card {
-  width: min(900px, 100%); max-height: 100%; display: flex; flex-direction: column;
-  background: var(--panel); border: 1px solid var(--accent); border-radius: 6px; overflow: hidden;
-  box-shadow: var(--shadow); font-size: 13px;
-}
-.peek-head { display: flex; justify-content: space-between; align-items: center; padding: 8px 8px 8px 16px; border-bottom: 1px solid var(--line); }
-.peek-actions { display: flex; gap: 4px; }
-.peek-canvas { width: 100%; max-height: 70vh; min-height: 200px; position: relative; }
 
 /* ---------------------------------------------------------------- problems */
 .problems {

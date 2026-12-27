@@ -6,13 +6,14 @@ import { describe, expect, it } from 'vitest';
  * The packages are layers; each may use only the ones below it, so a change in
  * one can't reach into the others (docs/design.md):
  *   core (DSL) <- layout (positions, routes) <- viewer (drawing) <- editor <- cli
- * The viewer draws the layout's output: it shares its types, never its code,
- * and only through src/data.ts.
+ * The viewer draws the layout's output: it shares its types through
+ * src/data.ts, and runs its code only to expand in place, through
+ * src/expand.ts (ADR-0011).
  */
 const ALLOWED: Record<string, string[]> = {
   core: [],
   layout: ['core'],
-  viewer: [], // + type-only layout, see below
+  viewer: [], // + layout in two files, see below
   editor: ['core', 'layout', 'viewer'],
   cli: ['core', 'layout', 'viewer', 'editor'],
 };
@@ -42,6 +43,7 @@ describe('layer boundaries', () => {
         for (const i of imports(readFileSync(f, 'utf8'))) {
           if (i.pkg === pkg || allowed.includes(i.pkg)) continue;
           if (pkg === 'viewer' && i.pkg === 'layout' && i.typeOnly && rel === 'src/data.ts') continue;
+          if (pkg === 'viewer' && i.pkg === 'layout' && rel === 'src/expand.ts') continue;
           bad.push(`${rel} -> @abstractify/${i.pkg}${i.typeOnly ? ' (type)' : ''}`);
         }
       }

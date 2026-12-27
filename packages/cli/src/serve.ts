@@ -273,7 +273,7 @@ export async function serve(dir: string | undefined, opts: ServeOptions, io: Out
     if (url.pathname === '/api/export' && req.method === 'GET') {
       let html: string;
       try {
-        html = renderHtml(viewerTemplate(), (await bundleProject(ws.root, { write: false, redraw: false })).bundle, url.searchParams.get('include') === 'project' ? projectScript(ws.root) : '');
+        html = renderHtml(viewerTemplate(), (await bundleProject(ws.root, { write: false, redraw: false, expand: true })).bundle, url.searchParams.get('include') === 'project' ? projectScript(ws.root) : '');
       } catch (e) {
         return json(res, 500, { error: e instanceof Error ? e.message : String(e) });
       }

@@ -16,7 +16,7 @@ export interface Level {
 const ANSWER_MS = 120_000;
 
 /** Runs a browser nobody sees and speaks its DevTools protocol over pipes, so no port is opened. */
-class HiddenBrowser {
+export class HiddenBrowser {
   private readonly child;
   private readonly waiting = new Map<number, { ok: (v: any) => void; no: (e: Error) => void }>();
   private n = 0;
@@ -89,7 +89,7 @@ class HiddenBrowser {
 }
 
 /** A tab, and JavaScript run in it. */
-async function openTab(browser: HiddenBrowser, url?: string) {
+export async function openTab(browser: HiddenBrowser, url?: string) {
   const { targetId } = await browser.send('Target.createTarget', { url: 'about:blank' });
   const { sessionId } = await browser.send('Target.attachToTarget', { targetId, flatten: true });
   const send = (method: string, params: object = {}) => browser.send(method, params, sessionId);

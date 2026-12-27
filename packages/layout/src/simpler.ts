@@ -8,6 +8,7 @@
  */
 import { textWidth } from './measure.js';
 import type { Point, Rect } from './route.js';
+import { portsPastNames } from './top-ports.js';
 import type { View, ViewEdge, ViewNode } from './types.js';
 
 /** A sideways step shorter than this reads as a flaw. */
@@ -204,16 +205,19 @@ function* beside(p: Point[], k: number, title: Rect): Generator<Point[]> {
  * meets its box mid-side.
  */
 export function simplerLines(view: View, round: ReadonlySet<string> = new Set()): View {
-  return clearTitles(redraw(view, round, 'corners'), round);
+  return clearTitles(redraw(portsBesideNames(view), round, 'corners'), round);
 }
 
 /**
- * The view with its lines led past the frames' names (ADR-0050). A line that
- * finds no way past, without touching something else, stays.
+ * The view with its lines led past the frames' names (ADR-0050), and the ports
+ * over a name moved beside it. A line that finds no way past, without touching
+ * something else, stays.
  */
 export function clearTitles(view: View, round: ReadonlySet<string> = new Set()): View {
-  return redraw(view, round, 'titles');
+  return redraw(portsBesideNames(view), round, 'titles');
 }
+
+const portsBesideNames = (view: View) => portsPastNames(view, (n) => titleOf(n, n.drillable && n.id !== view.id));
 
 function redraw(view: View, round: ReadonlySet<string>, what: 'corners' | 'titles'): View {
   if (view.sequence || view.nodes.some((n) => n.lane)) return view;
@@ -247,14 +251,21 @@ function redraw(view: View, round: ReadonlySet<string>, what: 'corners' | 'title
     const lines = segs.flatMap((s, k) => (k === i ? [] : s));
     const labels = edges.flatMap((o, k) => (k !== i && o.labelBox ? [o.labelBox] : []));
     const last = p.length - 1;
+    // An end on a port or a fixed point stays there, whatever the line is led past; so does one on a round outline.
+    const fixed = {
+      source: !!e.sourcePort || !!e.sourceAnchor || round.has(e.source),
+      target: !!e.targetPort || !!e.targetAnchor || round.has(e.target),
+    };
     // Where an end may slide to: on its side, clear of the corners and of other lines' ends there.
     const slides = {
-      source: !e.sourcePort && !e.sourceAnchor && !round.has(e.source) && !outside.has(byId.get(e.source)!),
-      target: !e.targetPort && !e.targetAnchor && !round.has(e.target) && !outside.has(byId.get(e.target)!),
+      source: !fixed.source && !outside.has(byId.get(e.source)!),
+      target: !fixed.target && !outside.has(byId.get(e.target)!),
     };
-    const slid = (to: Point, from: Point, id: string) => {
+    const slid = (to: Point, from: Point, end: 'source' | 'target') => {
       const by = span(to, from);
       if (!by) return true;
+      if (fixed[end]) return false;
+      const id = e[end];
       const n = byId.get(id)!;
       const along = to.x === from.x ? to.y - n.y : to.x - n.x;
       const side = to.x === from.x ? n.height : n.width;
@@ -284,7 +295,7 @@ function redraw(view: View, round: ReadonlySet<string>, what: 'corners' | 'title
       const z = q.length - 1;
       if (way(q[0]!, q[1]!) !== way(p[0]!, p[1]!) || upright(q[0]!, q[1]!) !== upright(p[0]!, p[1]!)) continue;
       if (way(q[z - 1]!, q[z]!) !== way(p[last - 1]!, p[last]!) || upright(q[z - 1]!, q[z]!) !== upright(p[last - 1]!, p[last]!)) continue;
-      if (!slid(q[0]!, p[0]!, e.source) || !slid(q[z]!, p[last]!, e.target)) continue;
+      if (!slid(q[0]!, p[0]!, 'source') || !slid(q[z]!, p[last]!, 'target')) continue;
       if (span(q[0]!, q[1]!) < endings[0]! || span(q[z - 1]!, q[z]!) < endings[1]!) continue;
       if (q.slice(1, -1).some((r) => r.x < x0 || r.x > x1 || r.y < y0 || r.y > y1)) continue;
       const path = boxesOf(q);
