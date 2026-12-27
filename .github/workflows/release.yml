@@ -31,6 +31,12 @@ jobs:
       - run: pnpm typecheck
       # Before the tests: one of them exports with the built viewer page.
       - run: pnpm executable "$GITHUB_REF_NAME"
+      # The picture tests start Edge, which refuses to start when its sandbox helper lacks these rights.
+      - name: Let Edge use its sandbox
+        if: runner.os == 'Linux'
+        run: |
+          sudo chown root:root /opt/microsoft/msedge/msedge-sandbox
+          sudo chmod 4755 /opt/microsoft/msedge/msedge-sandbox
       - run: pnpm test
       - run: pnpm --filter @abstractify/cli run executable:try "$GITHUB_REF_NAME"
       # Inno Setup 6 is on GitHub's Windows machines.
