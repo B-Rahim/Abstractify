@@ -578,13 +578,16 @@ function freeLabels(edges: ViewEdge[], nodes: ViewNode[], drawn: ReadonlySet<str
   const boxes = nodes.filter((n) => n.role !== 'frame').map(rectOf);
   const titles = nodes.filter((n) => n.role === 'frame').map((n) => ({ x: n.x, y: n.y, width: Math.min(n.width, n.label.length * 8 + 28), height: 28 }));
   const over = (r: Rect, o: Rect, pad = 2) => r.x < o.x + o.width + pad && o.x < r.x + r.width + pad && r.y < o.y + o.height + pad && o.y < r.y + r.height + pad;
-  const covers = (r: Rect, e: ViewEdge) => {
+  const page = { boxes, titles, edges };
+  const covers = (r: Rect, e: ViewEdge, by = page) => {
     let cost = 0;
-    for (const b of boxes) if (over(r, b)) cost += 2000;
-    for (const t of titles) if (over(r, t, 0)) cost += 1000;
-    for (const o of edges) if (o !== e && o.labelBox && over(r, o.labelBox)) cost += 1500;
+    for (const b of by.boxes) if (over(r, b)) cost += 2000;
+    for (const t of by.titles) if (over(r, t, 0)) cost += 1000;
+    for (const o of by.edges) if (o !== e && o.labelBox && over(r, o.labelBox)) cost += 1500;
     return cost;
   };
+  // Every line's stretches, those of one line next to each other.
+  const stretches = edges.flatMap((line) => line.points.slice(1).map((b, k) => ({ line, a: line.points[k]!, b })));
   const place = (e: ViewEdge) => {
     const was = e.labelBox!;
     let best = was;
@@ -596,14 +599,24 @@ function freeLabels(edges: ViewEdge[], nodes: ViewNode[], drawn: ReadonlySet<str
       // On a stretch shorter than the label the line would disappear under it.
       const short = length < own + 16;
       const from = short ? length / 2 : own / 2 + 8;
+      // Many places are tried along the stretch: they are compared with what is near it, not with the whole page.
+      const [w, h] = [was.width / 2 + 4, was.height / 2 + 4];
+      const zone = { x: Math.min(a.x, b.x) - w, y: Math.min(a.y, b.y) - h, width: Math.abs(a.x - b.x) + 2 * w, height: Math.abs(a.y - b.y) + 2 * h };
+      const by = { boxes: boxes.filter((o) => over(zone, o)), titles: titles.filter((o) => over(zone, o)), edges: edges.filter((o) => o.labelBox && over(zone, o.labelBox)) };
+      const lines = stretches.filter((s) => s.line !== e && over(zone, boundsOf([s.a, s.b])));
       for (let at = from; at <= length - from + 0.01; at += 8) {
         const x = Math.round(a.x + Math.sign(b.x - a.x) * at - was.width / 2);
         const y = Math.round(a.y + Math.sign(b.y - a.y) * at - was.height / 2);
         const near = Math.abs(x - was.x) + Math.abs(y - was.y) + (short ? 300 : 0);
         if (near >= least) continue;
         const r = { x, y, width: was.width, height: was.height };
-        let cost = near + covers(r, e);
-        for (const o of edges) if (cost < least && o !== e && o.points.some((p, k) => k > 0 && segmentHits(o.points[k - 1]!, p, r))) cost += 500;
+        let cost = near + covers(r, e, by);
+        // A line counts once, however many of its stretches the label covers.
+        let last: ViewEdge | undefined;
+        for (const s of lines) {
+          if (cost >= least) break;
+          if (s.line !== last && segmentHits(s.a, s.b, r)) (cost += 500), (last = s.line);
+        }
         if (cost < least) (least = cost), (best = r);
       }
     }

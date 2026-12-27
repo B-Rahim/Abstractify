@@ -425,7 +425,16 @@ function routeIn(req: RouteRequest, opt: RouteOptions, used: Map<string, number>
     goal.set(p, [...(goal.get(p) ?? []), { want: hOf({ x: -t.dir.x, y: -t.dir.y }), cost: drawn ? endCost(drawn, t, 'in') : 0 }]);
   }
   const tx = T.map((t) => t.stub);
-  const heur = (i: number, j: number) => Math.min(...tx.map((p) => Math.abs(X[i]! - p.x) + Math.abs(Y[j]! - p.y)));
+  // How far each grid point is from the nearest way into the target, worked out when first asked for.
+  const left = new Float64Array(W * H).fill(-1);
+  const heur = (i: number, j: number) => {
+    const at = j * W + i;
+    if (left[at]! < 0) left[at] = Math.min(...tx.map((p) => Math.abs(X[i]! - p.x) + Math.abs(Y[j]! - p.y)));
+    return left[at]!;
+  };
+  // How many routes already use each grid line; more than three count as three.
+  const usedX = X.map((x) => Math.min(3, used.get(`v${x}`) ?? 0));
+  const usedY = Y.map((y) => Math.min(3, used.get(`h${y}`) ?? 0));
 
   const heap = new Heap();
   for (const s of S) {
@@ -468,7 +477,7 @@ function routeIn(req: RouteRequest, opt: RouteOptions, used: Map<string, number>
         }
         // A line crossed on the way to the next point, or at this one when it goes straight on.
         if (cross) over += CROSSING * (cross.after[nh < 2 ? 0 : 1]![Math.min(j, j2) * W + Math.min(i, i2)]! + (nh === h ? cross.at[nh < 2 ? 0 : 1]![p]! : 0));
-      } else over = len * sharedCost * Math.min(3, used.get(nh < 2 ? `h${Y[j]}` : `v${X[i]}`) ?? 0);
+      } else over = len * sharedCost * (nh < 2 ? usedY[j]! : usedX[i]!);
       const c = g[st]! + len + over + (nh === h ? 0 : bendCost);
       const ns = (j2 * W + i2) * 4 + nh;
       if (c < g[ns]!) {
