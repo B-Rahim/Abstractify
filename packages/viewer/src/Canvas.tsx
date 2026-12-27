@@ -31,6 +31,7 @@ import { cramped, GAP, handlesOf } from './selection';
 import { GRID, linksOf, snapBox, snapResize, type Box, type Gap, type Guide, type Link } from './snap';
 import { dropParent, key, type Anchor, type Arrow, type ConnectionInfo, type ElementInfo, type View, type ViewNode, type ViewerBundle } from './data';
 import { blockColors, shapeColors } from './shape-look';
+import { portFlows, portTurn, type PortFlow } from './ports';
 import { touchShapes } from './touch';
 import { CLASS_ICONS, classType, farSize, isTable, looseHeads, shownBox } from './class-look';
 import { FRAME_RADIUS, labelInsets, ShapeOutline, SILENT_SHAPES } from './shapes';
@@ -39,8 +40,8 @@ import { IconGlyph, ImageGlyph, imageSrc, isImagePath } from './icons';
 
 interface CanvasActions {
   open(nodeId: string): void;
-  /** A quick look inside, for readers. In the editor, which has no such look, the button is not there. */
-  peek?(nodeId: string): void;
+  /** Reading: expands a closed container in place, or closes it again (ADR-0011). */
+  expand?: { can(nodeId: string): boolean; toggle(nodeId: string): void };
   select(nodeId: string | undefined): void;
   hover(nodeId: string | undefined): void;
 }
@@ -251,6 +252,8 @@ type NodeData = {
   /** Reading: focus highlight around the focused node. Editing: `selected` marks the selection, nothing dims. */
   state: 'normal' | 'dim' | 'lit' | 'focus' | 'selected';
   interactive: boolean;
+  /** Its ports whose lines all go one way. */
+  flows?: Record<string, PortFlow>;
   /** The only selected node: it shows resize handles. */
   solo?: boolean;
   /** A sequence participant's activation bars (ADR-0027). */
@@ -311,6 +314,10 @@ export interface CanvasProps {
   actions?: CanvasActions;
   /** Node to center on after the view loads (search result, stub jump). */
   centerOn?: string | undefined;
+  /** How much of the right side something lies over (the viewer's details). */
+  covered?: number;
+  /** A container just expanded: the view moves, only if it must, to show all of it. */
+  expanded?: { id: string } | undefined;
   /** Presenting (ADR-0031): what is lit instead of the focus; the view moves to it. */
   spotlight?: Spotlight | undefined;
   editing?: CanvasEditing | undefined;
@@ -368,7 +375,7 @@ function latestOf(ref: { current: CanvasEditing | undefined }): CanvasEditing {
   });
 }
 
-function CanvasInner({ bundle, view, selected, hovered, interactive = true, actions, centerOn, spotlight, editing, handle, onStatus, tools }: CanvasProps) {
+function CanvasInner({ bundle, view, selected, hovered, interactive = true, actions, centerOn, covered = 0, expanded, spotlight, editing, handle, onStatus, tools }: CanvasProps) {
   const flow = useReactFlow();
   // Embedded in another page, the wheel scrolls that page until the reader
   // clicks into the canvas (as embedded maps do); pinch and Ctrl+wheel still zoom.
@@ -427,6 +434,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
 
   // Bumped after a head is dragged in a sequence: the nodes are rebuilt at their places from the view.
   const [epoch, setEpoch] = useState(0);
+  const flows = useMemo(() => portFlows(view), [view]);
   const sameNode = useRef(keepSame<Node<NodeData>>());
   const sameEdge = useRef(keepSame<Edge<EdgeData>>());
   const nodes: Node<NodeData>[] = useMemo(
@@ -437,6 +445,8 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
         const picked = !!editing && chosen.has(n.id);
         const state = editing ? (picked ? 'selected' : 'normal') : !focus ? 'normal' : n.id === focus ? 'focus' : lit.has(n.id) ? 'lit' : 'dim';
         const data: NodeData = { node: n, state, interactive };
+        const ways = flows.get(n.id);
+        if (ways) data.flows = ways;
         if (picked && chosen.size === 1) data.solo = true;
         if (over?.node === n.id) data.over = over.handle ?? true;
         const info = n.element ? bundle.elements[key(view.diagram, n.element)] : undefined;
@@ -463,7 +473,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
         };
       })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [view, byId, bundle, focus, lit, interactive, editing, chosen, selecting, over, zOf, epoch],
+    [view, byId, flows, bundle, focus, lit, interactive, editing, chosen, selecting, over, zOf, epoch],
   );
 
   // Dragging moves the nodes here; the drop is laid out by the editor and comes back as a new view.
@@ -731,11 +741,19 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
   latest.current = view;
   // A picture shows all of a large drawing, however small; so does Fit.
   const minZoom = 0.004;
+  const coveredNow = useRef(covered);
+  coveredNow.current = covered;
+  /** The part of the canvas that is free to show something in; all of it where next to nothing is left. */
+  const room = () => {
+    const r = wrap.current?.getBoundingClientRect();
+    const width = (r?.width ?? 0) - coveredNow.current;
+    return r && { width: width < 200 ? r.width : width, height: r.height };
+  };
   /** Fit the view; one with no shapes yet (a sequence with only a frame) fits its own size. */
   const fitAll = (duration = 0) => {
     const v = latest.current;
     // In a viewer: room for its hint line at the bottom. In the editor: room for the tools (or a message) at the top, and for the open/close button outside a container's top right corner.
-    const r = wrap.current?.getBoundingClientRect();
+    const r = room();
     // Measured here, not by React Flow: it hears of a new size of the canvas later than this does.
     if (v.nodes.length && r?.width && r.height) {
       const side = { x: Math.max(24, r.width * 0.03), y: Math.max(24, r.height * 0.03) };
@@ -792,7 +810,11 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
     const fit = (animate: boolean) => {
       if (spotShown.current) return showSpotNow.current();
       const target = centerOn ? latest.current.nodes.find((n) => n.id === centerOn) : undefined;
-      if (target && interactive) void flow.fitView({ nodes: [{ id: target.id }], padding: 1.4, maxZoom: 1.1, duration: animate ? 250 : 0 });
+      const r = room();
+      if (target && interactive && r) {
+        const side = { x: r.width * 0.29, y: r.height * 0.29 };
+        void flow.setViewport(fitTo(target, r, { top: side.y, right: side.x, bottom: side.y, left: side.x }, minZoom, 1.1), { duration: animate ? 250 : 0 });
+      }
       else fitAll();
     };
     const t = setTimeout(() => fit(true), 30);
@@ -800,6 +822,34 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
     if (wrap.current) ro.observe(wrap.current);
     return () => (clearTimeout(t), ro.disconnect());
   }, [view.id, centerOn, flow, interactive]);
+
+  useEffect(() => {
+    const n = expanded && latest.current.nodes.find((x) => x.id === expanded.id);
+    const r = room();
+    if (!n || !r) return;
+    const { x, y, zoom } = flow.getViewport();
+    const [left, top] = [n.x * zoom + x, n.y * zoom + y];
+    if (left >= 0 && top >= 0 && left + n.width * zoom <= r.width && top + n.height * zoom <= r.height) return;
+    userMoved.current = true;
+    const duration = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 300;
+    void flow.setViewport(fitTo(n, r, { top: 40, right: 40, bottom: HINT_ROOM, left: 40 }, minZoom, Math.max(zoom, 0.3)), { duration });
+  }, [expanded, flow]);
+
+  // What was chosen slides out from under what covers it, no further than it must. Centring it (above) does that already.
+  const centred = useRef(centerOn);
+  useEffect(() => {
+    const already = centred.current !== centerOn;
+    centred.current = centerOn;
+    const n = covered && !already ? latest.current.nodes.find((x) => x.id === selected) : undefined;
+    const r = room();
+    if (!n || !r) return;
+    const { x, y, zoom } = flow.getViewport();
+    const left = n.x * zoom + x;
+    const by = Math.min(left + n.width * zoom + 24 - r.width, left - 24);
+    if (by <= 0) return;
+    userMoved.current = true;
+    void flow.setViewport({ x: x - by, y, zoom }, { duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 250 });
+  }, [covered, selected, centerOn, flow]);
 
   return (
     <Actions.Provider value={actions ?? null}>
@@ -1281,7 +1331,10 @@ export function NodeBody({ id, data, width: liveW, height: liveH }: NodeProps<No
   const label = (text: string, className: string, look?: React.CSSProperties) =>
     editing?.renaming === node.id ? <RenameBox initial={node.label} typed={editing.renameText} onDone={(v) => editing.rename(node.id, v)} /> : <span className={className} style={look}>{text}</span>;
   const collapse = editing && node.element && node.element !== viewId && (node.role === 'block' || (node.role === 'frame' && node.drillable)) && (
-    <FoldButton open={node.role === 'frame'} onToggle={() => editing.toggleCollapse(node.id)} />
+    <FoldButton id={id} data={data} width={liveW ?? node.width} height={liveH ?? node.height} onToggle={() => editing.toggleCollapse(node.id)} />
+  );
+  const expand = !editing && interactive && actions?.expand?.can(node.id) && (
+    <FoldButton id={id} data={data} width={liveW ?? node.width} height={liveH ?? node.height} onToggle={() => actions.expand!.toggle(node.id)} />
   );
 
   if (node.role === 'stub') {
@@ -1311,6 +1364,7 @@ export function NodeBody({ id, data, width: liveW, height: liveH }: NodeProps<No
         </svg>
         {handles}
         {collapse}
+        {expand}
         <div className="frame-title">
           {info?.icon && (
             <svg className="frame-icon" width={18} height={18} aria-hidden="true">
@@ -1319,15 +1373,13 @@ export function NodeBody({ id, data, width: liveW, height: liveH }: NodeProps<No
           )}
           {label(node.label, 'frame-label', textLook(style, info?.autoColor ? undefined : style.fill))}
           {interactive && node.drillable && node.id !== viewId && (
-            <button className="icon-btn" title="Open this level" onClick={(e) => (e.stopPropagation(), actions?.open(node.id))}>
-              <OpenIcon />
-            </button>
+            <OpenLevelButton id={id} data={data} width={node.width} height={node.height} onOpen={() => actions?.open(node.id)} />
           )}
         </div>
         {editing && node.id === viewId && info?.definition && !info.children.length && (
           <div className="frame-empty">Drop shapes here, or double-click to add one</div>
         )}
-        <Ports node={node} outside />
+        <Ports node={node} flows={data.flows} outside />
       </div>
     );
   }
@@ -1450,19 +1502,15 @@ export function NodeBody({ id, data, width: liveW, height: liveH }: NodeProps<No
         {sub && <div className="node-sub" style={smallLook(style, 11)}>{sub}</div>}
       </div>
       {interactive && node.role === 'block' && node.drillable && collapse}
+      {expand}
       {interactive && node.role === 'block' && node.drillable && (
         <div className="block-actions">
-          {actions?.peek && (
-            <button className="icon-btn" title="Peek inside" onClick={(e) => (e.stopPropagation(), actions.peek?.(node.id))}>
-              <PeekIcon />
-            </button>
-          )}
           <button className="icon-btn" title="Open (double-click)" onClick={(e) => (e.stopPropagation(), actions?.open(node.id))}>
             <OpenIcon />
           </button>
         </div>
       )}
-      <Ports node={node} />
+      <Ports node={node} flows={data.flows} />
     </div>
   );
 }
@@ -1604,7 +1652,7 @@ function QuickArrows({ editing, chosen, isClass, hasMethods }: { editing: Canvas
       const at = e.target as Element;
       if (at.closest('.quick-arrows')) return clearTimeout(leaving);
       // On a selected shape's handles the pointer is still at that shape.
-      const marked = at.closest<HTMLElement>('.selection-layer')?.dataset.node;
+      const marked = at.closest<HTMLElement>('.selection-layer, .above-lines')?.dataset.node;
       const node = marked ? root.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(marked)}"]`) : at.closest<HTMLElement>('.react-flow__node');
       if (!node?.querySelector('.abs-quick')) return leave();
       clearTimeout(leaving);
@@ -1695,19 +1743,71 @@ function ClassBar({ id, zoom, methods, onAdd }: { id: string; zoom: number; /** 
   );
 }
 
+interface OnShape {
+  id: string;
+  data: NodeData;
+  width: number;
+  height: number;
+}
+
+/**
+ * Where a shape's buttons are drawn: over the shape, above the lines. In the
+ * shape itself they would be under them, as an open container is, and a line
+ * across a button would take its clicks.
+ */
+function AboveLines({ id, data, width, height, children }: OnShape & { children: React.ReactNode }) {
+  const at = useInternalNode(id)?.internals.positionAbsolute;
+  if (!at) return null;
+  return (
+    <ViewportPortal>
+      <div className={`above-lines state-${data.state}`} data-node={id} style={{ transform: `translate(${at.x}px, ${at.y}px)`, width, height }}>
+        {children}
+      </div>
+    </ViewportPortal>
+  );
+}
+
+/** Goes into an open container, after its name: the name's row keeps its place, wherever that ends. */
+function OpenLevelButton({ onOpen, ...shape }: OnShape & { onOpen: () => void }) {
+  const place = useRef<HTMLSpanElement>(null);
+  const [at, setAt] = useState<{ left: number; top: number }>();
+  // After every drawing: the name, its size or its icon may have changed.
+  useLayoutEffect(() => {
+    const p = place.current;
+    const row = p?.parentElement;
+    if (!p || !row) return;
+    const next = { left: row.offsetLeft + p.offsetLeft, top: row.offsetTop + p.offsetTop };
+    setAt((was) => (was?.left === next.left && was.top === next.top ? was : next));
+  });
+  return (
+    <>
+      <span ref={place} className="icon-place" />
+      {at && (
+        <AboveLines {...shape}>
+          <button className="icon-btn nodrag nopan" style={{ position: 'absolute', ...at }} title="Open this level" onClick={(e) => (e.stopPropagation(), onOpen())} onDoubleClick={(e) => e.stopPropagation()}>
+            <OpenIcon />
+          </button>
+        </AboveLines>
+      )}
+    </>
+  );
+}
+
 /**
  * Opens a container in place, or closes it (ADR-0032): always there, outside
  * the shape at its top right corner. Zoomed out it shrinks with the diagram, so
  * it stays at its own corner, within the padding of the frame around it.
  */
-function FoldButton({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+function FoldButton({ onToggle, ...shape }: OnShape & { onToggle: () => void }) {
   const { zoom } = useViewport();
+  const open = shape.data.node.role === 'frame';
   // Too small to hit or to tell whose it is: the right-click menu still has it.
   if (zoom < 0.3) return null;
   const title = open ? 'Collapse' : 'Expand here';
   return (
+    <AboveLines {...shape}>
     <button
-      className="fold-btn nodrag"
+      className="fold-btn nodrag nopan"
       style={{ '--u': Math.min(1 / zoom, 1) } as React.CSSProperties}
       title={title}
       aria-label={title}
@@ -1720,6 +1820,7 @@ function FoldButton({ open, onToggle }: { open: boolean; onToggle: () => void })
         <path d={open ? 'M13.5 2.5 9.5 6.5M9.5 3v3.5H13M2.5 13.5l4-4M6.5 13V9.5H3' : 'M3 4h4.5a3 3 0 0 1 3 3v5.5M7.2 9.4l3.3 3.3 3.3-3.3'} />
       </svg>
     </button>
+    </AboveLines>
   );
 }
 
@@ -1878,15 +1979,19 @@ const underPorts = (n: ViewNode) => n.role === 'block' && n.ports.some((p) => p.
 /** The viewer's hint line (`.hint`) with a little room above it. */
 const HINT_ROOM = 48;
 
-function Ports({ node, outside = false }: { node: ViewNode; outside?: boolean }) {
+function Ports({ node, flows, outside = false }: { node: ViewNode; flows?: NodeData['flows']; outside?: boolean }) {
   return (
     <>
       {node.ports.map((p) => {
         const x = p.x - node.x;
         const y = p.y - node.y;
         const side = outside ? flip(p.side) : p.side;
+        const flow = flows?.[p.id];
         return (
-          <div key={p.id} className={`port ${p.explicit ? 'explicit' : 'inferred'}`} style={{ left: x, top: y, width: p.width, height: p.height }} title={p.label}>
+          <div key={p.id} className="port" style={{ left: x, top: y, width: p.width, height: p.height }} title={flow ? `${p.label} (${flow})` : p.label}>
+            <svg viewBox="0 0 10 10" aria-hidden>
+              {flow ? <path d="M0.7 0.7H9.3V4.8L5 9.5L0.7 4.8Z" transform={`rotate(${portTurn(p.side, flow)} 5 5)`} /> : <rect x="0.7" y="0.7" width="8.6" height="8.6" rx="1.5" />}
+            </svg>
             <span className={`port-label side-${side}`}>{p.label}</span>
           </div>
         );
@@ -2618,15 +2723,6 @@ export function OpenIcon() {
   return (
     <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
       <path d="M6 2.5H2.5v11h11V10M9 2.5h4.5V7M13.2 2.8 7.5 8.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-export function PeekIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
-      <path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8Z" fill="none" stroke="currentColor" strokeWidth="1.5" />
-      <circle cx="8" cy="8" r="2" fill="currentColor" />
     </svg>
   );
 }

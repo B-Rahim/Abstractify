@@ -1,6 +1,7 @@
 import { CLASS_SHAPES, lineLook, walkElements, withDefinitions, type AttrValue, type Connection, type Diagnostic, type Element, type LineLook, type Member, type PageType, type Project, type StyleMap } from '@abstractify/core';
 import { classLayout, noteFontSize } from './measure.js';
 import { layoutDiagram, type Sidecar } from './index.js';
+import type { Expansions } from './expand.js';
 import type { View } from './types.js';
 
 /**
@@ -17,6 +18,8 @@ export interface ViewerBundle {
   diagnostics: Diagnostic[];
   /** Pictures the diagrams name in `icon:` (`images/plan.png`), as URLs or data URIs. Set by the export and the editor. */
   images?: Record<string, string>;
+  /** What the viewer needs to expand closed containers in place (ADR-0011). Set by the export. */
+  expansions?: Expansions;
 }
 
 export interface ElementInfo {

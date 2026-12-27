@@ -1,3 +1,4 @@
+import { splitPortWays } from './port-ways.js';
 import { insideSequence } from './sequence.js';
 import { findElement, parentPath, walkElements, type Connection, type Diagram, type Element, type Endpoint } from '@abstractify/core';
 
@@ -149,6 +150,7 @@ export function buildViewGraph(diagram: Diagram, viewId: string, grouped = false
     if (b.port) e.targetPort = b.port;
     edges.push(e);
   }
+  splitPortWays(edges);
 
   return { id: viewId, title: container ? container.label : '', roots, edges: grouped ? oneLineEach(edges) : edges, ...(diagram.page === 'flowchart' ? { flow: true as const } : {}) };
 }

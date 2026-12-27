@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import { formatDiagnostic, formatText, isImagePath, walkElements, type Project } from '@abstractify/core';
 import { loadProject, readSources } from '@abstractify/core/node';
-import { buildBundle, type Sidecar, type ViewerBundle } from '@abstractify/layout';
+import { addExpansions, buildBundle, type Sidecar, type ViewerBundle } from '@abstractify/layout';
 import { viewerTemplate } from './assets.js';
 import { projectScript } from './embed.js';
 
@@ -63,8 +63,8 @@ export function sidecarPath(root: string, file: string): string {
   return join(root, file.replace(/\.abs$/, '') + '.layout.json');
 }
 
-/** The project as the viewer shows it. `write: false` leaves the layout files as they are; `redraw: false` (the editor's Export) keeps the places the editor shows. */
-export async function bundleProject(root: string, opts: { write?: boolean; redraw?: boolean } = {}): Promise<{ project: Project; bundle: ViewerBundle }> {
+/** The project as the viewer shows it. `write: false` leaves the layout files as they are; `redraw: false` (the editor's Export) keeps the places the editor shows. `expand`: a page to read, where closed containers expand in place. */
+export async function bundleProject(root: string, opts: { write?: boolean; redraw?: boolean; expand?: boolean } = {}): Promise<{ project: Project; bundle: ViewerBundle }> {
   const project = loadProject(root);
   const previous: Record<string, Sidecar | undefined> = {};
   for (const d of project.diagrams) {
@@ -78,6 +78,7 @@ export async function bundleProject(root: string, opts: { write?: boolean; redra
     }
   }
   const { bundle, sidecars } = await buildBundle(project, previous, opts.redraw === false ? {} : { redraw: true });
+  if (opts.expand) await addExpansions(project, bundle, sidecars);
   // Pictures go inside the page, so an exported diagram stands alone.
   const images: Record<string, string> = {};
   for (const el of Object.values(bundle.elements)) {
@@ -117,7 +118,7 @@ function escapeHtml(s: string): string {
 /** `abstractify export`: writes one self-contained HTML viewer. */
 export async function exportHtml(dir: string, opts: { output?: string; includeProject?: boolean }, io: Output = console_): Promise<number> {
   const root = resolve(dir);
-  const { project, bundle } = await bundleProject(root);
+  const { project, bundle } = await bundleProject(root, { expand: true });
   for (const d of project.diagnostics) io.err(formatDiagnostic(d));
   const out = resolve(opts.output ?? join(root, 'out', 'index.html'));
   mkdirSync(dirname(out), { recursive: true });

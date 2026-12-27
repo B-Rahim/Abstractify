@@ -7,15 +7,31 @@ import { ThemeButton } from './ThemeButton';
 import { isDark, onThemeChange, switchTheme } from './theme';
 import { levelsTo, pageGroups, pageHome, shownPlace, tabTitle } from './pages';
 import { presentationSteps } from './steps';
+import { expansionOf, toggleExpanded, type Expansion } from './expand';
 import { key, readHash, writeHash, type ElementInfo, type Place, type ViewerBundle } from './data';
+
+/** How long details wait for a second click, in ms. Nearly every double-click is faster; waiting longer feels slow. */
+const DOUBLE_CLICK = 300;
+/** As in `.details` (styles.css). */
+const DETAILS_WIDTH = 340;
 
 export function App({ bundle }: { bundle: ViewerBundle }) {
   const [asked, setPlace] = useState<Place>(() => readHash(bundle));
   const place = useMemo(() => shownPlace(bundle, asked), [bundle, asked]);
   const home = pageHome(bundle, place.file);
   const [hovered, setHovered] = useState<string>();
-  const [peek, setPeek] = useState<string>();
+  /** Per view, what the reader expanded in place (ADR-0011): kept while the page is open, never saved. */
+  const [expansions, setExpansions] = useState<Record<string, Expansion>>({});
+  const [expanded, setExpanded] = useState<{ id: string }>();
+  const [folding, setFolding] = useState(false);
   const [centerOn, setCenterOn] = useState<string>();
+  /** A shape that a double-click enters was just clicked: its details wait, or they would lie under the second click. */
+  const [waiting, setWaiting] = useState<{ id: string }>();
+  useEffect(() => {
+    if (!waiting) return;
+    const t = setTimeout(() => setWaiting(undefined), DOUBLE_CLICK);
+    return () => clearTimeout(t);
+  }, [waiting]);
   const [showProblems, setShowProblems] = useState(false);
   const [presenting, setPresenting] = useState(false);
   const canPresent = useMemo(() => presentationSteps(bundle, place.file).length > 0, [bundle, place.file]);
@@ -27,7 +43,9 @@ export function App({ bundle }: { bundle: ViewerBundle }) {
 
   const groups = useMemo(() => pageGroups(bundle.diagrams), [bundle]);
 
-  const view = bundle.views[key(place.file, place.view)]!;
+  const viewKey = key(place.file, place.view);
+  const expansion = useMemo(() => expansions[viewKey] ?? expansionOf(bundle, place.file, place.view), [expansions, viewKey, bundle, place.file, place.view]);
+  const view = expansions[viewKey]?.entry.view ?? bundle.views[viewKey]!;
   const elementOf = useCallback((path: string | undefined) => (path ? bundle.elements[key(place.file, path)] : undefined), [bundle, place.file]);
   const nodeOf = useCallback((id: string | undefined) => view.nodes.find((n) => n.id === id), [view]);
 
@@ -40,7 +58,8 @@ export function App({ bundle }: { bundle: ViewerBundle }) {
 
   const go = useCallback((p: Place, center?: string) => {
     setHovered(undefined);
-    setPeek(undefined);
+    setExpanded(undefined);
+    setWaiting(undefined);
     setCenterOn(center);
     setPlace(p);
   }, []);
@@ -57,9 +76,11 @@ export function App({ bundle }: { bundle: ViewerBundle }) {
     (path: string, file = place.file) => {
       const info = bundle.elements[key(file, path)];
       if (!info) return;
+      // Inside something expanded here: it is on screen already.
+      if (file === place.file && nodeOf(path)) return go({ ...place, selected: path }, path);
       go({ file, view: info.home, selected: path }, path);
     },
-    [bundle, place.file, go],
+    [bundle, place, go, nodeOf],
   );
 
   const select = useCallback(
@@ -72,7 +93,48 @@ export function App({ bundle }: { bundle: ViewerBundle }) {
     [nodeOf, reveal],
   );
 
-  const actions = useMemo(() => ({ open, peek: setPeek, select, hover: setHovered }), [open, select]);
+  /** A click on the canvas. Details that are open already only change. */
+  const detailsOpen = !!place.selected && !waiting;
+  const click = useCallback(
+    (id: string | undefined) => {
+      setWaiting(id && !detailsOpen && id !== place.view && nodeOf(id)?.drillable ? { id } : undefined);
+      select(id);
+    },
+    [detailsOpen, place.view, nodeOf, select],
+  );
+
+  const busy = useRef(false);
+  const toggle = useCallback(
+    async (id: string) => {
+      if (!expansion || busy.current) return;
+      busy.current = true;
+      try {
+        const next = await toggleExpanded(bundle, place.file, expansion, id);
+        setHovered(undefined);
+        setFolding(true);
+        setExpansions((all) => ({ ...all, [viewKey]: next }));
+        setExpanded(next.open.has(id) ? { id } : undefined);
+        // What was selected inside is gone from sight: its container stands for it.
+        setPlace((p) => (p.selected?.startsWith(`${id}.`) && !next.open.has(id) ? { ...p, selected: id } : p));
+      } catch (e) {
+        console.error(e);
+        open(id);
+      } finally {
+        busy.current = false;
+      }
+    },
+    [expansion, bundle, place.file, viewKey, open],
+  );
+  useEffect(() => {
+    if (!folding) return;
+    const t = setTimeout(() => setFolding(false), 420);
+    return () => clearTimeout(t);
+  }, [folding, expansions]);
+
+  const actions = useMemo(() => {
+    const can = (id: string) => !!expansion && (expansion.open.has(id) || (!!expansion.entry.folds?.[id]?.open && nodeOf(id)?.role === 'block'));
+    return { open, expand: { can, toggle: (id: string) => void toggle(id) }, select: click, hover: setHovered };
+  }, [open, click, toggle, expansion, nodeOf]);
 
   const up = useCallback(() => {
     if (place.view === home) return;
@@ -91,8 +153,7 @@ export function App({ bundle }: { bundle: ViewerBundle }) {
         e.preventDefault();
         searchRef.current?.focus();
       } else if (e.key === 'Escape') {
-        if (peek) setPeek(undefined);
-        else if (typing) (e.target as HTMLInputElement).blur();
+        if (typing) (e.target as HTMLInputElement).blur();
         else if (place.selected) select(undefined);
         else up();
       } else if (e.key === 'Enter' && !typing && place.selected && nodeOf(place.selected)?.drillable) {
@@ -103,7 +164,7 @@ export function App({ bundle }: { bundle: ViewerBundle }) {
     };
     addEventListener('keydown', onKey);
     return () => removeEventListener('keydown', onKey);
-  }, [peek, place, select, up, open, nodeOf]);
+  }, [place, select, up, open, nodeOf]);
 
   const crumbs = useMemo(() => levelsTo(bundle, place), [bundle, place]);
   // The export names the page after its first one; from here on the tab says what is shown.
@@ -112,7 +173,7 @@ export function App({ bundle }: { bundle: ViewerBundle }) {
   }, [crumbs]);
 
   const selectedInfo = elementOf(nodeOf(place.selected)?.element ?? place.selected);
-  const peekView = peek ? bundle.views[key(place.file, peek)] : undefined;
+  const details = waiting ? undefined : selectedInfo;
   const errors = bundle.diagnostics.filter((d) => d.severity === 'error');
 
   return (
@@ -137,40 +198,17 @@ export function App({ bundle }: { bundle: ViewerBundle }) {
       <LevelRow names={crumbs.map((c) => c.label)} onOpen={(i) => go({ file: place.file, view: crumbs[i]!.view })} onUp={up} />
 
       <main className="stage">
-        <div className={`canvas-wrap ${peekView ? 'peeking' : ''}`}>
-          <Canvas key={key(place.file, place.view)} bundle={bundle} view={view} selected={place.selected} hovered={hovered} actions={actions} centerOn={centerOn} />
+        <div className={`canvas-wrap ${folding ? 'folding' : ''}`}>
+          <Canvas key={key(place.file, place.view)} bundle={bundle} view={view} selected={place.selected} hovered={hovered} actions={actions} centerOn={centerOn} covered={details ? DETAILS_WIDTH : 0} expanded={expanded} />
         </div>
 
-        {peekView && (
-          <div className="peek" role="dialog" aria-label={`Inside ${peekView.title}`} onClick={() => setPeek(undefined)}>
-            <div className="peek-card" onClick={(e) => e.stopPropagation()}>
-              <div className="peek-head">
-                <span>
-                  Inside <strong>{peekView.title}</strong>
-                </span>
-                <span className="peek-actions">
-                  <button className="text-btn" onClick={() => open(peek!)}>
-                    Open <OpenIcon />
-                  </button>
-                  <button className="text-btn" onClick={() => setPeek(undefined)} aria-label="Close peek">
-                    Close
-                  </button>
-                </span>
-              </div>
-              <div className="peek-canvas" style={{ aspectRatio: `${Math.max(peekView.width, 1)} / ${Math.max(peekView.height, 1)}` }}>
-                <Canvas key={peek} bundle={bundle} view={peekView} interactive={false} />
-              </div>
-            </div>
-          </div>
-        )}
-
-        {selectedInfo && (
+        {details && (
           <Details
-            info={selectedInfo}
+            info={details}
             bundle={bundle}
             file={place.file}
-            canOpen={!!bundle.views[key(place.file, selectedInfo.path)] && selectedInfo.path !== place.view}
-            onOpen={() => open(selectedInfo.path)}
+            canOpen={!!bundle.views[key(place.file, details.path)] && details.path !== place.view}
+            onOpen={() => open(details.path)}
             onReveal={reveal}
             onClose={() => select(undefined)}
           />
@@ -199,7 +237,7 @@ export function App({ bundle }: { bundle: ViewerBundle }) {
         )}
 
         <div className="hint">
-          {view.nodes.some((n) => n.drillable && n.role !== 'frame') ? 'Double-click a stacked block to open it · ' : ''}Hover to trace connections · Click to pin · <kbd>/</kbd> to search
+          {view.nodes.some((n) => n.drillable && n.role !== 'frame') ? 'Double-click a stacked block to enter it, corner button to expand it · ' : ''}Hover to trace connections · Click to pin · <kbd>/</kbd> to search
         </div>
       </main>
     </div>

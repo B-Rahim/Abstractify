@@ -17,10 +17,10 @@
 .icon-btn:hover:not(:disabled) { background: var(--hover); }
 .icon-btn:disabled { color: var(--bar-dim); opacity: 0.45; cursor: default; }
 /* On the canvas: the sheet's colours. */
-.react-flow__node .icon-btn { color: var(--ink); }
+:is(.react-flow__node, .above-lines) .icon-btn { color: var(--ink); }
 .react-flow__node .block-actions .icon-btn { background: var(--panel); box-shadow: 0 0 0 1px var(--line); }
-.react-flow__node .icon-btn:hover:not(:disabled) { color: var(--accent); }
-.react-flow__node .frame-title .icon-btn:hover:not(:disabled) { background: var(--accent-soft); }
+:is(.react-flow__node, .above-lines) .icon-btn:hover:not(:disabled) { color: var(--accent); }
+.above-lines .icon-btn:hover:not(:disabled) { background: var(--accent-soft); }
 .editor .project { flex: none; padding: 0 6px; font-weight: 400; color: var(--bar-dim); }
 .bar-right { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
 .look-btns, .panel-btns { flex: none; display: inline-flex; align-items: center; gap: 2px; }

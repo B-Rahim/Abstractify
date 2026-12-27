@@ -127,7 +127,7 @@ export function startApart(): void {
  */
 export async function view(dir: string, opts: { open?: boolean; browser?: boolean }, io: Output = console_, open: Opener = opener(opts)): Promise<number> {
   const root = projectDir(dir);
-  const { project, bundle } = await bundleProject(root, { write: false });
+  const { project, bundle } = await bundleProject(root, { write: false, expand: true });
   for (const d of project.diagnostics) io.err(formatDiagnostic(d));
   if (!bundle.diagrams.length) {
     io.err(`nothing to view: no diagram in ${root}`);

@@ -184,3 +184,59 @@ describe('lines side by side', () => {
     expect(shared).toEqual([]);
   });
 });
+
+describe('a port over the name of its frame', () => {
+  const port = (id: string, x: number, label = id) => ({ id, label, explicit: true, side: 'top' as const, x: x - 5, y: 90, width: 10, height: 10 });
+  const frame = (ports: ViewNode['ports'], more: Partial<ViewNode> = {}) => node('f', 0, 100, { role: 'frame', label: 'Radio', width: 300, height: 200, ports, ...more });
+  const part = node('f.a', 20, 180, { parent: 'f', width: 200 });
+  const out = node('o', 0, 0, { width: 100 });
+  const lines = (id: string, x: number) => [edge('o', 'f', [[x, 50], [x, 90]], { id: `in-${id}`, targetPort: id }), edge('f', 'f.a', [[x, 90], [x, 180]], { id: `on-${id}`, sourcePort: id })];
+  const at = (v: View, id: string) => v.nodes.find((n) => n.id === 'f')!.ports.find((p) => p.id === id)!;
+  const attached = (v: View) =>
+    v.edges.every((e) => {
+      const p = at(v, (e.sourcePort ?? e.targetPort)!);
+      const end = e.sourcePort ? e.points[0]! : e.points.at(-1)!;
+      return end.x === p.x + 5 && end.y >= p.y && end.y <= p.y + 10;
+    });
+  const crossed = (v: View) => {
+    const t = titleOf(v.nodes.find((n) => n.id === 'f')!);
+    return v.edges.some((e) => e.points.some((p, k, all) => k > 0 && Math.max(p.x, all[k - 1]!.x) > t.x && Math.min(p.x, all[k - 1]!.x) < t.x + t.width && Math.max(p.y, all[k - 1]!.y) > t.y && Math.min(p.y, all[k - 1]!.y) < t.y + t.height));
+  };
+
+  it('moves beside it, and its lines inside and outside go along', () => {
+    const was = view([out, frame([port('p', 40)]), part], lines('p', 40));
+    expect(crossed(was)).toBe(true);
+    const v = clearTitles(was);
+    expect(at(v, 'p').x).toBeGreaterThan(at(was, 'p').x);
+    expect(crossed(v)).toBe(false);
+    expect(attached(v)).toBe(true);
+    // Once is enough.
+    expect(clearTitles(v)).toEqual(v);
+  });
+
+  it('keeps its order among the others, their names apart', () => {
+    const v = clearTitles(view([out, frame([port('p', 30, 'Intake'), port('q', 80, 'Stock')]), part], [...lines('p', 30), ...lines('q', 80)]));
+    expect(at(v, 'q').x - at(v, 'p').x).toBeGreaterThan(30);
+    expect(crossed(v)).toBe(false);
+    expect(attached(v)).toBe(true);
+  });
+
+  it('stays when it is clear of the name, or there is no room beside it; its lines stay on it', () => {
+    const clear = view([out, frame([port('p', 200)]), part], lines('p', 200));
+    expect(clearTitles(clear)).toBe(clear);
+    const full = view([out, frame([port('p', 40)], { label: 'A name as long as the frame is wide, no room' }), part], lines('p', 40));
+    const v = clearTitles(full);
+    expect(at(v, 'p')).toEqual(at(full, 'p'));
+    expect(attached(v)).toBe(true);
+  });
+});
+
+describe('a line on a fixed point', () => {
+  it('stays there, whatever it runs through', () => {
+    const f = node('f', 0, 100, { role: 'frame', label: 'Radio', width: 300, height: 200 });
+    const part = node('f.a', 20, 180, { parent: 'f', width: 200 });
+    const one = (more: Partial<ViewEdge>) => pts(clearTitles(view([f, part], [edge('f', 'f.a', [[50, 100], [50, 180]], more)])))[0];
+    expect(one({})).not.toEqual([50, 100]);
+    expect(one({ sourceAnchor: { side: 'top', at: 1 / 6 } })).toEqual([50, 100]);
+  });
+});

@@ -126,9 +126,9 @@ _Avoid_: Source map, origin
 Opening a collapsed container to view its contents as a diagram of their own. Breadcrumbs lead back up.
 _Avoid_: Zoom in, step into, descend
 
-**Peek**:
-In the viewer, showing a collapsed container's contents as a temporary overlay without moving anything.
-_Avoid_: Preview, popup, quick look
+**Expand**:
+Opening a collapsed container where it is, in the diagram it sits in; its neighbors move aside. The opposite is **collapse**. In the viewer nothing of it is saved.
+_Avoid_: Peek, unfold, preview
 
 **Presentation**:
 Walking through a page full screen, one step at a time. A step is a whole level, a shape or a sequence's message; what it is about is lit, the rest dimmed.
