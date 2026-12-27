@@ -70,6 +70,64 @@ function against(path: Box[], lines: Box[]): { crossings: number; along: number 
   return { crossings, along };
 }
 
+/** What a stretch at one x (or y) can meet, whatever its length. Each is gathered when first asked for: most paths are left before the last. */
+interface Beside {
+  titles(): Rect[];
+  obstacles(): Rect[];
+  labels(): Rect[];
+  /** The other lines that cross it, or run beside it closer than `APART`. */
+  lines(): Box[];
+  /** Those of them that don't meet this line at a port. */
+  strangers(): Box[];
+  /** It would run along the border of a frame around it. */
+  onBorder(): boolean;
+}
+
+/** Works something out the first time it is asked for. */
+function once<T extends object | boolean>(make: () => T): () => T {
+  let made: T | undefined;
+  return () => (made ??= make());
+}
+
+/**
+ * Looks up what is beside a stretch. A line is tried along thousands of paths,
+ * at only a few hundred different places: what is there is gathered once per
+ * place, so a path is not compared with the whole page.
+ */
+function lookBeside(all: { titles: Rect[]; obstacles: Rect[]; labels: Rect[]; lines: Box[]; strangers: Box[]; frames: Rect[] }): (stretch: Box) => Beside {
+  const known = { upright: new Map<number, Beside>(), level: new Map<number, Beside>() };
+  return ([x0, y0, x1]) => {
+    const up = x0 === x1;
+    const at = up ? x0 : y0;
+    const places = up ? known.upright : known.level;
+    const had = places.get(at);
+    if (had) return had;
+    const rects = (rs: Rect[], by: number) => rs.filter((r) => (up ? at > r.x - by && at < r.x + r.width + by : at > r.y - by && at < r.y + r.height + by));
+    const meeting = (ls: Box[]) => ls.filter(([ax, ay, bx, by]) => (up !== (ax === bx) ? (up ? ax < at && at < bx : ay < at && at < by) : Math.abs(at - (up ? ax : ay)) < APART));
+    const found: Beside = {
+      titles: once(() => rects(all.titles, 0)),
+      obstacles: once(() => rects(all.obstacles, CLEAR)),
+      labels: once(() => rects(all.labels, 2)),
+      lines: once(() => meeting(all.lines)),
+      strangers: once(() => meeting(all.strangers)),
+      onBorder: once(() => all.frames.some((f) => (up ? Math.min(Math.abs(at - f.x), Math.abs(at - f.x - f.width)) : Math.min(Math.abs(at - f.y), Math.abs(at - f.y - f.height))) < CLEAR)),
+    };
+    places.set(at, found);
+    return found;
+  };
+}
+
+/** `against`, each stretch with only the lines beside it. */
+function againstBeside(path: Box[], beside: Beside[], which: 'lines' | 'strangers'): { crossings: number; along: number } {
+  const sum = { crossings: 0, along: 0 };
+  path.forEach((s, k) => {
+    const one = against([s], beside[k]![which]());
+    sum.crossings += one.crossings;
+    sum.along += one.along;
+  });
+  return sum;
+}
+
 /** Other paths between a line's ends that leave and arrive the same way. An end that may slide goes along its side with the stretch it is on. */
 function* paths(p: Point[], slides: { source: boolean; target: boolean }): Generator<Point[]> {
   const a = p[0]!;
@@ -280,6 +338,7 @@ function redraw(view: View, round: ReadonlySet<string>, what: 'corners' | 'title
     const strangers = segs.flatMap((s, k) => (k === i || meets(edges[k]!) ? [] : s));
     const overOthers = against(segs[i]!, strangers).along;
     const cost = (q: Point[], crossings: number) => (q.length - 2) * COST.corner + stepsIn(q) * COST.step + crossings * COST.crossing + lengthOf(q) * COST.length;
+    const besideOf = lookBeside({ titles, obstacles, labels, lines, strangers, frames: [...outside] });
     // Past a name the line may take more corners, or cross one line more; past all it runs through is best, past some is better than none.
     let left = through.length;
     let least = what === 'titles' ? Infinity : cost(p, now.crossings) - 1;
@@ -299,12 +358,13 @@ function redraw(view: View, round: ReadonlySet<string>, what: 'corners' | 'title
       if (span(q[0]!, q[1]!) < endings[0]! || span(q[z - 1]!, q[z]!) < endings[1]!) continue;
       if (q.slice(1, -1).some((r) => r.x < x0 || r.x > x1 || r.y < y0 || r.y > y1)) continue;
       const path = boxesOf(q);
-      const still = titles.filter((t) => hits(path, t)).length;
+      const beside = path.map(besideOf);
+      const still = new Set(path.flatMap((s, k) => beside[k]!.titles().filter((t) => near(s, t, 0)))).size;
       if (what === 'titles' ? still >= through.length || still > left : still > through.length) continue;
-      if (path.some((s, k) => obstacles.some((o) => near(s, o, CLEAR)) || labels.some((o) => near(s, o, 2)) || (k > 0 && k < path.length - 1 && ends.some((o) => near(s, o, CLEAR))))) continue;
-      if (path.some(([sx, sy, tx]) => [...outside].some((f) => (sx === tx ? Math.min(Math.abs(sx - f.x), Math.abs(sx - f.x - f.width)) : Math.min(Math.abs(sy - f.y), Math.abs(sy - f.y - f.height))) < CLEAR))) continue;
-      const then = against(path, lines);
-      if (then.crossings > now.crossings + (what === 'titles' ? 1 : 0) || then.along > now.along + 1 || against(path, strangers).along > overOthers + 1) continue;
+      if (beside.some((b) => b.onBorder())) continue;
+      if (path.some((s, k) => beside[k]!.obstacles().some((o) => near(s, o, CLEAR)) || beside[k]!.labels().some((o) => near(s, o, 2)) || (k > 0 && k < path.length - 1 && ends.some((o) => near(s, o, CLEAR))))) continue;
+      const then = againstBeside(path, beside, 'lines');
+      if (then.crossings > now.crossings + (what === 'titles' ? 1 : 0) || then.along > now.along + 1 || againstBeside(path, beside, 'strangers').along > overOthers + 1) continue;
       const total = cost(q, then.crossings) + moved;
       if (total >= least && still === left) continue;
       const labelBox = e.labelBox && labelOn(q, e.labelBox, labels, shapes, lines);
