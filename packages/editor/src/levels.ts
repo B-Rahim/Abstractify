@@ -62,9 +62,7 @@ function direct(bundle: ViewerBundle, home: (file: string) => string, file: stri
   const top: Level = { file, view: home(file) };
   if (!path || path === top.view) return [top];
   const [root, ...rest] = path.split('.') as [string, ...string[]];
-  // A page of modules shows them on its top level: they are opened from there.
-  const shown = bundle.views[key(file, top.view)]?.nodes.some((n) => n.element === root);
-  if (bundle.elements[key(file, root)]?.definition && !shown && !seen.has(root)) {
+  if (bundle.elements[key(file, root)]?.definition && !seen.has(root)) {
     const uses = Object.entries(bundle.elements)
       .filter(([, e]) => e.instanceOf === root)
       .map(([k, e]) => {

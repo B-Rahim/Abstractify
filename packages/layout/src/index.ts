@@ -211,17 +211,39 @@ export async function relayoutView(written: Diagram, sidecar: Sidecar, viewId: s
 
 /**
  * Draws a page with one line between two boxes, or with every line
- * (ADR-0048). Each way keeps its own arrangement: going back finds it again.
- * The next `layoutDiagram` brings that one up to date with the text.
+ * (ADR-0048). Only the lines change: every box stays where it is. A line shaped
+ * by hand the other way comes back if its boxes have not moved since.
  */
 export async function setLines(written: Diagram, sidecar: Sidecar, viewId: string, lines: 'grouped' | 'all'): Promise<Sidecar> {
   const entry = sidecar.views[viewId];
   if (!entry || (entry.lines ?? 'all') === lines) return sidecar;
-  const { other, ...now } = entry;
-  const put = (v: SidecarView): Sidecar => ({ ...sidecar, views: { ...sidecar.views, [viewId]: { ...v, lines, other: { ...now, lines: lines === 'all' ? 'grouped' : 'all' } } } });
-  if (other) return put(other);
+  const { other, routes: _, ...now } = entry;
   const graph = buildViewGraph(withDefinitions(written), viewId, lines === 'grouped');
-  return put({ hash: structureHash(graph), view: fitArrows(await layoutGraph(graph, written.file)), simpler: 4 });
+  const measured = measureView(graph, written.file, now.view) ?? (await layoutGraph(graph, written.file));
+  const here = new Map(now.view.nodes.map((n) => [n.id, n]));
+  // A box never shrinks in the switch; one that now names the ports lines enter by may grow.
+  const fresh: View = {
+    ...measured,
+    nodes: measured.nodes.map((n) => {
+      const was = here.get(n.id);
+      return was ? { ...n, width: Math.max(n.width, was.width), height: Math.max(n.height, was.height) } : n;
+    }),
+  };
+  // A line that stands for one connection both ways is the same line: it stays as it is.
+  // The others are taken from the other drawing, where it still fits.
+  const single = now.view.edges.filter((e) => !e.connections && graph.edges.some((g) => g.id === e.id && !g.connections));
+  const stayed = (id: string) => {
+    const a = here.get(id);
+    const b = other?.view.nodes.find((n) => n.id === id);
+    return !!a && !!b && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+  };
+  const had = (other?.view.edges ?? []).filter((e) => !single.some((s) => s.id === e.id) && stayed(e.source) && stayed(e.target));
+  // Outside parts are other boxes each way (ADR-0048): those not here now go where they were.
+  const before: View = { ...now.view, nodes: [...now.view.nodes, ...(other?.view.nodes.filter((n) => !here.has(n.id)) ?? [])], edges: [...single, ...had] };
+  let view = keepOrder(reconcile(before, new Set(here.keys()), graph, fresh, new Set(now.sized)).view, now.view.order);
+  if (now.view.arrows?.length) view = { ...view, arrows: now.view.arrows };
+  const next: SidecarView = { ...now, hash: structureHash(graph), view: fitArrows(view), simpler: 4, lines, other: { ...now, lines: lines === 'all' ? 'grouped' : 'all' } };
+  return { ...sidecar, views: { ...sidecar.views, [viewId]: next } };
 }
 
 export { crowded } from './views.js';

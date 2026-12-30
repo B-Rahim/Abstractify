@@ -64,10 +64,10 @@ describe('the levels down to the open one', () => {
     expect(views(levelsTo(b, home, { file: 'main.abs', view: 'Document' }, stale))).toEqual(['', 'Hexagon', 'Document']);
   });
 
-  it('crosses files: a module page opened from its own top level or from the page that uses it', async () => {
+  it('crosses files: a module opened directly goes through the page that uses it', async () => {
     const b = await bundleOf({ 'main.abs': 'radio = Radio "Link"\n', 'modules.abs': 'module Radio "Radio" {\n  tx = rectangle "TX"\n}\n' });
     expect(openedFrom(b, top, 'radio')).toEqual([...top, { file: 'modules.abs', view: 'Radio', from: 'radio' }]);
-    expect(levelsTo(b, home, { file: 'modules.abs', view: 'Radio' }, undefined)[0]).toEqual({ file: 'modules.abs', view: '' });
+    expect(levelsTo(b, home, { file: 'modules.abs', view: 'Radio' }, undefined)[0]).toEqual({ file: 'main.abs', view: '' });
   });
 
   it('lists the blocks to go into from a level: only its own, and only those that open', async () => {

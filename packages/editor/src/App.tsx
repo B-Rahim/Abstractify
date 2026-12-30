@@ -1419,6 +1419,24 @@ export function App({ ws }: { ws: Workspace }) {
   };
 
   const diagram = project.diagrams.find((d) => d.file === current.file);
+  // ------------------------------------------------------------ modules
+  // A page never draws the modules defined beside it: the Hierarchy lists them, to open or delete.
+  const modules = diagram?.definitions ?? [];
+  const [moduleMenu, setModuleMenu] = useState<{ path: string; screen: { x: number; y: number } }>();
+  const openModule = (name: string) => {
+    const home = pageHome(project, current.file);
+    go({ file: current.file, view: name }, undefined, [{ file: current.file, view: home }, { file: current.file, view: name, from: name }]);
+  };
+  const deleteModule = (path: string) => {
+    const el = diagramModel && findIn(diagramModel.elements, path);
+    if (!el) return;
+    const inside = countInside(el);
+    // A module still placed somewhere is refused by the edit, which says where: no question first.
+    const placed = Object.values(bundle.elements).some((e) => e.instanceOf === path);
+    if (inside > 0 && !placed && !confirm(`Delete the module ${el.label} and the ${inside} element${inside > 1 ? 's' : ''} inside it?`)) return;
+    const r = ws.edit(file, [{ op: 'deleteElement', path }], { status: `deleted the module ${el.label}` });
+    if (r.ok && current.view.split('.')[0] === path) go({ file: current.file, view: pageHome(project, current.file) });
+  };
   const selectedArrowInfo = selectedArrow ? view?.arrows?.find((x) => x.id === selectedArrow) : undefined;
   const selectedInfo = elementOf(nodeOf(current.selected)?.element ?? current.selected);
   // ------------------------------------------------------------ properties panel
@@ -1651,6 +1669,30 @@ export function App({ ws }: { ws: Workspace }) {
             {treeOpen && diagram && (
               <div className="section-body">
                 <Tree elements={diagram.elements} view={current.view} selected={current.selected} onPick={(p) => reveal(p)} onOpen={open} hasView={(p) => !!bundle.views[key(current.file, p)]} />
+                {modules.length > 0 && (
+                  <>
+                    <h4 className="tree-group">Modules</h4>
+                    <Tree
+                      elements={modules}
+                      view={current.view}
+                      selected={current.selected}
+                      onPick={(p) => (p.includes('.') ? reveal(p) : openModule(p))}
+                      onOpen={(p) => (p.includes('.') ? open(p) : openModule(p))}
+                      hasView={(p) => !!bundle.views[key(current.file, p)]}
+                      onMenu={(path, screen) => !path.includes('.') && setModuleMenu({ path, screen })}
+                    />
+                  </>
+                )}
+                {moduleMenu && (
+                  <ContextMenu
+                    items={[
+                      { label: 'Open', run: () => openModule(moduleMenu.path) },
+                      { label: 'Delete', disabled: !editable, run: () => deleteModule(moduleMenu.path) },
+                    ]}
+                    screen={moduleMenu.screen}
+                    onClose={() => setModuleMenu(undefined)}
+                  />
+                )}
               </div>
             )}
           </section>
@@ -1691,6 +1733,7 @@ export function App({ ws }: { ws: Workspace }) {
             {editing && view && !view.sequence && view.nodes.length === 0 && !current.view && (
               <div className="canvas-empty" role="status">
                 <b>An empty page.</b> Drag a shape from the left onto it to start.
+                {modules.length > 0 && ' Its modules are listed in the Hierarchy panel.'}
               </div>
             )}
             {editing && view?.sequence && !view.nodes.length && !view.sequence.fragments.length && (
@@ -2419,14 +2462,14 @@ function Picker({ choices, page, screen, onPick, onClose }: { choices: KindChoic
 }
 
 /** A part in the hierarchy, as it looks: its own picture, a chip for a module, else its shape. */
-function TreeIcon({ el }: { el: Pick<Element, 'icon' | 'instanceOf' | 'kind' | 'shape'> }) {
+function TreeIcon({ el }: { el: Pick<Element, 'icon' | 'instanceOf' | 'definition' | 'kind' | 'shape'> }) {
   if (el.icon && ICONS[el.icon])
     return (
       <svg className="t-icon" viewBox="0 0 24 24" aria-hidden="true">
         <IconGlyph name={el.icon} size={24} />
       </svg>
     );
-  if (el.instanceOf)
+  if (el.instanceOf || el.definition)
     return (
       <svg className="t-icon" viewBox="0 0 16 14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round">
         <rect x="4" y="2" width="8" height="10" rx="1" />
@@ -2443,10 +2486,10 @@ function TreeIcon({ el }: { el: Pick<Element, 'icon' | 'instanceOf' | 'kind' | '
 }
 
 /** The element hierarchy (Vivado's hierarchy pane): click to show, double-click to open. */
-function Tree({ elements, view, selected, onPick, onOpen, hasView }: { elements: Element[]; view: string; selected?: string | undefined; onPick: (path: string) => void; onOpen: (path: string) => void; hasView: (path: string) => boolean }) {
+function Tree({ elements, view, selected, onPick, onOpen, hasView, onMenu }: { elements: Element[]; view: string; selected?: string | undefined; onPick: (path: string) => void; onOpen: (path: string) => void; hasView: (path: string) => boolean; onMenu?: (path: string, screen: { x: number; y: number }) => void }) {
   const [closed, setClosed] = useState<Set<string>>(() => new Set());
-  const calls = useRef({ onPick, onOpen, hasView });
-  calls.current = { onPick, onOpen, hasView };
+  const calls = useRef({ onPick, onOpen, hasView, onMenu });
+  calls.current = { onPick, onOpen, hasView, onMenu };
   // Every edit makes the elements anew; the list is only drawn again when it says something else.
   const says = useMemo(() => {
     const of = (e: Element): unknown => [e.path, e.label, e.tech, e.shape, e.icon, e.instanceOf, e.instanceOf ? 0 : e.children.map(of)];
@@ -2457,7 +2500,11 @@ function Tree({ elements, view, selected, onPick, onOpen, hasView }: { elements:
     const isClosed = closed.has(el.path);
     return (
       <li key={el.path}>
-        <div className={`t-row ${el.path === selected ? 'selected' : ''} ${el.path === view ? 'in-view' : ''}`} style={{ paddingLeft: 8 + depth * 14 }}>
+        <div
+          className={`t-row ${el.path === selected ? 'selected' : ''} ${el.path === view ? 'in-view' : ''}`}
+          style={{ paddingLeft: 8 + depth * 14 }}
+          onContextMenu={(e) => calls.current.onMenu && (e.preventDefault(), calls.current.onMenu(el.path, { x: e.clientX, y: e.clientY }))}
+        >
           {kids.length ? (
             <button
               className="t-twist"

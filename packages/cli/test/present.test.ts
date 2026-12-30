@@ -11,6 +11,11 @@ describe('presenting the corpus', () => {
       const { bundle } = await bundleProject(corpus(name), { write: false });
       for (const { file } of bundle.diagrams) {
         const steps = presentationSteps(bundle, file);
+        // A file of modules only has an empty page: there is nothing to present.
+        if (file.endsWith('modules.abs')) {
+          expect(steps).toEqual([]);
+          continue;
+        }
         expect(steps.length).toBeGreaterThan(0);
         expect(new Set(steps.map(stepKey)).size).toBe(steps.length);
         for (const s of steps) {

@@ -75,6 +75,7 @@
 /* Pages and Hierarchy both open: about a third each, the rest for the shapes. */
 .tree-section.open:has(~ .tree-section.open), .tree-section.open ~ .tree-section.open { flex-basis: 33%; }
 .tree-section .section-body { overflow-y: auto; min-height: 0; padding: 4px 0 8px; }
+.tree-group { margin: 8px 0 2px; padding: 0 12px; font-size: 12px; color: var(--muted); }
 .page-tree h4 { margin: 0; padding: 0 12px; font-size: 12px; }
 .page-tree h4:hover { background: var(--hover); }
 .page-tree .section-toggle { height: 24px; }
