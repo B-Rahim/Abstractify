@@ -11,7 +11,7 @@ On a crowded page all connections between the same two boxes are drawn as **one 
 - The text does not change. Every connection stays its own, and as many as wanted can still be drawn between two boxes.
 - **Crowded** means at least 30 lines, of which this takes away a quarter or more. Never flowcharts, sequences, or pages whose lines say what they mean (class and entity diagrams).
 - It is decided **once**, when a page is first laid out or first opened from an older version. A page on which anything was placed by hand stays as it is, and so does one that grows crowded later: a page never changes its look under the user's hands.
-- **View > One line between two boxes** switches a page either way. Each way keeps its own arrangement.
+- **View > One line between two boxes** switches a page either way. Only the lines change: every box stays where it is (2026-12-30; before, each way kept its own arrangement, and the first switch arranged the page anew). A line shaped by hand the other way comes back if its boxes have not moved since.
 
 In the editor a line for several connections shows its list in Properties; picking one opens that connection. Delete asks first when it would delete them all. To move one connection's end to another box, every line is shown first.
 

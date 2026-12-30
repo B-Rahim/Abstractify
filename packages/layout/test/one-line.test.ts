@@ -55,6 +55,22 @@ describe('one line between two boxes', () => {
     expect((await layoutDiagram(diagram(busy), small.sidecar)).sidecar.views['']!.lines).toBe('all');
   });
 
+  it('redraws only the lines: every box stays where it is', async () => {
+    const d = diagram(two + 'c = rectangle "C"\na -> b "one"\nb -> a "two"\nb -> c\n');
+    let sc = (await layoutDiagram(d)).sidecar;
+    sc = (await layoutDiagram(d, moveNodes(sc, '', [{ id: 'c', x: 700, y: 30 }]))).sidecar;
+    const boxes = (s: Sidecar) => s.views['']!.view.nodes.map((n) => [n.id, n.x, n.y, n.width, n.height]);
+    const grouped = (await layoutDiagram(d, await setLines(d, sc, '', 'grouped'))).sidecar;
+    expect(boxes(grouped)).toEqual(boxes(sc));
+    expect(grouped.views['']!.view.edges).toHaveLength(2);
+    expect(grouped.views['']!.view.edges.every((e) => e.points.length > 1)).toBe(true);
+    // A box moved while grouped stays there when every line comes back.
+    const moved = (await layoutDiagram(d, moveNodes(grouped, '', [{ id: 'a', x: 40, y: 600 }]))).sidecar;
+    const all = (await layoutDiagram(d, await setLines(d, moved, '', 'all'))).sidecar;
+    expect(boxes(all)).toEqual(boxes(moved));
+    expect(all.views['']!.view.edges).toHaveLength(3);
+  });
+
   it('goes back and forth without losing either arrangement', async () => {
     const d = diagram(busy);
     let sc = (await layoutDiagram(d)).sidecar;

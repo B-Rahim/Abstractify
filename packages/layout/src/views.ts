@@ -90,10 +90,9 @@ export function buildViewGraph(diagram: Diagram, viewId: string, grouped = false
     return node;
   };
 
-  // The top level shows the diagram, not the modules defined beside it (each has its own view);
-  // a file of modules only shows its modules.
-  const own = diagram.elements.filter((e) => !e.definition);
-  const top = own.length ? own : diagram.elements;
+  // The top level shows the diagram, never the modules defined beside it: each has its own view.
+  // So a page whose last shape was deleted is empty, and so is that of a file of modules only.
+  const top = diagram.elements.filter((e) => !e.definition);
   const roots = container ? [toNode(container, undefined, true)] : top.map((e) => toNode(e, undefined, false));
   const edges: GraphEdge[] = [];
   const stubs = new Map<string, GraphNode>();
