@@ -543,7 +543,7 @@ button.level:hover, .level-up:hover:not(:disabled) { background: var(--hover); c
 .step-number { width: 20px; text-align: right; color: var(--muted); }
 .step-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; }
 .step-name small { color: var(--muted); }
-/* A block shown from inside is something the show does, not a shape. */
+/* A view of the page, or of a block's inside, is something the show does, not a shape. */
 .step-name.inside { color: var(--muted); font-style: italic; }
 /* Over the row's own borders, so the lines of neighbouring rows meet. */
 .step-guide { flex: none; width: 8px; align-self: stretch; margin-block: -2px; border-left: 1px solid color-mix(in srgb, var(--muted) 60%, transparent); }
