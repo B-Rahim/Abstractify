@@ -78,6 +78,8 @@ export interface ViewNode {
   width: number;
   height: number;
   ports: ViewPort[];
+  /** Its shape, when its connection points are not a rectangle's. */
+  shape?: string;
   /** A lane of a flowchart: a frame in a row of lanes (ADR-0041). */
   lane?: true;
   /** A sequence's participant (ADR-0027): its shape is the head, `head` high, with a lifeline under it. */

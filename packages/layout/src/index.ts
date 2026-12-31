@@ -15,6 +15,8 @@ import { buildViewGraph, crowded, viewIds, type ViewGraph } from './views.js';
 export * from './types.js';
 export { buildViewGraph, viewIds } from './views.js';
 export { followText, mergeLayouts, nothingLost, type Lost } from './follow.js';
+import { connectionPoints } from './points.js';
+export { connectionPoints };
 export { routeEdges, type Point, type Rect, type RouteRequest } from './route.js';
 
 /**
@@ -171,10 +173,24 @@ export async function layoutDiagram(written: Diagram, previous?: Sidecar | Sidec
     view = fitArrows(view);
     // A layout copied from another file (a duplicated page, a template's) names that one.
     if (view.diagram !== diagram.file) view = { ...view, diagram: diagram.file };
+    view = withShapes(view, graph);
     views.push(view);
     sidecar.views[id] = { hash, view, ...(pinned.length ? { pinned } : {}), ...(sized.length ? { sized } : {}), ...(folds ? { folds } : {}), ...(routes?.length ? { routes } : {}), ...(graph.flow ? { flow: true as const } : {}), simpler: 4, lines, ...(other ? { other } : {}) };
   }
   return { views, sidecar, relaidOut, conflicts };
+}
+
+/** `view` with each node's shape, where it has other connection points than a rectangle: the router keeps to them. */
+function withShapes(view: View, graph: ViewGraph): View {
+  const shapes = new Map<string, string>();
+  const rect = JSON.stringify(connectionPoints('rectangle'));
+  const collect = (n: ViewGraph['roots'][number]) => {
+    if (n.role === 'element' && n.element && JSON.stringify(connectionPoints(n.element.shape)) !== rect) shapes.set(n.id, n.element.shape);
+    n.children.forEach(collect);
+  };
+  graph.roots.forEach(collect);
+  if (view.nodes.every((n) => n.shape === shapes.get(n.id))) return view;
+  return { ...view, nodes: view.nodes.map(({ shape: _, ...n }) => ({ ...n, ...(shapes.has(n.id) ? { shape: shapes.get(n.id)! } : {}) })) };
 }
 
 /** A stored view whose outside parts are too narrow for their names, with them wide enough; the rest makes room only where it has to. */

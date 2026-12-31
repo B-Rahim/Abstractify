@@ -5,7 +5,8 @@
   "type": "module",
   "description": "Abstractify layout: views per container, ELK auto-layout, layout sidecar.",
   "exports": {
-    ".": { "source": "./src/index.ts", "types": "./dist/index.d.ts", "default": "./dist/index.js" }
+    ".": { "source": "./src/index.ts", "types": "./dist/index.d.ts", "default": "./dist/index.js" },
+    "./points": { "source": "./src/points.ts", "types": "./dist/points.d.ts", "default": "./dist/points.js" }
   },
   "files": ["dist"],
   "scripts": {

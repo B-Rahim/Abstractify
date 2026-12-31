@@ -8,7 +8,9 @@ import { describe, expect, it } from 'vitest';
  *   core (DSL) <- layout (positions, routes) <- viewer (drawing) <- editor <- cli
  * The viewer draws the layout's output: it shares its types through
  * src/data.ts, and runs its code only to expand in place, through
- * src/expand.ts (ADR-0011).
+ * src/expand.ts (ADR-0011). One exception: `layout/points`, a table of the
+ * shapes' connection points with no code behind it, which the router and the
+ * canvas must agree on.
  */
 const ALLOWED: Record<string, string[]> = {
   core: [],
@@ -27,10 +29,10 @@ function files(dir: string): string[] {
 }
 
 /** Every `from '@abstractify/x'` in a file, with whether the import is type-only. */
-function imports(text: string): { pkg: string; typeOnly: boolean }[] {
-  const out: { pkg: string; typeOnly: boolean }[] = [];
+function imports(text: string): { pkg: string; path: string; typeOnly: boolean }[] {
+  const out: { pkg: string; path: string; typeOnly: boolean }[] = [];
   const re = /(import|export)\s+(type\s+)?[^'"]*?from\s+['"]@abstractify\/([a-z-]+)[^'"]*['"]|import\s*\(\s*['"]@abstractify\/([a-z-]+)|import\s+['"]@abstractify\/([a-z-]+)/g;
-  for (const m of text.matchAll(re)) out.push({ pkg: (m[3] ?? m[4] ?? m[5])!, typeOnly: !!m[2] });
+  for (const m of text.matchAll(re)) out.push({ pkg: (m[3] ?? m[4] ?? m[5])!, path: /@abstractify\/([a-z\/-]+)/.exec(m[0])![1]!, typeOnly: !!m[2] });
   return out;
 }
 
@@ -44,6 +46,7 @@ describe('layer boundaries', () => {
           if (i.pkg === pkg || allowed.includes(i.pkg)) continue;
           if (pkg === 'viewer' && i.pkg === 'layout' && i.typeOnly && rel === 'src/data.ts') continue;
           if (pkg === 'viewer' && i.pkg === 'layout' && rel === 'src/expand.ts') continue;
+          if (pkg === 'viewer' && i.path === 'layout/points') continue;
           bad.push(`${rel} -> @abstractify/${i.pkg}${i.typeOnly ? ' (type)' : ''}`);
         }
       }
@@ -60,7 +63,7 @@ describe('layer boundaries', () => {
   }
 
   it('catches a wrong import (the check itself works)', () => {
-    expect(imports("import { x } from '@abstractify/editor/model';")).toEqual([{ pkg: 'editor', typeOnly: false }]);
-    expect(imports("import type { View } from '@abstractify/layout';")).toEqual([{ pkg: 'layout', typeOnly: true }]);
+    expect(imports("import { x } from '@abstractify/editor/model';")).toEqual([{ pkg: 'editor', path: 'editor/model', typeOnly: false }]);
+    expect(imports("import type { View } from '@abstractify/layout';")).toEqual([{ pkg: 'layout', path: 'layout', typeOnly: true }]);
   });
 });

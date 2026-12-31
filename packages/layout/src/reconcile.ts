@@ -17,6 +17,7 @@
 import { CLASS_SHAPES } from '@abstractify/core';
 import { fitLanes } from './lanes.js';
 import { boundsOf, loopLabel, selfLoop } from './loop.js';
+import { connectionPoints } from './points.js';
 import { routeEdges, labelAnchor, simplify, unkink, type Point, type Rect, type RouteEnd, type RouteRequest, type Side } from './route.js';
 import type { Anchor, View, ViewEdge, ViewNode, ViewPort } from './types.js';
 import type { ViewGraph } from './views.js';
@@ -742,6 +743,8 @@ function endOf(n: ViewNode, portId: string | undefined, inward: boolean, anchor?
   const p = portId ? n.ports.find((q) => q.id === portId) : undefined;
   // A port decides where an end attaches; otherwise a human's fixed point does (not when leaving inwards).
   if (!p && anchor && !inward) end.port = { ...anchorPoint(n, anchor), side: anchor.side };
+  // A floating end takes one of its shape's connection points.
+  if (!p && !anchor && !inward) end.points = connectionPoints(n.shape ?? 'rectangle');
   if (p) {
     const cx = p.x + p.width / 2;
     const cy = p.y + p.height / 2;
