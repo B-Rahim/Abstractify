@@ -11,7 +11,7 @@ import { Present } from '@abstractify/viewer/present';
 import { presentationSteps } from '@abstractify/viewer/steps';
 import { CLASS_ICONS, classType } from '@abstractify/viewer/class-look';
 import { ShapeOutline } from '@abstractify/viewer/shapes';
-import { getSheet, getTheme, isDark, onThemeChange, setSheet, setTheme, type Sheet, type Theme } from '@abstractify/viewer/theme';
+import { getSheet, getTheme, isDark, onThemeChange, setLook, setSheet, type Sheet, type Theme } from '@abstractify/viewer/theme';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BottomPanel, type PanelTab } from './BottomPanel';
 import { definitionOf as moduleView, insideOf, levelsTo, openedFrom, type Level } from './levels';
@@ -130,11 +130,11 @@ export function App({ ws }: { ws: Workspace }) {
   const [status] = useState(statusStore);
   /** The theme (System, Light, Dark) of the frame, and the canvas's own light or dark: View's items. */
   const [theme, setThemeState] = useState<Theme>(getTheme);
-  const chooseTheme = useCallback((t: Theme) => (setTheme(t), setThemeState(t)), []);
-  /** Whether the frame is dark now; with the system's theme it follows the computer. */
+    /** Whether the frame is dark now; with the system's theme it follows the computer. */
   const [dark, setDark] = useState(isDark);
   useEffect(() => onThemeChange(() => setDark(isDark())), []);
   const [sheet, setSheetState] = useState<Sheet>(getSheet);
+  const chooseTheme = useCallback((t: Theme) => (setSheetState(setLook(t)), setThemeState(t)), []);
   const toggleSheet = () => {
     const next = sheet === 'dark' ? 'light' : 'dark';
     setSheet(next);
@@ -1262,7 +1262,7 @@ export function App({ ws }: { ws: Workspace }) {
         ];
       return [
         { label: 'Edit label', shortcut: 'F2', run: () => editing?.startLabel?.(t.id) },
-        ...(conn ? [{ label: isBetweenTables(conn) ? 'One or many…' : 'Relationship type…', run: () => setRelPick({ connection: conn, screen: menu.screen }) }] : []),
+        ...(conn ? [{ label: isBetweenTables(conn) ? 'One or many…' : 'Connection type…', run: () => setRelPick({ connection: conn, screen: menu.screen }) }] : []),
         ...ends,
         { label: 'Reset route', disabled: !shaped, run: () => ws.bend(file, current.view, t.id, undefined) },
         'separator',

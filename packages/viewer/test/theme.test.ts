@@ -12,7 +12,7 @@ vi.stubGlobal('addEventListener', target.addEventListener.bind(target));
 vi.stubGlobal('removeEventListener', target.removeEventListener.bind(target));
 vi.stubGlobal('dispatchEvent', target.dispatchEvent.bind(target));
 
-const { applyTheme, getTheme, isDark, applySheet, getSheet, onThemeChange, setSheet, setTheme } = await import('../src/theme');
+const { applyTheme, getTheme, isDark, applySheet, getSheet, onThemeChange, setLook, setSheet, setTheme } = await import('../src/theme');
 
 describe('theme', () => {
   beforeEach(() => {
@@ -61,5 +61,16 @@ describe('theme', () => {
     stop();
     setTheme('dark');
     expect(seen).toEqual([true, false]);
+  });
+});
+
+describe('picking a theme', () => {
+  it('takes the canvas with it, which can still be switched on its own', () => {
+    expect(setLook('dark')).toBe('dark');
+    expect([getTheme(), getSheet()]).toEqual(['dark', 'dark']);
+    setSheet('light');
+    expect([getTheme(), getSheet()]).toEqual(['dark', 'light']);
+    expect(setLook('light')).toBe('light');
+    expect(getSheet()).toBe('light');
   });
 });

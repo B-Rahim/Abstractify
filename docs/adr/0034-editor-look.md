@@ -15,6 +15,7 @@ Every colour is a `light-dark()` pair in the viewer's `styles.css`. The sheet is
 
 ## Consequences
 
+- Picking a theme, with the sun or moon or in View, sets the canvas to match (2026-12-31, user's request); Canvas and **Dark canvas** then switch the canvas alone.
 - The theme and the canvas are in the View menu, and, since 2026-12-22 at the user's request, also one click away in the top bar, left of the search: a sun or moon for the frame, and Canvas for the sheet. The system's theme is in the menu only.
 - An exported file has the same sun or moon (2026-12-25), for all of it: its canvas has no light or dark of its own. It follows the reader's computer until they choose; the browser keeps the choice, and switching back to what the computer has makes it follow again.
 - **The side panels hide as in VS Code** (2026-12-26, the user's request): two buttons at the right end of the top bar, always in sight because the user did not want to go to a menu, each a window with its side filled while that panel shows. Ctrl+B is the left one, Ctrl+Alt+B the right one; both are in View too. The choice is remembered. In a narrow window, where a panel lies over the canvas, the same buttons open and close it there (`SidePanels.tsx`).
