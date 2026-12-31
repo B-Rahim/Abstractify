@@ -149,6 +149,32 @@ export function moveStep(bundle: ViewerBundle, file: string, from: string, to: s
   return { ...bundle.present?.[file], order: keys };
 }
 
+/**
+ * Where a step being dragged would land with the pointer over row `over`, in its
+ * lower half when `below`. It goes before or after a whole step of its own group,
+ * one with its inner rows: over any other row, the nearest such place. `line` is
+ * the row edge that shows it. Undefined where that would move nothing.
+ */
+export function dropPlace(rows: readonly StepRow[], from: string, over: number, below: boolean): { to: string; after: boolean; line: { key: string; after: boolean } } | undefined {
+  const a = rows.find((r) => r.key === from);
+  if (!a || a.whole) return undefined;
+  const blocks = rows.flatMap((r, start) => {
+    if (r.parent !== a.parent || r.whole) return [];
+    let end = start;
+    while (end + 1 < rows.length && rows[end + 1]!.depth > r.depth) end++;
+    return [{ key: r.key, start, end }];
+  });
+  const at = over + (below ? 0.75 : 0.25);
+  // The first block whose middle the pointer has not passed: before it. Past them all: after the last.
+  const next = blocks.findIndex((b) => at < (b.start + b.end + 1) / 2);
+  const gap = next < 0 ? blocks.length : next;
+  const own = blocks.findIndex((b) => b.key === from);
+  if (gap === own || gap === own + 1) return undefined;
+  const after = gap === blocks.length;
+  const b = blocks[after ? gap - 1 : gap]!;
+  return { to: b.key, after, line: { key: rows[after ? b.end : b.start]!.key, after } };
+}
+
 /** The setup with a step's tick (`skip`) or its joining (`with`) set. */
 export function setStep(setup: ShowSetup | undefined, list: 'skip' | 'with', k: string, on: boolean): ShowSetup {
   const rest = (setup?.[list] ?? []).filter((x) => x !== k);

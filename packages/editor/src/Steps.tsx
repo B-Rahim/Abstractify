@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { StepRow } from '@abstractify/viewer/steps';
+import { dropPlace, type StepRow } from '@abstractify/viewer/steps';
 import { ContextMenu, type MenuItem } from './ContextMenu';
 
 /**
@@ -23,11 +23,23 @@ export function StepList({ rows, name, selected, ordered, onPick, onSkip, onJoin
   onClose: () => void;
 }) {
   const [drag, setDrag] = useState<string>();
-  const [drop, setDrop] = useState<{ key: string; after: boolean }>();
+  const [drop, setDrop] = useState<ReturnType<typeof dropPlace>>();
   const [menu, setMenu] = useState<{ key: string; screen: { x: number; y: number } }>();
   /** The steps a row moves among: those of its group, but the whole level. */
   const siblings = (row: StepRow) => rows.filter((r) => r.parent === row.parent && !r.whole);
-  const movable = (a: string | undefined, b: StepRow) => !!a && a !== b.key && !b.whole && rows.find((r) => r.key === a)?.parent === b.parent;
+  const dragged = rows.find((r) => r.key === drag);
+  const done = () => (setDrag(undefined), setDrop(undefined));
+  /** Anywhere in the panel takes the drop: the line shows where the step would go. */
+  const over = (e: React.DragEvent<HTMLDivElement>) => {
+    if (!drag) return;
+    e.preventDefault();
+    const items = [...e.currentTarget.querySelectorAll('li.step-row')].map((li) => li.getBoundingClientRect());
+    if (!items.length) return;
+    const found = items.findIndex((box) => e.clientY < box.bottom);
+    const i = found < 0 ? items.length - 1 : found;
+    const next = dropPlace(rows, drag, i, e.clientY > items[i]!.top + items[i]!.height / 2);
+    if (next?.line.key !== drop?.line.key || next?.line.after !== drop?.line.after) setDrop(next);
+  };
   const stops = rows.reduce((n, r) => Math.max(n, r.stop ?? 0), 0);
 
   const items = (row: StepRow): MenuItem[] => {
@@ -51,7 +63,15 @@ export function StepList({ rows, name, selected, ordered, onPick, onSkip, onJoin
           <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>
         </button>
       </div>
-      <div className="properties-body">
+      <div
+        className="properties-body"
+        onDragOver={over}
+        onDrop={(e) => {
+          e.preventDefault();
+          if (drag && drop) onMove(drag, drop.to, drop.after);
+          done();
+        }}
+      >
         <div className="steps-actions">
           <button type="button" className="primary" disabled={!stops} onClick={onPresent}>
             Present
@@ -67,27 +87,14 @@ export function StepList({ rows, name, selected, ordered, onPick, onSkip, onJoin
             return (
               <li
                 key={row.key}
-                className={`step-row${row.hidden ? ' off' : ''}${row.key === selected ? ' on' : ''}${drop?.key === row.key ? (drop.after ? ' drop-after' : ' drop-before') : ''}`}
+                className={`step-row${row.hidden ? ' off' : ''}${row.key === selected ? ' on' : ''}${drop?.line.key === row.key ? (drop.line.after ? ' drop-after' : ' drop-before') : ''}${!dragged ? '' : row.key === drag ? ' dragged' : row.parent !== dragged.parent || row.whole ? ' far' : ''}`}
                 draggable={!row.whole}
                 onDragStart={(e) => {
                   e.dataTransfer.setData('text/plain', text);
                   e.dataTransfer.effectAllowed = 'move';
                   setDrag(row.key);
                 }}
-                onDragOver={(e) => {
-                  if (!movable(drag, row)) return setDrop(undefined);
-                  e.preventDefault();
-                  const box = e.currentTarget.getBoundingClientRect();
-                  const after = e.clientY > box.top + box.height / 2;
-                  if (drop?.key !== row.key || drop.after !== after) setDrop({ key: row.key, after });
-                }}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  if (drag && drop && movable(drag, row)) onMove(drag, drop.key, drop.after);
-                  setDrag(undefined);
-                  setDrop(undefined);
-                }}
-                onDragEnd={() => (setDrag(undefined), setDrop(undefined))}
+                onDragEnd={done}
                 onContextMenu={(e) => {
                   e.preventDefault();
                   setMenu({ key: row.key, screen: { x: e.clientX, y: e.clientY } });
