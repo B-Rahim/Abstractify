@@ -113,7 +113,11 @@ export function StepList({ rows, name, selected, ordered, onPick, onSkip, onJoin
                   onChange={(e) => onSkip(row, !e.target.checked)}
                 />
                 <span className="step-number">{row.joined ? '' : (row.stop ?? '–')}</span>
-                <button type="button" className="step-name" style={{ paddingLeft: row.depth * 14 }} title={text} onClick={() => onPick(row)}>
+                {/* A line for each block the step is inside, as in a file tree. */}
+                {Array.from({ length: row.depth }, (_, level) => (
+                  <span key={level} className="step-guide" aria-hidden="true" />
+                ))}
+                <button type="button" className="step-name" title={text} onClick={() => onPick(row)}>
                   {text}
                   {row.joined && <small> · with previous</small>}
                 </button>
