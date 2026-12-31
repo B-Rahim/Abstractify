@@ -37,6 +37,10 @@ jobs:
         run: |
           sudo chown root:root /opt/microsoft/msedge/msedge-sandbox
           sudo chmod 4755 /opt/microsoft/msedge/msedge-sandbox
+      # Edge's first start on a fresh Linux machine takes up to 40 s, longer than a test may run.
+      - name: Start Edge once
+        if: runner.os == 'Linux'
+        run: timeout 300 /opt/microsoft/msedge/msedge --headless=new --dump-dom about:blank > /dev/null
       - run: pnpm test
       - run: pnpm --filter @abstractify/cli run executable:try "$GITHUB_REF_NAME"
       # Inno Setup 6 is on GitHub's Windows machines.
