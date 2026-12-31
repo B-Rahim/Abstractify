@@ -43,7 +43,6 @@ interface CanvasActions {
   /** Reading: expands a closed container in place, or closes it again (ADR-0011). */
   expand?: { can(nodeId: string): boolean; toggle(nodeId: string): void };
   select(nodeId: string | undefined): void;
-  hover(nodeId: string | undefined): void;
 }
 
 const Actions = createContext<CanvasActions | null>(null);
@@ -308,8 +307,6 @@ export interface CanvasProps {
   view: View;
   /** Selected node (sticky focus). */
   selected?: string | undefined;
-  /** Hovered node (preview focus). */
-  hovered?: string | undefined;
   interactive?: boolean;
   actions?: CanvasActions;
   /** Node to center on after the view loads (search result, stub jump). */
@@ -375,7 +372,7 @@ function latestOf(ref: { current: CanvasEditing | undefined }): CanvasEditing {
   });
 }
 
-function CanvasInner({ bundle, view, selected, hovered, interactive = true, actions, centerOn, covered = 0, expanded, spotlight, editing, handle, onStatus, tools }: CanvasProps) {
+function CanvasInner({ bundle, view, selected, interactive = true, actions, centerOn, covered = 0, expanded, spotlight, editing, handle, onStatus, tools }: CanvasProps) {
   const flow = useReactFlow();
   // Embedded in another page, the wheel scrolls that page until the reader
   // clicks into the canvas (as embedded maps do); pinch and Ctrl+wheel still zoom.
@@ -383,7 +380,7 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
   // The focus highlight is for reading. While editing, a selection is what the
   // next action applies to: it is outlined, and the rest of the diagram stays as it is.
   const spot = spotlight === 'all' ? undefined : spotlight;
-  const focus = editing ? undefined : spot ? ('node' in spot ? spot.node : spot.edge) : (selected ?? hovered);
+  const focus = editing ? undefined : spot ? ('node' in spot ? spot.node : spot.edge) : selected;
   const { lit, litEdges } = useMemo(() => (spot ? spotSets(view, spot) : focusSets(view, focus)), [view, focus, spot]);
 
   // Tools (draw.io, Figma): select draws a box over empty space, hand pans. The
@@ -951,7 +948,6 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
           // Line up with anything shown but what moves and the frames it sits in (their padding is not a line to keep).
           const others = boxesAround(dragging.map((d) => d.id));
           drag.current = { ids, start, box, others, links: view.sequence ? [] : linksOf(view.edges, ids) };
-          actions?.hover(undefined);
           void node;
         }}
         onNodeDrag={(e, node, dragging) => {
@@ -1082,8 +1078,6 @@ function CanvasInner({ bundle, view, selected, hovered, interactive = true, acti
             editing?.startRename(n.id);
           }
         }}
-        onNodeMouseEnter={(_, n) => !editing && (n.data as NodeData).node.role !== 'frame' && actions?.hover(n.id)}
-        onNodeMouseLeave={() => !editing && actions?.hover(undefined)}
       >
         {/* With the grid on, it is drawn as lines (draw.io): what is snapped to is what is seen. */}
         {interactive && <Paper lines={!!editing && grid} />}

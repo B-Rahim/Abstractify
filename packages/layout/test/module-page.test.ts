@@ -7,5 +7,6 @@ it('gives each module a view of its own, and keeps it off the top level', async 
   expect(project.diagnostics.filter((d) => d.severity === 'error')).toEqual([]);
   const { bundle } = await buildBundle(project);
   expect(bundle.views['modules.abs#']!.nodes).toEqual([]);
+  expect(bundle.diagrams).toMatchObject([{ file: 'modules.abs', modulesOnly: true }]);
   expect(bundle.views['modules.abs#Radio']!.nodes.map((n) => n.id)).toEqual(['Radio', 'Radio.chip']);
 });

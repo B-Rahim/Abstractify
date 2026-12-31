@@ -58,7 +58,6 @@ const FRAMES = [
 export function App({ ws }: { ws: Workspace }) {
   const { bundle, project } = ws;
   const [place, setPlace] = useState<Place>(() => readHash(bundle));
-  const [hovered, setHovered] = useState<string>();
   const [centerOn, setCenterOn] = useState<string>();
   // The bottom panel (DSL text, problems): open or closed, its tab and height are remembered.
   const [panel, setPanel] = useState<PanelTab | undefined>(() => {
@@ -187,7 +186,6 @@ export function App({ ws }: { ws: Workspace }) {
   const levels = useMemo(() => levelsTo(bundle, (f) => pageHome(project, f), { file: current.file, view: current.view }, route), [bundle, project, current.file, current.view, route]);
 
   const go = useCallback((p: Place, center?: string, via?: Level[]) => {
-    setHovered(undefined);
     setCenterOn(center);
     setPlace(p);
     // Without a route: the one taken still counts while it leads there (`levelsTo` checks).
@@ -237,7 +235,6 @@ export function App({ ws }: { ws: Workspace }) {
         setSelectedArrow(undefined);
         select(id);
       },
-      hover: setHovered,
     }),
     [open, select],
   );
@@ -1741,7 +1738,7 @@ export function App({ ws }: { ws: Workspace }) {
                 <b>An empty sequence.</b> Drag a shape from the left onto it: each one is a participant.
               </div>
             )}
-            <div className="canvas-wrap">{view && <Canvas key={key(current.file, current.view)} bundle={bundle} view={view} selected={current.selected} hovered={hovered} actions={actions} centerOn={centerOn} editing={editing} handle={canvas} onStatus={status.set} tools={<ArrangeButtons only={['left', 'center', 'distribute-h']} count={editing ? editableSelection.length : 0} onArrange={arrange} />} />}</div>
+            <div className="canvas-wrap">{view && <Canvas key={key(current.file, current.view)} bundle={bundle} view={view} selected={current.selected} actions={actions} centerOn={centerOn} editing={editing} handle={canvas} onStatus={status.set} tools={<ArrangeButtons only={['left', 'center', 'distribute-h']} count={editing ? editableSelection.length : 0} onArrange={arrange} />} />}</div>
             {quick && editing && (
               <QuickPicker
                 key={`${quick.node} ${quick.side}`}
