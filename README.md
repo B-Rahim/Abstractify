@@ -136,7 +136,7 @@ Tests run against the TypeScript sources (the `source` export condition), so no 
 
 ## Contributing
 
-Bug reports, ideas, better docs and code are all welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to report a problem, set up the project and send a change.
+Bug reports, ideas, better docs and code are all welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to report a problem, set up the project and send a change. Everyone taking part is expected to follow the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## Licence
 
