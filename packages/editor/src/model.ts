@@ -1,5 +1,5 @@
 import { applyEdits, buildProject, copyElements, throughPorts, type Connection, type CopyResult, type Diagnostic, type Diagram, type EditOp, type EditResult, type Endpoint, type Project, type SourceFile, type ThroughPorts } from '@abstractify/core';
-import { addArrow, applyIdDeltas, arrangeMoves, type Arrange, buildBundle, followText, mergeLayouts, nothingLost, drawingOf, pasteDrawing, type Drawing, lockEnds, relayoutView, setLines, type Lost, moveArrow, moveNodes, removeArrows, reorderNodes, resizeNode, setAnchor, setBends, type OrderChange, setArrowEnd, setArrowLook, upgradeSidecar, type Anchor, type ArrowEnd, type ArrowLook, type NodeMove, type Sidecar, type View, type ViewerBundle } from '@abstractify/layout';
+import { addArrow, applyIdDeltas, arrangeMoves, type Arrange, buildBundle, followText, mergeLayouts, nothingLost, drawingOf, pasteDrawing, type Drawing, lockEnds, relayoutView, setLines, type Lost, moveArrow, moveNodes, removeArrows, reorderNodes, resizeNode, setAnchor, setBends, type OrderChange, setArrowEnd, setArrowLook, upgradeSidecar, type Anchor, type ArrowEnd, type ArrowLook, type NodeMove, type ShowSetup, type Sidecar, type View, type ViewerBundle } from '@abstractify/layout';
 import type { Change, LayoutFor, Snapshot, WriteResult } from './api';
 import { mergeTexts } from './merge';
 import { pageText } from './page-kinds';
@@ -725,6 +725,15 @@ export class EditorModel {
       if (this.sidecars[file] !== sc || this.files.get(file) !== text) continue;
       return this.changeLayout(file, lines === 'grouped' ? 'drew one line between boxes' : 'drew every line', next);
     }
+  }
+
+  /** What the author changed about a page's presentation (layout only, ADR-0053). */
+  setShow(file: string, setup: ShowSetup, label: string): void {
+    const sc = this.sidecars[file];
+    if (!sc) return;
+    const kept = Object.fromEntries(Object.entries(setup).filter(([, list]) => (list as string[]).length));
+    const { present: _, ...rest } = sc;
+    this.changeLayout(file, label, Object.keys(kept).length ? { ...rest, present: kept } : rest);
   }
 
   /** Changes the draw order of nodes among their siblings (layout only). */

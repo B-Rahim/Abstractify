@@ -8,7 +8,7 @@ import { fitLanes } from './lanes.js';
 import { forgetFolds, forgetRoutes, hiddenIds, type Fold } from './fold.js';
 import { anchorable, portOnBorder, withRoutes } from './reconcile.js';
 import { labelAnchor, unkink } from './route.js';
-import type { Anchor, ArrowEnd, View, ViewEdge, ViewNode, ViewPort } from './types.js';
+import type { Anchor, ArrowEnd, ShowSetup, View, ViewEdge, ViewNode, ViewPort } from './types.js';
 
 /** Frame padding; matches FRAME_OPTIONS in elk.ts. */
 const PAD = { top: 46, left: 22, right: 22, bottom: 22 };
@@ -443,6 +443,14 @@ export function applyIdDeltas(sidecar: Sidecar, idDeltas: Record<string, string 
     return out;
   };
 
+  /** A step's key, `view|node|edge`: gone with what it names. */
+  const stepKey = (k: string): string[] => {
+    const [v = '', n = '', c = ''] = k.split('|');
+    const to = [v && path(v), n && id(n), c && conn(c)];
+    return to.some((x) => x === null) ? [] : [to.join('|')];
+  };
+  const show = (s: ShowSetup): ShowSetup => Object.fromEntries(Object.entries(s).map(([k, list]) => [k, (list as string[]).flatMap(stepKey)]));
+
   const mapView = (vid: string, v: SidecarView): SidecarView => {
     const nodes = mapNodes(v.view.nodes);
     const ids = new Set(nodes.map((n) => n.id));
@@ -468,5 +476,5 @@ export function applyIdDeltas(sidecar: Sidecar, idDeltas: Record<string, string 
     const vid = key === '' ? '' : path(key);
     if (vid !== null) views[vid] = mapView(vid, v);
   }
-  return { ...sidecar, views };
+  return { ...sidecar, views, ...(sidecar.present ? { present: show(sidecar.present) } : {}) };
 }

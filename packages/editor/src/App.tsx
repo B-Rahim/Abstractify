@@ -8,7 +8,8 @@ import { LineList } from '@abstractify/viewer/line-list';
 import { ARROW_MIME, Canvas, KIND_MIME, quickAddable, type CanvasEditing, type CanvasHandle, type ContextTarget } from '@abstractify/viewer/canvas';
 import { key, readHash, writeHash, type ArrowEnd, type Place } from '@abstractify/viewer/data';
 import { Present } from '@abstractify/viewer/present';
-import { presentationSteps } from '@abstractify/viewer/steps';
+import { moveStep, presentationSteps, setStep, stepRows, type StepRow } from '@abstractify/viewer/steps';
+import { StepList } from './Steps';
 import { CLASS_ICONS, classType } from '@abstractify/viewer/class-look';
 import { ShapeOutline } from '@abstractify/viewer/shapes';
 import { getSheet, getTheme, isDark, onThemeChange, setLook, setSheet, type Sheet, type Theme } from '@abstractify/viewer/theme';
@@ -123,6 +124,10 @@ export function App({ ws }: { ws: Workspace }) {
   const canvas = useRef<CanvasHandle | undefined>(undefined);
   /** The page being presented (View > Present, F5), if one is (ADR-0031). */
   const [presenting, setPresenting] = useState<string>();
+  /** View > Presentation steps: the list takes the properties' place. */
+  const [listing, setListing] = useState(false);
+  /** A line to select once its level is open (a step of the list). */
+  const pickedEdge = useRef<string>(undefined);
   /** File > Print, for Ctrl+P (it is defined with the menus, after the keys). */
   const printRef = useRef<() => void>(() => undefined);
   /** Help > Keyboard shortcuts is open. */
@@ -531,7 +536,8 @@ export function App({ ws }: { ws: Workspace }) {
 
   // A selected connection or a label being edited belongs to the view it was in.
   useEffect(() => {
-    setSelectedEdge(undefined);
+    setSelectedEdge(pickedEdge.current);
+    pickedEdge.current = undefined;
     setSelectedArrow(undefined);
     setRenaming(undefined);
     setMenu(undefined);
@@ -1059,6 +1065,27 @@ export function App({ ws }: { ws: Workspace }) {
   }, [levels, go]);
 
   const canPresent = useMemo(() => presentationSteps(bundle, current.file).length > 0, [bundle, current.file]);
+  const listed = listing && sidePanels.open.right;
+  const rows = useMemo(() => (listed ? stepRows(bundle, current.file) : []), [listed, bundle, current.file]);
+  const stepName = (row: StepRow): string => {
+    const v = bundle.views[key(current.file, row.step.view)];
+    const label = (id: string) => v?.nodes.find((n) => n.id === id)?.label || id;
+    if (row.step.node) return label(row.step.node);
+    if (row.step.edge) {
+      const e = v?.edges.find((x) => x.id === row.step.edge);
+      return e?.label || (e ? `${label(e.source)} → ${label(e.target)}` : row.step.edge);
+    }
+    return row.depth === 0 ? 'Whole page' : `Whole ${v?.title ?? row.step.view}`;
+  };
+  /** Shows a step's shape or line, selected, on the level it is told on. */
+  const pickStep = (row: StepRow) => {
+    const { view: level, node, edge } = row.step;
+    setSelectedArrow(undefined);
+    if (level === current.view) setSelectedEdge(edge);
+    else pickedEdge.current = edge;
+    go({ file: current.file, view: level, ...(node ? { selected: node } : {}) }, node);
+  };
+  const changeShow = (setup: ReturnType<typeof setStep>, what: string) => ws.setShow(current.file, setup, what);
   useEffect(() => {
     // PowerPoint's key for the slide show, from anywhere (menus and the DSL text keep their keys to themselves)
     // but an open dialog. Ctrl+R still reloads.
@@ -1593,6 +1620,7 @@ export function App({ ws }: { ws: Workspace }) {
       name: 'View',
       items: () => [
         { label: 'Present', shortcut: 'F5', disabled: !canPresent, run: () => setPresenting(current.file) },
+        { label: 'Presentation steps', checked: listed, disabled: !editable, run: () => (setListing(!listed), !listed && !sidePanels.open.right && sidePanels.toggle('right')) },
         'separator',
         { label: 'One line between two boxes', checked: !!view?.grouped, disabled: !editing || !view || !!view.sequence || flowchart, run: () => (setSelectedEdge(undefined), void ws.setLines(file, current.view, view?.grouped ? 'all' : 'grouped')) },
         'separator',
@@ -1895,7 +1923,26 @@ export function App({ ws }: { ws: Workspace }) {
           />
         </div>
 
-        <aside className="properties" aria-label="Properties">
+        <aside className="properties" aria-label={listed ? 'Presentation steps' : 'Properties'}>
+          {listed ? (
+            <StepList
+              rows={rows}
+              name={stepName}
+              selected={rows.find((r) => r.step.view === current.view && (r.step.node ? r.step.node === current.selected : !!r.step.edge && r.step.edge === selectedEdge))?.key}
+              ordered={!!bundle.present?.[current.file]?.order}
+              onPick={pickStep}
+              onSkip={(row, on) => changeShow(setStep(bundle.present?.[current.file], 'skip', row.key, on), on ? 'skipped a step' : 'put a step back')}
+              onJoin={(row, on) => changeShow(setStep(bundle.present?.[current.file], 'with', row.key, on), on ? 'joined a step to the one before' : 'gave a step its own stop')}
+              onMove={(from, to, after) => {
+                const setup = moveStep(bundle, current.file, from, to, after);
+                if (setup) changeShow(setup, 'moved a step');
+              }}
+              onReset={() => changeShow({ ...bundle.present?.[current.file], order: [] }, 'reset the order of the steps')}
+              onPresent={() => setPresenting(current.file)}
+              onClose={() => setListing(false)}
+            />
+          ) : (
+          <>
           <h3 className="panel-title">Properties</h3>
           <div className="properties-body">
           {selection.length > 1 && (
@@ -1978,6 +2025,8 @@ export function App({ ws }: { ws: Workspace }) {
             </div>
           )}
           </div>
+          </>
+          )}
         </aside>
       </div>
       <StatusBar

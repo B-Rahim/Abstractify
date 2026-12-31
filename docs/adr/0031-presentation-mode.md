@@ -19,10 +19,10 @@ The user picked presentation mode after a look at DrillFlow (2026-12-22, #50, [n
 - **Pointer**: over the diagram the mouse is a red laser dot, as in DrillFlow (PowerPoint has one on Ctrl+L); over the bar it is the normal pointer.
 - **After it**, the app shows the level last presented.
 
-Steps are worked out from the diagram, so nothing is stored in the DSL or the sidecar.
+Steps are worked out from the diagram; only what the author changed is stored, in the sidecar (ADR-0053).
 
 ## Consequences
 
 - The app behind is `inert`, and its keys and clipboard are caught first: nothing pressed during a show can change the diagram.
 - If the diagram changes during a show (an agent's edit), it stays on the same step while that exists.
-- Not done yet: choosing the order, skipping or grouping steps, speaker notes, starting from the current shape.
+- Choosing the order, skipping and joining steps came later (ADR-0053). Not done yet: speaker notes, starting from the current shape.

@@ -1,5 +1,5 @@
 import type { Connection, CopyResult, EditOp, EditResult, Endpoint, ThroughPorts } from '@abstractify/core';
-import type { Drawing, Anchor, Arrange, NodeMove, OrderChange, View, Sidecar } from '@abstractify/layout';
+import type { Drawing, Anchor, Arrange, NodeMove, OrderChange, View, Sidecar, ShowSetup } from '@abstractify/layout';
 import { useEffect, useRef, useState } from 'react';
 import { loadSnapshot, removeFile, watchChanges, writeFile, type WriteResult } from './api';
 import { EditorModel, type ArrowChange, type EditOptions, type ModelState } from './model';
@@ -34,6 +34,7 @@ export interface Workspace extends ModelState {
   arrange(file: string, view: string, ids: string[], how: Arrange): void;
   arrangeAll(file: string, view: string): Promise<void>;
   setLines(file: string, view: string, lines: 'grouped' | 'all'): Promise<void>;
+  setShow(file: string, setup: ShowSetup, label: string): void;
   /** A file's current text (what the DSL panel shows). */
   text(file: string): string | undefined;
   /** The project's DSL files. */
@@ -128,6 +129,7 @@ export function useWorkspace(): { ws?: Workspace; error?: string } {
       arrange: (file, view, ids, how) => m.arrange(file, view, ids, how),
       arrangeAll: (file, view) => m.arrangeAll(file, view),
       setLines: (file, view, lines) => m.setLines(file, view, lines),
+      setShow: (file, setup, label) => m.setShow(file, setup, label),
       nudge: (file, view, ids, dx, dy) => m.nudge(file, view, ids, dx, dy),
       text: (file) => m.text(file),
       fileNames: () => m.fileNames(),

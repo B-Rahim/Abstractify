@@ -212,5 +212,9 @@ export function mergeLayouts(base: Sidecar | undefined, mine: Sidecar, theirs: S
     const { arrows: _, ...view } = m.view;
     views[vid] = { ...m, hash: '', view: { ...view, nodes, edges, ...(arrows ? { arrows } : {}) }, pinned: pick(m.pinned, t.pinned), sized: pick(m.sized, t.sized) };
   }
-  return { ...mine, views };
+  // The presentation's setup is one thing: theirs if only they changed it.
+  const same = JSON.stringify(mine.present) === JSON.stringify(base?.present);
+  const present = !added && same ? theirs.present : mine.present;
+  const { present: _, ...rest } = mine;
+  return { ...rest, views, ...(present ? { present } : {}) };
 }

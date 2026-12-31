@@ -179,3 +179,17 @@ export interface ArrowLook {
   direction?: 'forward' | 'both' | 'none' | undefined;
   style?: Record<string, string | number | boolean | undefined>;
 }
+
+/**
+ * What the author changed about a page's presentation (ADR-0053), as step keys
+ * (`view|node|edge`). Kept in the layout sidecar: it names what is drawn, and
+ * the DSL says nothing about a show.
+ */
+export interface ShowSetup {
+  /** The order chosen, among the steps of one group. A step not listed keeps its automatic place. */
+  order?: string[];
+  /** Left out of the show, with what is inside them. */
+  skip?: string[];
+  /** Shown together with the step before them. */
+  with?: string[];
+}
