@@ -29,7 +29,10 @@ export function StepList({ rows, name, selected, ordered, onPick, onSkip, onJoin
   const siblings = (row: StepRow) => rows.filter((r) => r.parent === row.parent && !r.whole);
   const dragged = rows.find((r) => r.key === drag);
   const done = () => (setDrag(undefined), setDrop(undefined));
-  /** Anywhere in the panel takes the drop: the line shows where the step would go. */
+  /**
+   * Anywhere in the panel takes the drop: the line shows where the step would go.
+   * Said on entering each element too, or the pointer shows "not allowed" there.
+   */
   const over = (e: React.DragEvent<HTMLDivElement>) => {
     if (!drag) return;
     e.preventDefault();
@@ -65,6 +68,7 @@ export function StepList({ rows, name, selected, ordered, onPick, onSkip, onJoin
       </div>
       <div
         className="properties-body"
+        onDragEnter={over}
         onDragOver={over}
         onDrop={(e) => {
           e.preventDefault();
