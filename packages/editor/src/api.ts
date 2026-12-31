@@ -198,7 +198,7 @@ async function post<T>(path: string, body: unknown): Promise<T | { ok: false; er
 /** Checks the folder and gives the id of its project. */
 export const openProject = (folder: string) => post<{ ok: true; id: string }>('/api/open', { folder });
 /** Creates a project whose first page is `text`; `exists` when the folder already holds one. */
-export const createProject = (name: string, folder: string, text: string) => post<{ ok: true; id: string }>('/api/create', { name, folder, text });
+export const createProject = (name: string, folder: string, text: string, layout?: object) => post<{ ok: true; id: string }>('/api/create', { name, folder, text, layout });
 /** Creates a project from what an HTML export holds (see shared.ts). */
 export const unpackProject = (folder: string, from: { name: string; root: string; files: Record<string, string>; images: Record<string, string> }) => post<{ ok: true; id: string }>('/api/unpack', { ...from, folder });
 /** Opens this project's folder in the system's file manager. */

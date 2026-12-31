@@ -797,14 +797,14 @@ export class EditorModel {
   // ------------------------------------------------------------ pages
 
   /**
-   * Adds a page: a new diagram file with `text`, laid out from `layoutOf`'s
-   * layout when it is a copy (Duplicate keeps the hand-made positions).
+   * Adds a page: a new diagram file with `text`, laid out from `from`: the
+   * file it is a copy of (Duplicate keeps the hand-made positions), or a layout.
    * Returns false when the file already exists.
    */
-  addPage(file: string, text: string, layoutOf?: string): boolean {
+  addPage(file: string, text: string, from?: string | Sidecar): boolean {
     this.flushTyping();
     if (this.files.has(file)) return false;
-    const layout = layoutOf ? this.sidecars[layoutOf] : undefined;
+    const layout = typeof from === 'string' ? this.sidecars[from] : from;
     this.putText(file, text, layout && (JSON.parse(JSON.stringify(layout)) as Sidecar));
     void this.rebuild(`added the page ${file}`);
     return true;

@@ -9,7 +9,7 @@ import { noProject, stayOpen } from './api';
 import { LookButtons } from './LookButtons';
 import { Logo, MenuBar, type Menu } from './MenuBar';
 import { ProblemsButton } from './StatusBar';
-import { PAGE_NAMES, pageText } from './page-kinds';
+import { PAGE_NAMES, pageText, templateLayout } from './page-kinds';
 import { NewPageDialog } from './Pages';
 import { useProjectMenu } from './projects';
 import { SaveState, useSaving } from './saving';
@@ -132,7 +132,9 @@ function EmptyProject({ ws }: { ws: Workspace }) {
           onClose={() => setAsking(false)}
           onCreate={({ title, kind, template }) => {
             setAsking(false);
-            ws.addPage(root, pageText(kind, title, template));
+            const text = pageText(kind, title, template);
+            if (template) void templateLayout(text).then((layout) => ws.addPage(root, text, layout));
+            else ws.addPage(root, text);
           }}
         />
       )}

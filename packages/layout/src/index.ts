@@ -169,6 +169,8 @@ export async function layoutDiagram(written: Diagram, previous?: Sidecar | Sidec
     // So is the draw order, for the nodes still there.
     if (view !== old?.view) view = keepOrder(view, old?.view.order);
     view = fitArrows(view);
+    // A layout copied from another file (a duplicated page, a template's) names that one.
+    if (view.diagram !== diagram.file) view = { ...view, diagram: diagram.file };
     views.push(view);
     sidecar.views[id] = { hash, view, ...(pinned.length ? { pinned } : {}), ...(sized.length ? { sized } : {}), ...(folds ? { folds } : {}), ...(routes?.length ? { routes } : {}), ...(graph.flow ? { flow: true as const } : {}), simpler: 4, lines, ...(other ? { other } : {}) };
   }

@@ -1,3 +1,5 @@
+import { buildProject } from '@abstractify/core';
+import { buildBundle, lockEnds, type Sidecar } from '@abstractify/layout';
 import { slug } from './edits';
 
 /**
@@ -19,6 +21,17 @@ export const PAGE_KINDS: { kind: PageKind; label: string; hint: string }[] = [
 export const PAGE_NAMES: Record<PageKind, string> = { general: 'Page', flowchart: 'Flowchart', class: 'Classes', entity: 'Entities', sequence: 'Sequence' };
 
 const quote = (s: string) => JSON.stringify(s);
+
+/** A template's first drawing: the ends of its lines are locked where the layout put them. */
+export async function templateLayout(text: string): Promise<Sidecar> {
+  const project = buildProject({ name: 'template', root: 'main.abs', libraries: [], files: [{ file: 'main.abs', text }] });
+  let sidecar = (await buildBundle(project)).sidecars['main.abs']!;
+  for (const [id, { view }] of Object.entries(sidecar.views)) {
+    if (view.sequence) continue; // messages have no points to lock
+    for (const e of view.edges) sidecar = lockEnds(sidecar, id, e.id, true);
+  }
+  return sidecar;
+}
 
 /** The text of a new page: blank, or a small example to start from. */
 export function pageText(kind: PageKind, title: string, template: boolean): string {
