@@ -84,3 +84,11 @@ export function setSheet(s: Sheet): void {
   localStorage.setItem(SHEET_KEY, s);
   applySheet(s);
 }
+
+/** Picking the editor's theme takes the canvas with it; the canvas can then be switched on its own. Returns the sheet. */
+export function setLook(t: Theme): Sheet {
+  setTheme(t);
+  const s: Sheet = isDark(t) ? 'dark' : 'light';
+  setSheet(s);
+  return s;
+}

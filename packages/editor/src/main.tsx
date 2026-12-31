@@ -1,7 +1,7 @@
 import '@xyflow/react/dist/base.css';
 import '@abstractify/viewer/styles.css';
 import './editor.css';
-import { applySheet, applyTheme, getSheet, isDark, onThemeChange, setSheet, setTheme } from '@abstractify/viewer/theme';
+import { applySheet, applyTheme, getSheet, isDark, onThemeChange, setLook, setSheet } from '@abstractify/viewer/theme';
 import { useEffect, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
@@ -40,7 +40,7 @@ function Shell({ file, note, errors, status }: { file: Menu['items']; note: Reac
           ))}
         </div>
         <div className="bar-right">
-          <LookButtons dark={dark} onDark={() => setTheme(dark ? 'light' : 'dark')} sheet={sheet} onSheet={toggleSheet} />
+          <LookButtons dark={dark} onDark={() => setSheetState(setLook(dark ? 'light' : 'dark'))} sheet={sheet} onSheet={toggleSheet} />
           <PanelButtons {...sidePanels} />
         </div>
       </header>
