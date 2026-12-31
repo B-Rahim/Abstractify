@@ -509,3 +509,14 @@ button.level:hover, .level-up:hover:not(:disabled) { background: var(--hover); c
 .shell-note button:hover { background: var(--hover); }
 .shell-note button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .empty-shell .shell-note ul { margin: 6px 0 0; padding-left: 18px; text-align: left; }
+
+/* Help > Keyboard shortcuts: the groups in columns. */
+.dialog.shortcuts { width: min(760px, 100%); }
+.shortcut-groups { columns: 300px 2; column-gap: 32px; }
+.shortcut-groups section { break-inside: avoid; margin-bottom: 12px; }
+.shortcut-groups h3 { margin: 0 0 4px; font: 600 12px var(--font); color: var(--muted); }
+.shortcut-groups dl { margin: 0; }
+.shortcut-groups dl > div { display: flex; gap: 8px; padding: 2px 0; }
+.shortcut-groups dt { width: 142px; flex: none; }
+.shortcut-groups dd { margin: 0; }
+.shortcut-groups kbd { font: 11px var(--font); background: var(--field); border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; white-space: nowrap; }

@@ -148,7 +148,8 @@ export function App({ bundle }: { bundle: ViewerBundle }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const typing = (e.target as HTMLElement)?.tagName === 'INPUT';
-      if ((e.key === 'k' && (e.ctrlKey || e.metaKey)) || (e.key === '/' && !typing)) {
+      const find = (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.code === 'KeyF' || e.key === 'k');
+      if (find || (e.key === '/' && !typing)) {
         e.preventDefault();
         searchRef.current?.focus();
       } else if (e.key === 'Escape') {
@@ -304,7 +305,7 @@ export function Search({ bundle, file, inputRef, onPick }: { bundle: ViewerBundl
         }}
         aria-label="Search parts"
       />
-      {!q && <kbd aria-hidden="true">Ctrl+K</kbd>}
+      {!q && <kbd aria-hidden="true">Ctrl+F</kbd>}
       {results.length > 0 && (
         <ul className="results" role="listbox">
           {results.map((r, i) => (

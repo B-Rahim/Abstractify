@@ -5,7 +5,7 @@ import type { ElementInfo } from '@abstractify/viewer/data';
 import type { Arrange, OrderChange } from '@abstractify/layout';
 import { Details, Search } from '@abstractify/viewer/app';
 import { LineList } from '@abstractify/viewer/line-list';
-import { ARROW_MIME, Canvas, KIND_MIME, type CanvasEditing, type CanvasHandle, type ContextTarget } from '@abstractify/viewer/canvas';
+import { ARROW_MIME, Canvas, KIND_MIME, quickAddable, type CanvasEditing, type CanvasHandle, type ContextTarget } from '@abstractify/viewer/canvas';
 import { key, readHash, writeHash, type ArrowEnd, type Place } from '@abstractify/viewer/data';
 import { Present } from '@abstractify/viewer/present';
 import { presentationSteps } from '@abstractify/viewer/steps';
@@ -19,6 +19,7 @@ import { ConfirmDialog, NewPageDialog, PagesBar, PageTree, type PageTab } from '
 import { afterClosing, copyTitle, openTabs, PAGE_NAMES, pageFile, pageText, retitle, templateLayout, type PageKind } from './page-kinds';
 import type { TextFocus } from './DslEditor';
 import { clipOf, pastePlacement, type Clip } from './clipboard';
+import { ShortcutsDialog } from './Shortcuts';
 import { childIds, dragOf, dropParent, firstRows, kindChoices, matchKinds, moduleName, flowSpot, laneSpot, nextAnswer, ownPalette, pagePalettes, parentOf, pickerStep, quickSpot, readDrag, shapeChoices, slug, uniqueId, type KindChoice } from './edits';
 import { ContextMenu, type MenuItem } from './ContextMenu';
 import { IconPalette } from './IconPalette';
@@ -124,6 +125,8 @@ export function App({ ws }: { ws: Workspace }) {
   const [presenting, setPresenting] = useState<string>();
   /** File > Print, for Ctrl+P (it is defined with the menus, after the keys). */
   const printRef = useRef<() => void>(() => undefined);
+  /** Help > Keyboard shortcuts is open. */
+  const [helping, setHelping] = useState(false);
   /** File > Import image's file picker. */
   const importInput = useRef<HTMLInputElement>(null);
   /** The zoom, grid and pointer, from the canvas to the status bar. */
@@ -1076,6 +1079,11 @@ export function App({ ws }: { ws: Workspace }) {
         sidePanels.toggle(side);
         return;
       }
+      if (e.key === 'F1') {
+        e.preventDefault();
+        if (!document.querySelector('[aria-modal="true"]')) (setMenu(undefined), setHelping(true));
+        return;
+      }
       // The DSL panel's text editor handles its own keys (its Undo is this one too).
       if (target?.closest?.('.dsl-editor')) return;
       const typing = target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA' || target?.tagName === 'SELECT';
@@ -1126,6 +1134,23 @@ export function App({ ws }: { ws: Workspace }) {
           selectAll();
           return;
         }
+        // Ctrl+Arrow (DrillFlow): a connected shape of the same kind that way, selected, so the next press goes on from it.
+        const towards = ({ ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'top', ArrowDown: 'bottom' } as const)[e.key as 'ArrowLeft'];
+        if (towards && mod && !e.shiftKey && !e.altKey) {
+          e.preventDefault();
+          const n = selection.length === 1 ? nodeOf(current.selected) : undefined;
+          const info = elementOf(n?.element);
+          if (!n || !info || !view || view.sequence) return;
+          if (!quickAddable(n, !!info.instanceOf, view.id)) {
+            // It has no quick-add arrows either; a key press that does nothing needs saying why.
+            if (info.instanceOf) setNotice(`${info.label} connects through its ports: draw the line from one.`);
+            return;
+          }
+          // After a flowchart's start or decision comes a step, not another of them.
+          const step = flowchart && (info.shape === 'oval' || info.shape === 'diamond') ? shapeChoices(choices, 'Flowchart', true).find((c) => c.shape === 'rounded')?.name : undefined;
+          quickAdd(n.id, towards, step ? { kind: step } : {});
+          return;
+        }
         // Arrow keys nudge the selection: 1 px, 10 px with Shift (draw.io).
         const dir = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, [number, number]>)[e.key];
         if (dir && !mod && !e.altKey && (editableSelection.length || selectedArrow)) {
@@ -1150,7 +1175,14 @@ export function App({ ws }: { ws: Workspace }) {
           return;
         }
       }
-      if ((e.key === 'k' && (e.ctrlKey || e.metaKey)) || (e.key === '/' && !typing)) {
+      // With a shape or a line selected, ? is typed into its label (above).
+      if (e.key === '?' && !typing) {
+        e.preventDefault();
+        setHelping(true);
+        return;
+      }
+      // Ctrl+F is draw.io's and Office's key; Ctrl+K and / work too.
+      if ((mod && !e.shiftKey && !e.altKey && (e.code === 'KeyF' || e.key === 'k')) || (e.key === '/' && !typing)) {
         e.preventDefault();
         searchRef.current?.focus();
       } else if (e.key === 'Escape') {
@@ -1189,7 +1221,7 @@ export function App({ ws }: { ws: Workspace }) {
     };
     addEventListener('keydown', onKey);
     return () => removeEventListener('keydown', onKey);
-  }, [current, select, up, open, nodeOf, elementOf, requestRow, view, picker, selectedEdge, selectedArrow, editing, remove, travel, menu, reorder, selectAll, editableSelection, selection, renaming, ws, file, duplicate, sidePanels.toggle]);
+  }, [current, select, up, open, nodeOf, elementOf, requestRow, view, picker, selectedEdge, selectedArrow, editing, remove, travel, menu, reorder, selectAll, editableSelection, selection, renaming, ws, file, duplicate, sidePanels.toggle, quickAdd, flowchart, choices]);
 
   /** The right-click menu's items, for what was clicked (draw.io's menu, trimmed to what the editor can do). */
   const menuItems = useMemo((): MenuItem[] => {
@@ -1554,7 +1586,7 @@ export function App({ ws }: { ws: Workspace }) {
         { label: 'Select all', shortcut: 'Ctrl+A', disabled: !editing, run: selectAll },
         { label: 'Edit label', shortcut: 'F2', disabled: !editing || !current.selected, run: () => current.selected && editing?.startRename(current.selected) },
         'separator',
-        { label: 'Find…', shortcut: 'Ctrl+K', run: () => searchRef.current?.focus() },
+        { label: 'Find…', shortcut: 'Ctrl+F', run: () => searchRef.current?.focus() },
       ],
     },
     {
@@ -1606,6 +1638,10 @@ export function App({ ws }: { ws: Workspace }) {
           { label: 'Arrange page', disabled: !canArrangePage, run: arrangePage },
         ];
       },
+    },
+    {
+      name: 'Help',
+      items: () => [{ label: 'Keyboard shortcuts…', shortcut: 'F1', run: () => setHelping(true) }],
     },
   ];
 
@@ -1789,6 +1825,7 @@ export function App({ ws }: { ws: Workspace }) {
             )}
           </main>
           {projects.dialog}
+          {helping && <ShortcutsDialog onClose={() => setHelping(false)} />}
           {exporting && <ExportHtmlDialog name={`${slug(bundle.project).replace(/_/g, '-') || 'diagrams'}.html`} onExport={exportPage} onClose={() => setExporting(false)} />}
           {newPage && (
             <NewPageDialog
