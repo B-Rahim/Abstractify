@@ -117,7 +117,7 @@ export function StepList({ rows, name, selected, ordered, onPick, onSkip, onJoin
                 {Array.from({ length: row.depth }, (_, level) => (
                   <span key={level} className="step-guide" aria-hidden="true" />
                 ))}
-                <button type="button" className="step-name" title={text} onClick={() => onPick(row)}>
+                <button type="button" className={`step-name${row.whole && row.depth ? ' inside' : ''}`} title={text} onClick={() => onPick(row)}>
                   {text}
                   {row.joined && <small> · with previous</small>}
                 </button>
