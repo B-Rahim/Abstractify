@@ -1075,7 +1075,7 @@ export function App({ ws }: { ws: Workspace }) {
       const e = v?.edges.find((x) => x.id === row.step.edge);
       return e?.label || (e ? `${label(e.source)} → ${label(e.target)}` : row.step.edge);
     }
-    return row.depth === 0 ? 'Whole page' : `Whole ${v?.title ?? row.step.view}`;
+    return row.depth === 0 ? 'Whole page' : `Look inside ${v?.title ?? row.step.view}`;
   };
   /** Shows a step's shape or line, selected, on the level it is told on. */
   const pickStep = (row: StepRow) => {
