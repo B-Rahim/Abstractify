@@ -276,7 +276,7 @@ export interface CanvasStatus {
 }
 
 /** What a presentation step lights: one shape (with its contents), one connection, or everything. */
-export type Spotlight = 'all' | { node: string } | { edge: string };
+export type Spotlight = 'all' | { nodes: string[]; edges: string[] };
 
 export interface CanvasProps {
   bundle: ViewerBundle;
@@ -356,7 +356,7 @@ function CanvasInner({ bundle, view, selected, interactive = true, actions, cent
   // The focus highlight is for reading. While editing, a selection is what the
   // next action applies to: it is outlined, and the rest of the diagram stays as it is.
   const spot = spotlight === 'all' ? undefined : spotlight;
-  const focus = editing ? undefined : spot ? ('node' in spot ? spot.node : spot.edge) : selected;
+  const focus = editing ? undefined : spot ? (spot.nodes[0] ?? spot.edges[0]) : selected;
   const { lit, litEdges } = useMemo(() => (spot ? spotSets(view, spot) : focusSets(view, focus)), [view, focus, spot]);
 
   // Tools (draw.io, Figma): select draws a box over empty space, hand pans. The
@@ -416,7 +416,7 @@ function CanvasInner({ bundle, view, selected, interactive = true, actions, cent
         // Sub-flows: a node inside a frame is positioned relative to it, so moving a frame moves its contents.
         const parent = n.parent ? byId.get(n.parent) : undefined;
         const picked = !!editing && chosen.has(n.id);
-        const state = editing ? (picked ? 'selected' : 'normal') : !focus ? 'normal' : n.id === focus ? 'focus' : lit.has(n.id) ? 'lit' : 'dim';
+        const state = editing ? (picked ? 'selected' : 'normal') : !focus ? 'normal' : n.id === focus || spot?.nodes.includes(n.id) ? 'focus' : lit.has(n.id) ? 'lit' : 'dim';
         const data: NodeData = { node: n, state, interactive };
         const ways = flows.get(n.id);
         if (ways) data.flows = ways;
@@ -1198,27 +1198,36 @@ const PRESENT_ZOOM = 1.6;
 
 /** What a presentation step lights: a shape, its contents and its lines, or a message with its two ends. */
 function spotSets(view: View, spot: Exclude<Spotlight, 'all'>): { lit: Set<string>; litEdges: Set<string> } {
-  if ('edge' in spot) {
-    const e = view.edges.find((x) => x.id === spot.edge);
-    return { lit: new Set(e ? [e.source, e.target] : []), litEdges: new Set([spot.edge]) };
-  }
-  const { litEdges } = focusSets(view, spot.node);
-  const byId = new Map(view.nodes.map((n) => [n.id, n]));
   const lit = new Set<string>();
-  for (const n of view.nodes) for (let p: ViewNode | undefined = n; p; p = p.parent ? byId.get(p.parent) : undefined) if (p.id === spot.node) lit.add(n.id);
-  // The frames around it stay readable.
-  for (let p = byId.get(spot.node)?.parent; p; p = byId.get(p)?.parent) lit.add(p);
+  const litEdges = new Set<string>();
+  const byId = new Map(view.nodes.map((n) => [n.id, n]));
+  for (const id of spot.edges) {
+    litEdges.add(id);
+    const e = view.edges.find((x) => x.id === id);
+    if (e) lit.add(e.source).add(e.target);
+  }
+  for (const node of spot.nodes) {
+    focusSets(view, node).litEdges.forEach((e) => litEdges.add(e));
+    for (const n of view.nodes) for (let p: ViewNode | undefined = n; p; p = p.parent ? byId.get(p.parent) : undefined) if (p.id === node) lit.add(n.id);
+    // The frames around it stay readable.
+    for (let p = byId.get(node)?.parent; p; p = byId.get(p)?.parent) lit.add(p);
+  }
   return { lit, litEdges };
 }
 
-/** What to bring into view for a step, best first: a message with the heads of its two ends (who is talking), or alone. */
+/** What the view should show of a step: its own box, and a smaller one to fall back on when that is too large to read. */
 function spotBoxes(view: View, spot: Exclude<Spotlight, 'all'>): Box[] {
-  if ('node' in spot) return view.nodes.filter((n) => n.id === spot.node);
-  const e = view.edges.find((x) => x.id === spot.edge);
-  if (!e?.points.length) return [];
-  const line = e.points.map((p) => ({ x: p.x, y: p.y, width: 0, height: 0 }));
-  const heads = view.nodes.filter((n) => n.id === e.source || n.id === e.target).map((n) => ({ ...n, height: n.lifeline?.head ?? n.height }));
-  return [around([...line, ...heads]), around(line)];
+  const boxes: Box[] = view.nodes.filter((n) => spot.nodes.includes(n.id));
+  const lines: Box[] = [];
+  for (const id of spot.edges) {
+    const e = view.edges.find((x) => x.id === id);
+    if (!e?.points.length) continue;
+    const line = e.points.map((p) => ({ x: p.x, y: p.y, width: 0, height: 0 }));
+    lines.push(...line);
+    boxes.push(...line, ...view.nodes.filter((n) => n.id === e.source || n.id === e.target).map((n) => ({ ...n, height: n.lifeline?.head ?? n.height })));
+  }
+  if (!boxes.length) return [];
+  return lines.length ? [around(boxes), around(lines)] : [around(boxes)];
 }
 
 function around(boxes: Box[]): Box {

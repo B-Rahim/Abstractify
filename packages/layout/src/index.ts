@@ -1,7 +1,7 @@
 import { findElement, withDefinitions, type Diagram } from '@abstractify/core';
 import { isSequence, layoutSequence } from './sequence.js';
 import { layoutGraph, leafSize, roundNodes } from './elk.js';
-import type { View } from './types.js';
+import type { ShowSetup, View } from './types.js';
 import { structureHash } from './hash.js';
 import { measureView } from './measure-view.js';
 import { reconcile, withoutKinks } from './reconcile.js';
@@ -30,6 +30,8 @@ export { routeEdges, type Point, type Rect, type RouteRequest } from './route.js
 export interface Sidecar {
   version: 2;
   views: Record<string, SidecarView>;
+  /** The page's presentation, once the author changed it (ADR-0053). */
+  present?: ShowSetup;
 }
 
 export interface SidecarView {
@@ -102,6 +104,7 @@ export async function layoutDiagram(written: Diagram, previous?: Sidecar | Sidec
   const diagram = withDefinitions(written);
   const prev = upgradeSidecar(previous);
   const sidecar = emptySidecar();
+  if (prev.present) sidecar.present = prev.present;
   const views: View[] = [];
   const relaidOut: string[] = [];
   const conflicts: Record<string, [string, string][]> = {};

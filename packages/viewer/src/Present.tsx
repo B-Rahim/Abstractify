@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, type Spotlight } from './Canvas';
 import { key, type ViewerBundle } from './data';
-import { presentationSteps, stepKey, type Step } from './steps';
+import { presentationStops, stepKey, type Step } from './steps';
 
 const FORWARD = new Set(['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter']);
 const BACK = new Set(['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace']);
@@ -12,16 +12,18 @@ const BACK = new Set(['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace']);
  * keys and clipboard are kept from it here.
  */
 export function Present({ bundle, file, onExit }: { bundle: ViewerBundle; file: string; onExit: (last: Step | undefined) => void }) {
-  const steps = useMemo(() => presentationSteps(bundle, file), [bundle, file]);
+  // One stop of the show: a step, or several shown together.
+  const steps = useMemo(() => presentationStops(bundle, file), [bundle, file]);
   const [at, setAt] = useState<{ index: number; key?: string }>({ index: 0 });
   // The diagram may change while it is shown (an agent's edit): stay on the same step if it is still there.
-  const found = at.key === undefined ? at.index : steps.findIndex((s) => stepKey(s) === at.key);
+  const found = at.key === undefined ? at.index : steps.findIndex((s) => s.some((x) => stepKey(x) === at.key));
   const index = Math.max(0, Math.min(found >= 0 ? found : at.index, steps.length - 1));
-  const step = steps[index];
+  const stop = steps[index];
+  const step = stop?.[0];
   const view = step && bundle.views[key(file, step.view)];
   const goTo = (i: number) => {
     const s = steps[Math.max(0, Math.min(i, steps.length - 1))];
-    if (s) setAt({ index: steps.indexOf(s), key: stepKey(s) });
+    if (s) setAt({ index: steps.indexOf(s), key: stepKey(s[0]!) });
   };
 
   const exit = () => onExit(step);
@@ -90,9 +92,13 @@ export function Present({ bundle, file, onExit }: { bundle: ViewerBundle; file: 
     };
   }, []);
 
-  const spotlight = useMemo((): Spotlight => (step?.node ? { node: step.node } : step?.edge ? { edge: step.edge } : 'all'), [step?.node, step?.edge]);
+  const lit = JSON.stringify({ nodes: stop?.flatMap((s) => s.node ?? []) ?? [], edges: stop?.flatMap((s) => s.edge ?? []) ?? [] });
+  const spotlight = useMemo((): Spotlight => {
+    const spot = JSON.parse(lit) as Exclude<Spotlight, 'all'>;
+    return spot.nodes.length || spot.edges.length ? spot : 'all';
+  }, [lit]);
   if (!step || !view) return null;
-  const name = step.node ? view.nodes.find((n) => n.id === step.node)?.label : step.edge ? view.edges.find((e) => e.id === step.edge)?.label : view.title;
+  const name = stop.map((s) => (s.node ? view.nodes.find((n) => n.id === s.node)?.label : s.edge ? view.edges.find((e) => e.id === s.edge)?.label : view.title)).join(', ');
   // A click must not leave the focus on a button: Space would press it again.
   const keepFocus = (e: React.MouseEvent) => e.preventDefault();
   return (

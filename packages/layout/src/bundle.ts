@@ -1,6 +1,7 @@
 import { CLASS_SHAPES, lineLook, walkElements, withDefinitions, type AttrValue, type Connection, type Diagnostic, type Element, type LineLook, type Member, type PageType, type Project, type StyleMap } from '@abstractify/core';
 import { classLayout, noteFontSize } from './measure.js';
 import { layoutDiagram, type Sidecar } from './index.js';
+import type { ShowSetup } from './types.js';
 import type { Expansions } from './expand.js';
 import type { View } from './types.js';
 
@@ -21,6 +22,8 @@ export interface ViewerBundle {
   images?: Record<string, string>;
   /** What the viewer needs to expand closed containers in place (ADR-0011). Set by the export. */
   expansions?: Expansions;
+  /** Per diagram file: what the author changed about its presentation (ADR-0053). */
+  present?: Record<string, ShowSetup>;
 }
 
 export interface ElementInfo {
@@ -126,6 +129,7 @@ export async function buildBundle(project: Project, sidecars: Record<string, Sid
     for (const c of d.connections) noteFontSize(c, lineStyle(c)['font-size']);
     const { views, sidecar } = await layoutDiagram(written, sidecars[d.file], { redraw: redraw === true || !!redraw?.has(d.file) });
     outSidecars[d.file] = sidecar;
+    if (sidecar.present) (bundle.present ??= {})[d.file] = sidecar.present;
     for (const v of views) bundle.views[viewKey(d.file, v.id)] = sidecar.views[v.id]?.lines === 'grouped' ? { ...v, grouped: true } : v;
 
     const home = new Map<string, string>();
