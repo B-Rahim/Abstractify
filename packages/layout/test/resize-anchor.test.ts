@@ -130,3 +130,35 @@ describe('a line end attached to the box itself stays free when boxes move (draw
     expect(e.targetAnchor).toBeUndefined();
   });
 });
+
+describe('a free end takes one of its shape’s connection points (draw.io Snap to Point)', () => {
+  /** How far along its side each end of the first line is. */
+  const along = (s: Sidecar) => {
+    const e = s.views['']!.view.edges[0]!;
+    return [['source', e.points[0]!], ['target', e.points.at(-1)!]].map(([end, p]) => {
+      const n = node(s, e[end as 'source' | 'target']);
+      const q = p as { x: number; y: number };
+      return Math.abs(q.y - n.y) < 1 || Math.abs(q.y - n.y - n.height) < 1 ? (q.x - n.x) / n.width : (q.y - n.y) / n.height;
+    });
+  };
+
+  it.each([['rectangle', [0.25, 0.5, 0.75]], ['diamond', [0.5]]] as const)('wherever a %s is moved to', async (shape, points) => {
+    const { sidecar: s0 } = await layoutDiagram(diagram(`a = ${shape} "A"\nb = ${shape} "B"\na -> b\n`));
+    const a = node(s0, 'a');
+    for (const [dx, dy] of [[40, 200], [90, 130], [200, 30], [260, -90], [-150, 75], [15, -180]]) {
+      const s = moveNodes(s0, '', [{ id: 'b', x: a.x + dx!, y: a.y + dy! }]);
+      for (const at of along(s)) expect(Math.min(...points.map((p) => Math.abs(p - at))), `${dx},${dy}: ${at}`).toBeLessThan(0.02);
+    }
+  });
+});
+
+describe('a line in and a line out of a box', () => {
+  it('do not share a point, where they would look like one line passing by', async () => {
+    const { sidecar: s0 } = await layoutDiagram(diagram('a = diamond "A"\nb = rectangle "B"\nc = rectangle "C"\na -> b\nb -> c\n'));
+    const a = node(s0, 'a');
+    const b = node(s0, 'b');
+    const s = moveNodes(s0, '', [{ id: 'b', x: a.x + a.width + 20, y: b.y - 30 }]);
+    const [into, out] = s.views['']!.view.edges;
+    expect(into!.points.at(-1)).not.toEqual(out!.points[0]);
+  });
+});

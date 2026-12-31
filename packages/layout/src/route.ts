@@ -29,6 +29,8 @@ export interface RouteEnd {
   port?: Point & { side: Side };
   /** The other end lies inside this rect: leave it inwards. */
   inward?: boolean;
+  /** The only places a floating end may attach: sides, and how far along them. */
+  points?: { side: Side; at: number }[];
   /** A free point (a hand-placed bend, ADR-0024): the rect is that point; reached from any side, and no obstacle. */
   point?: boolean;
 }
@@ -73,19 +75,35 @@ export function routeEdges(requests: RouteRequest[], options: RouteOptions = {})
   return out;
 }
 
-/** Lines that keep off the grid lines others are on. */
+/** The stretches other lines take, by the grid line they are on. */
+type Used = Map<string, [number, number][]>;
+function take(used: Used, pts: Point[]): void {
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1]!;
+    const b = pts[i]!;
+    const key = segKey(a, b);
+    const [p, q] = a.x === b.x ? [a.y, b.y] : [a.x, b.x];
+    used.set(key, [...(used.get(key) ?? []), [Math.min(p, q), Math.max(p, q)]]);
+  }
+}
+
+/** Lines that keep from running over others. */
 function routeApart(requests: RouteRequest[], options: RouteOptions): Map<string, Point[]> {
-  const used = new Map<string, number>();
+  const used: Used = new Map();
   const out = new Map<string, Point[]>();
-  for (const pts of options.existing ?? []) for (let i = 1; i < pts.length; i++) used.set(segKey(pts[i - 1]!, pts[i]!), (used.get(segKey(pts[i - 1]!, pts[i]!)) ?? 0) + 1);
+  // Where lines leave and arrive: one of each at the same point would look like one line passing by.
+  const ends: Drawn['ends'] = [];
+  const attach = (pts: Point[]) => ends.push(...drawnFrom([pts]).ends);
+  for (const pts of options.existing ?? []) (take(used, pts), attach(pts));
   // The parts of one connection don't avoid each other: they count as taken once all are drawn.
   let own: Point[][] = [];
   requests.forEach((r, i) => {
-    const pts = routeOne(r, options, used);
+    const pts = routeOne(r, options, used, undefined, ends);
     out.set(r.id, pts);
+    attach(pts);
     own.push(pts);
     if (r.line !== undefined && requests[i + 1]?.line === r.line) return;
-    for (const p of own) for (let k = 1; k < p.length; k++) used.set(segKey(p[k - 1]!, p[k]!), (used.get(segKey(p[k - 1]!, p[k]!)) ?? 0) + 1);
+    for (const p of own) take(used, p);
     own = [];
   });
   return out;
@@ -215,6 +233,14 @@ const ONTO = 600;
 const ALONG = 3;
 /** Leaving or arriving beside the middle of a side: better than sharing the middle with a line that goes the other way, worse than a free side near by. */
 const BESIDE = 120;
+/** Off a flowchart, a middle wins over the points beside it, unless one of those saves a bend. */
+const OFF_MIDDLE = 16;
+/** Sharing a point with a line that goes the other way costs more than stepping off the middle. */
+const TAKEN = 60;
+function attachCost(ends: Drawn['ends'], s: Start, way: 'out' | 'in'): number {
+  const taken = ends.some((e) => e.way !== way && Math.abs(e.at.x - s.at.x) <= SAME && Math.abs(e.at.y - s.at.y) <= SAME);
+  return (s.beside ? OFF_MIDDLE : 0) + (taken ? TAKEN : 0);
+}
 /**
  * What it costs to attach at a point, with the short stretch from there to the
  * grid. Two arriving lines may meet; an answer never leaves where another line is.
@@ -245,11 +271,11 @@ interface Start {
   /** First grid point, `margin` away from the border. */
   stub: Point;
   dir: Point;
-  /** Beside the middle of a flowchart step's side, for when that is taken. */
+  /** Beside the middle of a side, for when that is taken or a straight line is to be had. */
   beside?: true;
 }
 
-/** Where an end may attach: a side's centre, and points facing the other end so aligned boxes get straight lines. */
+/** Where an end may attach: its connection points; without them a side's centre, and points facing the other end. */
 function starts(end: RouteEnd, other: Rect, margin: number, flow = false): Start[] {
   const { rect: r } = end;
   if (end.point) return SIDES.map((side) => ({ at: { x: r.x, y: r.y }, stub: { x: r.x, y: r.y }, dir: DIRS[side] }));
@@ -258,6 +284,15 @@ function starts(end: RouteEnd, other: Rect, margin: number, flow = false): Start
     const s = end.inward ? -1 : 1;
     const dir = { x: d.x * s, y: d.y * s };
     return [{ at: { x: end.port.x, y: end.port.y }, stub: { x: end.port.x + dir.x * margin, y: end.port.y + dir.y * margin }, dir }];
+  }
+  if (end.points) {
+    // A shape with no point on its outline (a cloud) takes its side middles.
+    const points = end.points.length ? end.points : SIDES.map((side) => ({ side, at: 0.5 }));
+    return points.map(({ side, at: part }) => {
+      const dir = DIRS[side];
+      const at = dir.x ? { x: dir.x > 0 ? r.x + r.width : r.x, y: r1(r.y + r.height * part) } : { x: r1(r.x + r.width * part), y: dir.y > 0 ? r.y + r.height : r.y };
+      return { at, stub: { x: at.x + dir.x * margin, y: at.y + dir.y * margin }, dir, ...(part === 0.5 ? {} : { beside: true as const }) };
+    });
   }
   const inset = Math.min(10, r.width / 4, r.height / 4);
   // A side's centre, and the middle of the span both boxes share on that axis
@@ -293,12 +328,12 @@ function starts(end: RouteEnd, other: Rect, margin: number, flow = false): Start
  * Routes within a window around the two ends first (a route rarely needs to
  * go far), then over everything if the window has no way through.
  */
-function routeOne(req: RouteRequest, opt: RouteOptions, used: Map<string, number>, drawn?: Drawn): Point[] {
+function routeOne(req: RouteRequest, opt: RouteOptions, used: Used, drawn?: Drawn, ends: Drawn['ends'] = []): Point[] {
   const a = req.source.rect;
   const b = req.target.rect;
   const pad = 240;
   const win = { x0: Math.min(a.x, b.x) - pad, y0: Math.min(a.y, b.y) - pad, x1: Math.max(a.x + a.width, b.x + b.width) + pad, y1: Math.max(a.y + a.height, b.y + b.height) + pad };
-  const pts = routeIn(req, opt, used, win, drawn) ?? routeIn(req, opt, used, undefined, drawn) ?? straight(req);
+  const pts = routeIn(req, opt, used, win, drawn, ends) ?? routeIn(req, opt, used, undefined, drawn, ends) ?? straight(req);
   // A route from or to a hand-placed bend must end exactly on it.
   return req.source.point || req.target.point ? pts : unjog(pts);
 }
@@ -318,7 +353,7 @@ function unjog(pts: Point[]): Point[] {
 
 type Window = { x0: number; y0: number; x1: number; y1: number };
 
-function routeIn(req: RouteRequest, opt: RouteOptions, used: Map<string, number>, win: Window | undefined, drawn?: Drawn): Point[] | undefined {
+function routeIn(req: RouteRequest, opt: RouteOptions, used: Used, win: Window | undefined, drawn?: Drawn, ends: Drawn['ends'] = []): Point[] | undefined {
   const bendCost = opt.bend ?? 40;
   const sharedCost = opt.shared ?? 0.6;
   // An obstacle that overlaps an end (a node dropped onto another) cannot be avoided: ignore it.
@@ -422,7 +457,7 @@ function routeIn(req: RouteRequest, opt: RouteOptions, used: Map<string, number>
   const goal = new Map<number, { want: number; cost: number }[]>(); // point index -> final headings that enter the target, and what that side costs
   for (const t of T) {
     const p = yi.get(r1(t.stub.y))! * W + xi.get(r1(t.stub.x))!;
-    goal.set(p, [...(goal.get(p) ?? []), { want: hOf({ x: -t.dir.x, y: -t.dir.y }), cost: drawn ? endCost(drawn, t, 'in') : 0 }]);
+    goal.set(p, [...(goal.get(p) ?? []), { want: hOf({ x: -t.dir.x, y: -t.dir.y }), cost: drawn ? endCost(drawn, t, 'in') : attachCost(ends, t, 'in') }]);
   }
   const tx = T.map((t) => t.stub);
   // How far each grid point is from the nearest way into the target, worked out when first asked for.
@@ -432,15 +467,17 @@ function routeIn(req: RouteRequest, opt: RouteOptions, used: Map<string, number>
     if (left[at]! < 0) left[at] = Math.min(...tx.map((p) => Math.abs(X[i]! - p.x) + Math.abs(Y[j]! - p.y)));
     return left[at]!;
   };
-  // How many routes already use each grid line; more than three count as three.
-  const usedX = X.map((x) => Math.min(3, used.get(`v${x}`) ?? 0));
-  const usedY = Y.map((y) => Math.min(3, used.get(`h${y}`) ?? 0));
+  // What already runs along each grid line.
+  const usedX = X.map((x) => used.get(`v${x}`) ?? []);
+  const usedY = Y.map((y) => used.get(`h${y}`) ?? []);
+  // How many of them a step would run over; more than three count as three.
+  const under = (spans: [number, number][], a: number, b: number) => (spans.length ? Math.min(3, spans.filter(([lo, hi]) => Math.min(hi, Math.max(a, b)) > Math.max(lo, Math.min(a, b))).length) : 0);
 
   const heap = new Heap();
   for (const s of S) {
     const p = yi.get(r1(s.stub.y))! * W + xi.get(r1(s.stub.x))!;
     const st = p * 4 + hOf(s.dir);
-    g[st] = drawn ? endCost(drawn, s, 'out') : 0;
+    g[st] = drawn ? endCost(drawn, s, 'out') : attachCost(ends, s, 'out');
     heap.push(st, g[st]! + heur(p % W, Math.floor(p / W)));
   }
   let best = -1;
@@ -477,7 +514,7 @@ function routeIn(req: RouteRequest, opt: RouteOptions, used: Map<string, number>
         }
         // A line crossed on the way to the next point, or at this one when it goes straight on.
         if (cross) over += CROSSING * (cross.after[nh < 2 ? 0 : 1]![Math.min(j, j2) * W + Math.min(i, i2)]! + (nh === h ? cross.at[nh < 2 ? 0 : 1]![p]! : 0));
-      } else over = len * sharedCost * (nh < 2 ? usedY[j]! : usedX[i]!);
+      } else over = len * sharedCost * (nh < 2 ? under(usedY[j]!, X[i]!, X[i2]!) : under(usedX[i]!, Y[j]!, Y[j2]!));
       const c = g[st]! + len + over + (nh === h ? 0 : bendCost);
       const ns = (j2 * W + i2) * 4 + nh;
       if (c < g[ns]!) {

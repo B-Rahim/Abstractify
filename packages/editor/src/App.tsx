@@ -1262,7 +1262,7 @@ export function App({ ws }: { ws: Workspace }) {
         ];
       return [
         { label: 'Edit label', shortcut: 'F2', run: () => editing?.startLabel?.(t.id) },
-        ...(conn ? [{ label: isBetweenTables(conn) ? 'One or many…' : 'What it means (UML)…', run: () => setRelPick({ connection: conn, screen: menu.screen }) }] : []),
+        ...(conn ? [{ label: isBetweenTables(conn) ? 'One or many…' : 'Relationship type…', run: () => setRelPick({ connection: conn, screen: menu.screen }) }] : []),
         ...ends,
         { label: 'Reset route', disabled: !shaped, run: () => ws.bend(file, current.view, t.id, undefined) },
         'separator',
