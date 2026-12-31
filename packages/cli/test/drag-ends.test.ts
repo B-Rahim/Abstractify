@@ -52,16 +52,15 @@ function endOn(view: View, edgeId: string, end: 'source' | 'target') {
 }
 
 describe('connections while nodes are dragged (item 20)', () => {
-  it('keep their points in the preview, which is what the drop then lays out', async () => {
+  it('are drawn in the preview as the drop then lays them out, floating ends on their new sides', async () => {
     const { m, disk } = await opened();
     const before = disk();
     const edge = before.edges[0]!.id;
     const web = before.nodes.find((n) => n.id === 'web')!;
-    // Far to the side: a fresh route would leave from another side.
+    // Far to the side: the line leaves from another side.
     const moves = [{ id: 'web', x: web.x + 600, y: web.y + 40 }];
     const preview = m.previewMove('main.abs', '', moves)!;
-    expect(endOn(preview, edge, 'source')).toEqual(endOn(before, edge, 'source'));
-    expect(endOn(preview, edge, 'target')).toEqual(endOn(before, edge, 'target'));
+    expect([endOn(before, edge, 'source').side, endOn(preview, edge, 'source').side]).toEqual(['bottom', 'left']);
     // Nothing kept or saved by a preview.
     await settle(m);
     expect(disk()).toEqual(before);

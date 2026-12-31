@@ -1246,9 +1246,16 @@ export function App({ ws }: { ws: Workspace }) {
       // A route shaped by hand goes back to the router's (ADR-0024).
       const shaped = !!view?.edges.find((e) => e.id === t.id)?.bends?.length;
       const conn = view?.edges.find((e) => e.id === t.id)?.connection;
+      // Free ends pick their sides as boxes move; locked ones stay on their points.
+      const drawn = view?.edges.find((e) => e.id === t.id);
+      const ends: MenuItem[] = [
+        { label: 'Lock ends', disabled: !!drawn?.sourceAnchor && !!drawn.targetAnchor, run: () => ws.lockEnds(file, current.view, t.id, true) },
+        { label: 'Free ends', disabled: !drawn?.sourceAnchor && !drawn?.targetAnchor && !shaped, run: () => ws.lockEnds(file, current.view, t.id, false) },
+      ];
       if (view?.edges.find((e) => e.id === t.id)?.connections)
         return [
           { label: 'Show every line', run: () => void ws.setLines(file, current.view, 'all') },
+          ...ends,
           { label: 'Reset route', disabled: !shaped, run: () => ws.bend(file, current.view, t.id, undefined) },
           'separator',
           del,
@@ -1256,6 +1263,7 @@ export function App({ ws }: { ws: Workspace }) {
       return [
         { label: 'Edit label', shortcut: 'F2', run: () => editing?.startLabel?.(t.id) },
         ...(conn ? [{ label: isBetweenTables(conn) ? 'One or many…' : 'What it means (UML)…', run: () => setRelPick({ connection: conn, screen: menu.screen }) }] : []),
+        ...ends,
         { label: 'Reset route', disabled: !shaped, run: () => ws.bend(file, current.view, t.id, undefined) },
         'separator',
         del,

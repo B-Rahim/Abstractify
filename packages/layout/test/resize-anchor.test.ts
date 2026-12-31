@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyEdit, buildProject, type ProjectInput } from '@abstractify/core';
-import { applyIdDeltas, anchorPoint, layoutDiagram, moveNodes, resizeNode, setAnchor, type Sidecar } from '../src/index.js';
+import { applyIdDeltas, anchorPoint, layoutDiagram, lockEnds, moveNodes, resizeNode, setAnchor, type Sidecar } from '../src/index.js';
 
 const TEXT = 'web = rectangle "Web"\napi = rectangle "API"\nbox = container "Box" {\n  db = cylinder "DB"\n  cache = cylinder "Cache"\n}\nweb -> api\napi -> box.db\n';
 const project = (text: string): ProjectInput => ({ name: 't', root: 'main.abs', libraries: [], files: [{ file: 'main.abs', text }] }) as unknown as ProjectInput;
@@ -82,22 +82,51 @@ describe('setAnchor', () => {
   });
 });
 
-describe('connections keep their points when a box moves (user report, round 3)', () => {
-  it('floating ends are fixed where they are, on both ends, by a move and by a resize', async () => {
-    const { sidecar: s0 } = await layoutDiagram(diagram('a = rectangle "A"\nb = rectangle "B"\na -> b\n'));
-    const e0 = s0.views['']!.view.edges[0]!;
-    expect(e0.sourceAnchor ?? e0.targetAnchor).toBeUndefined();
-    // Where each end sits on its box, as a fraction: the same after the move.
-    const spot = (n: { x: number; y: number; width: number; height: number }, p: { x: number; y: number }) => [(p.x - n.x) / n.width, (p.y - n.y) / n.height].map((v) => Math.round(v * 100) / 100);
-    const b0 = node(s0, 'b');
-    const s1 = moveNodes(s0, '', [{ id: 'b', x: b0.x + 260, y: b0.y + 140 }]);
-    const e1 = edge(s1, e0.id);
-    expect(spot(node(s1, 'a'), e1.points[0]!)).toEqual(spot(node(s0, 'a'), e0.points[0]!));
-    expect(spot(node(s1, 'b'), e1.points.at(-1)!)).toEqual(spot(b0, e0.points.at(-1)!));
-    expect(e1.points.at(-1)).toEqual(anchorPoint(node(s1, 'b'), e1.targetAnchor!));
-    // A resize keeps them too (as fractions of the new size).
-    const b1 = node(s1, 'b');
-    const s2 = resizeNode(s1, '', 'b', { ...b1, width: b1.width * 2 });
-    expect(edge(s2, e0.id).targetAnchor).toEqual(e1.targetAnchor);
+describe('a line end attached to the box itself stays free when boxes move (draw.io floating end)', () => {
+  const two = async () => (await layoutDiagram(diagram('a = rectangle "A"\nb = rectangle "B"\na -> b\n'))).sidecar;
+
+  it('picks new sides after a move, during the drag too, and after a resize', async () => {
+    const s0 = await two();
+    const id = s0.views['']!.view.edges[0]!.id;
+    const a = node(s0, 'a');
+    const beside = [{ id: 'b', x: a.x + a.width + 100, y: a.y }];
+    for (const s of [moveNodes(s0, '', beside), moveNodes(s0, '', beside, true)]) {
+      const e = edge(s, id);
+      expect(e.sourceAnchor ?? e.targetAnchor).toBeUndefined();
+      // Side by side: one straight line, from A's right side to B's left.
+      expect(e.points).toHaveLength(2);
+      expect(e.points[0]!.x).toBe(a.x + a.width);
+      expect(e.points[1]!.x).toBe(beside[0]!.x);
+    }
+    const s1 = moveNodes(s0, '', beside);
+    const s2 = resizeNode(s1, '', 'b', { ...node(s1, 'b'), height: 140 });
+    expect(edge(s2, id).sourceAnchor ?? edge(s2, id).targetAnchor).toBeUndefined();
+  });
+
+  it('locks both ends where they are, and frees them again', async () => {
+    const s0 = await two();
+    const id = s0.views['']!.view.edges[0]!.id;
+    const locked = lockEnds(s0, '', id, true);
+    const was = edge(locked, id);
+    expect(was.points).toEqual(edge(s0, id).points);
+    expect([was.sourceAnchor?.side, was.targetAnchor?.side]).toEqual(['bottom', 'top']);
+    const a = node(locked, 'a');
+    const moved = moveNodes(locked, '', [{ id: 'b', x: a.x + a.width + 100, y: a.y }]);
+    expect(edge(moved, id).targetAnchor).toEqual(was.targetAnchor);
+    const freed = lockEnds(moved, '', id, false);
+    expect(edge(freed, id).sourceAnchor ?? edge(freed, id).targetAnchor).toBeUndefined();
+    expect(edge(freed, id).points).toHaveLength(2);
+  });
+
+  it('keeps an end the user fixed on a point, and only that one', async () => {
+    const s0 = await two();
+    const id = s0.views['']!.view.edges[0]!.id;
+    const fixed = setAnchor(s0, '', id, 'source', { side: 'bottom', at: 0.25 });
+    const a = node(fixed, 'a');
+    const s = moveNodes(fixed, '', [{ id: 'b', x: a.x + a.width + 100, y: a.y }]);
+    const e = edge(s, id);
+    expect(e.sourceAnchor).toEqual({ side: 'bottom', at: 0.25 });
+    expect(e.points[0]).toEqual(anchorPoint(node(s, 'a'), e.sourceAnchor!));
+    expect(e.targetAnchor).toBeUndefined();
   });
 });
