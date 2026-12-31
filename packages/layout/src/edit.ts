@@ -171,6 +171,30 @@ export function setAnchor(sidecar: Sidecar, viewId: string, edgeId: string, end:
 }
 
 /**
+ * Locks both ends of a connection where they are drawn, or frees them, so the
+ * router picks their sides again. Freeing also drops a shape made by hand,
+ * which would fix the ends again at the next move. Ends a port decides are left.
+ */
+export function lockEnds(sidecar: Sidecar, viewId: string, edgeId: string, locked: boolean): Sidecar {
+  const entry = sidecar.views[viewId];
+  const edge = entry?.view.edges.find((e) => e.id === edgeId);
+  if (!entry || !edge) return sidecar;
+  let changed: ViewEdge;
+  if (locked) {
+    changed = fixEnds(entry.view, new Map(entry.view.nodes.map((n) => [n.id, n])), edge);
+    if (changed.sourceAnchor === edge.sourceAnchor && changed.targetAnchor === edge.targetAnchor) return sidecar;
+  } else {
+    if (!edge.sourceAnchor && !edge.targetAnchor && !edge.bends) return sidecar;
+    const { sourceAnchor: _a, targetAnchor: _b, bends: _c, ...free } = edge;
+    changed = free;
+  }
+  const next = { ...entry.view, edges: entry.view.edges.map((e) => (e.id === edgeId ? changed : e)) };
+  // Locked: kept as drawn. Freed: routed again.
+  const view = locked ? withRoutes(next, next) : withRoutes(next, entry.view, new Set([edgeId]));
+  return { ...sidecar, views: { ...sidecar.views, [viewId]: { ...forgetRoutes(entry, edgeId), view } } };
+}
+
+/**
  * Shapes an edge's route by hand (ADR-0024): `points` is the whole route as
  * drawn, ends included, orthogonal. It is kept as drawn, but for kinks of a few
  * pixels; its inner corners are stored as the bends. `undefined` drops the bends and routes it again.
@@ -267,10 +291,9 @@ export function finish(sidecar: Sidecar, viewId: string, entry: SidecarView, nod
 }
 
 /**
- * Fixes each floating end of a connection whose box moved or changed size at
- * the point it is on now (side, and fraction along it), so the human's move
- * doesn't make the router pick new points. Floating only means "the router
- * chooses", which it does when a connection is drawn or laid out again.
+ * A floating end stays floating when its box moves or changes size, so the
+ * router picks its side again (draw.io). A line shaped by hand (it has bends)
+ * is the exception: its ends are part of the shape, and are fixed where they are.
  */
 function keepEnds(before: View, nodes: Map<string, ViewNode>, edges: ViewEdge[]): ViewEdge[] {
   const old = new Map(before.nodes.map((n) => [n.id, n]));
@@ -289,17 +312,22 @@ function keepEnds(before: View, nodes: Map<string, ViewNode>, edges: ViewEdge[])
       return { ...free, ...(upright(a) ? { sourceAnchor: a! } : {}), ...(upright(b) ? { targetAnchor: b! } : {}) };
     }
     // A loop keeps to its node's corner by itself (loop.ts).
-    if (e.source === e.target) return e;
-    const out = { ...e };
-    for (const end of ['source', 'target'] as const) {
-      const key = end === 'source' ? 'sourceAnchor' : 'targetAnchor';
-      const n = old.get(end === 'source' ? e.source : e.target);
-      const p = end === 'source' ? e.points[0] : e.points[e.points.length - 1];
-      if (out[key] || !n || !p || !anchorable(before, e, end)) continue;
-      out[key] = anchorAt(n, p);
-    }
-    return out;
+    if (e.source === e.target || !e.bends?.length) return e;
+    return fixEnds(before, old, e);
   });
+}
+
+/** `e` with each floating end fixed at the point it is drawn at (side, and fraction along it). */
+function fixEnds(view: View, nodes: Map<string, ViewNode>, e: ViewEdge): ViewEdge {
+  const out = { ...e };
+  for (const end of ['source', 'target'] as const) {
+    const key = end === 'source' ? 'sourceAnchor' : 'targetAnchor';
+    const n = nodes.get(end === 'source' ? e.source : e.target);
+    const p = end === 'source' ? e.points[0] : e.points[e.points.length - 1];
+    if (out[key] || !n || !p || !anchorable(view, e, end)) continue;
+    out[key] = anchorAt(n, p);
+  }
+  return out;
 }
 
 /** Whether a line's two lanes changed places (ADR-0041). */

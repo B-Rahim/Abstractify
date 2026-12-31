@@ -1,5 +1,5 @@
 import { applyEdits, buildProject, copyElements, throughPorts, type Connection, type CopyResult, type Diagnostic, type Diagram, type EditOp, type EditResult, type Endpoint, type Project, type SourceFile, type ThroughPorts } from '@abstractify/core';
-import { addArrow, applyIdDeltas, arrangeMoves, type Arrange, buildBundle, followText, mergeLayouts, nothingLost, drawingOf, pasteDrawing, type Drawing, relayoutView, setLines, type Lost, moveArrow, moveNodes, removeArrows, reorderNodes, resizeNode, setAnchor, setBends, type OrderChange, setArrowEnd, setArrowLook, upgradeSidecar, type Anchor, type ArrowEnd, type ArrowLook, type NodeMove, type Sidecar, type View, type ViewerBundle } from '@abstractify/layout';
+import { addArrow, applyIdDeltas, arrangeMoves, type Arrange, buildBundle, followText, mergeLayouts, nothingLost, drawingOf, pasteDrawing, type Drawing, lockEnds, relayoutView, setLines, type Lost, moveArrow, moveNodes, removeArrows, reorderNodes, resizeNode, setAnchor, setBends, type OrderChange, setArrowEnd, setArrowLook, upgradeSidecar, type Anchor, type ArrowEnd, type ArrowLook, type NodeMove, type Sidecar, type View, type ViewerBundle } from '@abstractify/layout';
 import type { Change, LayoutFor, Snapshot, WriteResult } from './api';
 import { mergeTexts } from './merge';
 import { pageText } from './page-kinds';
@@ -649,6 +649,16 @@ export class EditorModel {
     // Refused: a port (or the frame it leaves inwards) decides where this end attaches.
     if (next === sc) return void this.rebuild('this end attaches through its port, not a point');
     this.changeLayout(file, anchor ? 'attached a connection end' : 'let a connection end float', next);
+  }
+
+  /** Locks a connection's ends where they are, or frees them to pick their sides again (layout only). */
+  lockEnds(file: string, view: string, edgeId: string, locked: boolean): void {
+    const sc = this.sidecars[file];
+    if (!sc?.views[view]?.view.edges.some((e) => e.id === edgeId)) return;
+    const next = lockEnds(sc, view, edgeId, locked);
+    // Refused: ports decide where both ends attach.
+    if (next === sc) return void this.rebuild('these ends attach through ports, not points');
+    this.changeLayout(file, locked ? 'locked the ends of a connection' : 'freed the ends of a connection', next);
   }
 
   /**

@@ -247,7 +247,7 @@ export async function setLines(written: Diagram, sidecar: Sidecar, viewId: strin
 }
 
 export { crowded } from './views.js';
-export { moveNodes, resizeNode, setAnchor, setBends, applyIdDeltas, type NodeMove } from './edit.js';
+export { lockEnds, moveNodes, resizeNode, setAnchor, setBends, applyIdDeltas, type NodeMove } from './edit.js';
 export { drawingOf, pasteDrawing, type Drawing } from './paste.js';
 export { anchorPoint, anchorable } from './reconcile.js';
 export { addArrow, fitArrows, moveArrow, removeArrows, setArrowEnd, setArrowLook } from './arrows.js';
