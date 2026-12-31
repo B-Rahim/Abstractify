@@ -172,7 +172,7 @@ export async function serve(dir: string | undefined, opts: ServeOptions, io: Out
           ? findProject(text('folder'))
           : url.pathname === '/api/unpack'
             ? unpackProject(text('folder'), { name: text('name') || 'project', root: text('root') || 'main.abs', files: Object(msg.files ?? {}), images: Object(msg.images ?? {}) })
-            : createProject(text('name'), text('folder'), text('text'));
+            : createProject(text('name'), text('folder'), text('text'), msg.layout);
       if (!r.ok) return json(res, 400, r);
       recent.add(r.folder);
       const id = projectId(r.folder);

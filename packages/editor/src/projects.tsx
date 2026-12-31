@@ -6,7 +6,7 @@ import { browseFolder, createProject, inOwnWindow, loadPreview, loadRecent, open
 import type { MenuItem } from './ContextMenu';
 import { slug } from './edits';
 import { PageChoice, PageIcon } from './Pages';
-import { pageText, type PageKind } from './page-kinds';
+import { pageText, templateLayout, type PageKind } from './page-kinds';
 import { drawShared, readShared, type SharedProject } from './shared';
 
 type Recents = { recent: RecentProject[]; parent: string };
@@ -387,7 +387,8 @@ function NewProjectDialog({ parent, onCreated, onOpen, onClose }: { parent: stri
   const create = async () => {
     if (!ready) return;
     setBusy(true);
-    const r = await createProject(name.trim(), folder.trim(), pageText(kind, name.trim(), template));
+    const text = pageText(kind, name.trim(), template);
+    const r = await createProject(name.trim(), folder.trim(), text, template ? await templateLayout(text) : undefined);
     setBusy(false);
     if (r.ok) onCreated(r.id);
     else setError({ text: r.error, ...(r.exists ? { exists: true } : {}) });

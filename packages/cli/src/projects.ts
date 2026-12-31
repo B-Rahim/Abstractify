@@ -94,10 +94,10 @@ export type Created = { ok: true; folder: string } | { ok: false; error: string;
 
 const settings = (name: string, root = 'main.abs') => `name: ${JSON.stringify(name)}\nroot: ${JSON.stringify(root)}\n`;
 
-/** Makes a new project in `folder`, which must be new or empty, with `text` as its first page. */
-export function createProject(name: string, folder: string, text: string): Created {
+/** Makes a new project in `folder`, which must be new or empty, with `text` as its first page, drawn as `layout` if given. */
+export function createProject(name: string, folder: string, text: string, layout?: unknown): Created {
   if (!name.trim()) return { ok: false, error: 'Give the project a name.' };
-  return fill(folder, { 'abstractify.yml': settings(name.trim()).replace('"main.abs"', 'main.abs'), 'main.abs': text });
+  return fill(folder, { 'abstractify.yml': settings(name.trim()).replace('"main.abs"', 'main.abs'), 'main.abs': text, ...(layout ? { 'main.layout.json': JSON.stringify(layout, null, 1) + '\n' } : {}) });
 }
 
 /** A project path that is safe to write on every system, from a file someone sent. */

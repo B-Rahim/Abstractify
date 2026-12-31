@@ -16,7 +16,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { BottomPanel, type PanelTab } from './BottomPanel';
 import { definitionOf as moduleView, insideOf, levelsTo, openedFrom, type Level } from './levels';
 import { ConfirmDialog, NewPageDialog, PagesBar, PageTree, type PageTab } from './Pages';
-import { afterClosing, copyTitle, openTabs, PAGE_NAMES, pageFile, pageText, retitle, type PageKind } from './page-kinds';
+import { afterClosing, copyTitle, openTabs, PAGE_NAMES, pageFile, pageText, retitle, templateLayout, type PageKind } from './page-kinds';
 import type { TextFocus } from './DslEditor';
 import { clipOf, pastePlacement, type Clip } from './clipboard';
 import { childIds, dragOf, dropParent, firstRows, kindChoices, matchKinds, moduleName, flowSpot, laneSpot, nextAnswer, ownPalette, pagePalettes, parentOf, pickerStep, quickSpot, readDrag, shapeChoices, slug, uniqueId, type KindChoice } from './edits';
@@ -1414,9 +1414,9 @@ export function App({ ws }: { ws: Workspace }) {
     onDuplicate: duplicatePage,
     onDelete: (f: string) => setDeleting(f),
   };
-  const addPage = (title: string, text: string, layoutOf?: string) => {
+  const addPage = (title: string, text: string, from?: Parameters<typeof ws.addPage>[2]) => {
     const f = pageFile(title, ws.fileNames(), pageDir);
-    if (ws.addPage(f, text, layoutOf)) {
+    if (ws.addPage(f, text, from)) {
       // The page arrives with the next build: wait for it there instead of falling back.
       viewWith.current = { key: key(f, ''), bundle };
       go({ file: f, view: '' });
@@ -1802,7 +1802,9 @@ export function App({ ws }: { ws: Workspace }) {
               onClose={() => setNewPage(undefined)}
               onCreate={({ title, kind, template }) => {
                 setNewPage(undefined);
-                addPage(title, pageText(kind, title, template));
+                const text = pageText(kind, title, template);
+                if (template) void templateLayout(text).then((layout) => addPage(title, text, layout));
+                else addPage(title, text);
               }}
             />
           )}
