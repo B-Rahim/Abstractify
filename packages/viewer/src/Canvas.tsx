@@ -24,6 +24,7 @@ import {
   type NodeProps,
 } from '@xyflow/react';
 import { connectionPoints } from '@abstractify/layout/points';
+import { ARROW_KEYS, nextShape, type Direction } from './neighbor';
 import { toPng } from 'html-to-image';
 import { pictureSvg } from './picture';
 import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -823,6 +824,42 @@ function CanvasInner({ bundle, view, selected, interactive = true, actions, cent
     void flow.setViewport({ x: x - by, y, zoom }, { duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 250 });
   }, [covered, selected, centerOn, flow]);
 
+  // Alt+Arrow (DrillFlow): the next shape that way is selected, and the view moves only if it must.
+  const jump = useRef<(dir: Direction) => void>(() => undefined);
+  jump.current = (dir) => {
+    const id = nextShape(view.nodes, editing?.selection[0] ?? selected, dir);
+    const n = view.nodes.find((x) => x.id === id);
+    if (!n) return;
+    if (editing) editing.setSelection([n.id]);
+    else actions?.select(n.id);
+    const r = room();
+    if (!r) return;
+    const { x, y, zoom } = flow.getViewport();
+    const by = (at: number, size: number, space: number) => (at < 24 ? 24 - at : Math.min(0, Math.max(24 - at, space - 24 - at - size)));
+    const dx = by(n.x * zoom + x, n.width * zoom, r.width);
+    const dy = by(n.y * zoom + y, n.height * zoom, r.height);
+    if (!dx && !dy) return;
+    userMoved.current = true;
+    void flow.setViewport({ x: x + dx, y: y + dy, zoom }, { duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 200 });
+  };
+  const showing = spotlight !== undefined;
+  useEffect(() => {
+    if (!interactive || showing) return;
+    const onKey = (e: KeyboardEvent) => {
+      const dir = ARROW_KEYS[e.key];
+      if (!dir || !e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t?.closest?.('input, textarea, select, [contenteditable="true"], .dsl-editor, [role="menu"], [role="menubar"]')) return;
+      if (wrap.current?.closest('[inert]') || document.querySelector('[aria-modal="true"]')) return;
+      // Before the browser takes Alt+Left and Alt+Right as Back and Forward, and before anything else moves.
+      e.preventDefault();
+      e.stopPropagation();
+      jump.current(dir);
+    };
+    addEventListener('keydown', onKey, true);
+    return () => removeEventListener('keydown', onKey, true);
+  }, [interactive, showing]);
+
   return (
     <Actions.Provider value={actions ?? null}>
       <Editing.Provider value={editingCtx}>
@@ -1250,6 +1287,10 @@ function SelectionMarks({ id, data, width, height }: { id: string; data: NodeDat
   );
 }
 
+/** Whether a shape takes a connected one: quick-add arrows and Ctrl+Arrow. A module with ports connects through them; a frame is a group. */
+export const quickAddable = (node: ViewNode, instance: boolean, viewId: string): boolean =>
+  node.role !== 'stub' && node.role !== 'frame' && !portsOnly(instance, node.ports) && !!node.element && node.element !== viewId;
+
 export function NodeBody({ id, data, width: liveW, height: liveH }: NodeProps<Node<NodeData>>) {
   const { info, state, interactive } = data;
   // While resizing, React Flow's size leads; the view's is the last saved one.
@@ -1265,8 +1306,7 @@ export function NodeBody({ id, data, width: liveW, height: liveH }: NodeProps<No
   const byPort = portsOnly(!!info?.instanceOf, node.ports);
   const points = canEdit && !byPort ? connectionPoints(shape) : [];
   const portPoints = canEdit && byPort ? node.ports.filter((p) => p.explicit) : [];
-  // Quick-add arrows (a module with ports connects through them; a frame is a group).
-  const quick = canEdit && !byPort && !!node.element && node.element !== viewId && node.role !== 'frame';
+  const quick = canEdit && quickAddable(node, !!info?.instanceOf, viewId);
   const handles = (
     <>
       {/* React Flow draws edges between handles; ours follow the stored routes, these are only their nominal ends. */}
