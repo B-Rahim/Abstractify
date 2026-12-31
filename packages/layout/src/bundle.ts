@@ -11,7 +11,8 @@ import type { View } from './types.js';
 export interface ViewerBundle {
   version: 1;
   project: string;
-  diagrams: { file: string; title: string; page?: PageType }[];
+  /** `modulesOnly`: the file defines modules and has nothing of its own, so its page is blank (ADR-0025). */
+  diagrams: { file: string; title: string; page?: PageType; modulesOnly?: true }[];
   views: Record<string, View>;
   elements: Record<string, ElementInfo>;
   connections: Record<string, ConnectionInfo>;
@@ -116,7 +117,8 @@ export async function buildBundle(project: Project, sidecars: Record<string, Sid
   const diagrams = [...project.diagrams].sort((a, b) => Number(b.file === project.root) - Number(a.file === project.root));
   for (const written of diagrams) {
     const d = withDefinitions(written);
-    bundle.diagrams.push({ file: d.file, title: d.title, ...(d.page ? { page: d.page } : {}) });
+    const modulesOnly = !written.elements.length && !!written.definitions?.length;
+    bundle.diagrams.push({ file: d.file, title: d.title, ...(d.page ? { page: d.page } : {}), ...(modulesOnly ? { modulesOnly } : {}) });
     // Kind < tags < inline (ADR-0010).
     const styleOf = (el: Element): StyleMap => Object.assign({}, project.kinds[el.kind]?.style, ...el.tags.map((t) => d.tagStyles[t]), el.style);
     for (const el of walkElements(d.elements)) noteFontSize(el, styleOf(el)['font-size']);

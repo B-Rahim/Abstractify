@@ -19,7 +19,6 @@ export function App({ bundle }: { bundle: ViewerBundle }) {
   const [asked, setPlace] = useState<Place>(() => readHash(bundle));
   const place = useMemo(() => shownPlace(bundle, asked), [bundle, asked]);
   const home = pageHome(bundle, place.file);
-  const [hovered, setHovered] = useState<string>();
   /** Per view, what the reader expanded in place (ADR-0011): kept while the page is open, never saved. */
   const [expansions, setExpansions] = useState<Record<string, Expansion>>({});
   const [expanded, setExpanded] = useState<{ id: string }>();
@@ -41,7 +40,9 @@ export function App({ bundle }: { bundle: ViewerBundle }) {
   const [dark, setDark] = useState(isDark);
   useEffect(() => onThemeChange(() => setDark(isDark())), []);
 
-  const groups = useMemo(() => pageGroups(bundle.diagrams), [bundle]);
+  // A file of modules only has a blank page (ADR-0025): the menu leaves it out.
+  const pages = useMemo(() => bundle.diagrams.filter((d) => !d.modulesOnly), [bundle]);
+  const groups = useMemo(() => pageGroups(pages), [pages]);
 
   const viewKey = key(place.file, place.view);
   const expansion = useMemo(() => expansions[viewKey] ?? expansionOf(bundle, place.file, place.view), [expansions, viewKey, bundle, place.file, place.view]);
@@ -57,7 +58,6 @@ export function App({ bundle }: { bundle: ViewerBundle }) {
   }, [bundle]);
 
   const go = useCallback((p: Place, center?: string) => {
-    setHovered(undefined);
     setExpanded(undefined);
     setWaiting(undefined);
     setCenterOn(center);
@@ -110,7 +110,6 @@ export function App({ bundle }: { bundle: ViewerBundle }) {
       busy.current = true;
       try {
         const next = await toggleExpanded(bundle, place.file, expansion, id);
-        setHovered(undefined);
         setFolding(true);
         setExpansions((all) => ({ ...all, [viewKey]: next }));
         setExpanded(next.open.has(id) ? { id } : undefined);
@@ -133,7 +132,7 @@ export function App({ bundle }: { bundle: ViewerBundle }) {
 
   const actions = useMemo(() => {
     const can = (id: string) => !!expansion && (expansion.open.has(id) || (!!expansion.entry.folds?.[id]?.open && nodeOf(id)?.role === 'block'));
-    return { open, expand: { can, toggle: (id: string) => void toggle(id) }, select: click, hover: setHovered };
+    return { open, expand: { can, toggle: (id: string) => void toggle(id) }, select: click };
   }, [open, click, toggle, expansion, nodeOf]);
 
   const up = useCallback(() => {
@@ -181,7 +180,7 @@ export function App({ bundle }: { bundle: ViewerBundle }) {
     <div className="app" inert={presenting}>
       <header className="bar">
         <h1 className="project" title={bundle.project}>{bundle.project}</h1>
-        {bundle.diagrams.length > 1 && <PageMenus groups={groups} file={place.file} onPick={(file) => go({ file, view: '' })} />}
+        {pages.length > 1 && <PageMenus groups={groups} file={place.file} onPick={(file) => go({ file, view: '' })} />}
         <span className="bar-gap" />
         <ThemeButton dark={dark} onDark={switchTheme} />
         <Search bundle={bundle} file={place.file} inputRef={searchRef} onPick={(path) => reveal(path)} />
@@ -199,7 +198,7 @@ export function App({ bundle }: { bundle: ViewerBundle }) {
 
       <main className="stage">
         <div className={`canvas-wrap ${folding ? 'folding' : ''}`}>
-          <Canvas key={key(place.file, place.view)} bundle={bundle} view={view} selected={place.selected} hovered={hovered} actions={actions} centerOn={centerOn} covered={details ? DETAILS_WIDTH : 0} expanded={expanded} />
+          <Canvas key={key(place.file, place.view)} bundle={bundle} view={view} selected={place.selected} actions={actions} centerOn={centerOn} covered={details ? DETAILS_WIDTH : 0} expanded={expanded} />
         </div>
 
         {details && (
@@ -237,7 +236,7 @@ export function App({ bundle }: { bundle: ViewerBundle }) {
         )}
 
         <div className="hint">
-          {view.nodes.some((n) => n.drillable && n.role !== 'frame') ? 'Double-click a stacked block to enter it, corner button to expand it · ' : ''}Hover to trace connections · Click to pin · <kbd>/</kbd> to search
+          {view.nodes.some((n) => n.drillable && n.role !== 'frame') ? 'Double-click a stacked block to enter it, corner button to expand it · ' : ''}Click to trace connections · <kbd>/</kbd> to search
         </div>
       </main>
     </div>

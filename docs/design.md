@@ -55,7 +55,7 @@ The design repeatedly borrows from existing tools and avoids their known traps. 
 ### Reading and presenting
 
 20. As a reviewer, I want to open one HTML file in any browser and navigate the whole hierarchy, so that I can read diagrams without installing anything.
-21. As a reviewer, I want to hover or click an element and have everything unrelated grayed out, so that I can follow its connections.
+21. As a reviewer, I want to click an element and have everything unrelated grayed out, so that I can follow its connections.
 22. As a reviewer, I want to expand a collapsed block where it is, and collapse it again, so that I see how its inside connects to the rest.
 23. As a reviewer, I want to click an element to see its description, technology and metadata, so that the diagram carries detail without clutter.
 24. As a reviewer, I want to search for an element by name, so that I can find it in a large system.
@@ -225,7 +225,7 @@ A single self-contained HTML file, read-only, rendered by the same components as
 
 - Drill-down with breadcrumbs, pan and zoom, and search.
 - Expand: a button at a collapsed container's corner opens it where it is; the neighbors move aside, and collapsing puts everything back ([ADR-0011](./adr/0011-expand-in-place-push-vs-peek.md)). The view state can be kept in the URL.
-- Focus highlight: hovering previews it, clicking makes it stick, clicking empty space clears it. The element, its direct connections and the elements at their other ends stay lit; everything else is grayed out. Inside a collapsed container, the container lights up instead.
+- Focus highlight: clicking an element shows it, clicking empty space clears it. Hovering changes nothing (2026-12-31). The element, its direct connections and the elements at their other ends stay lit; everything else is grayed out. Inside a collapsed container, the container lights up instead.
 - Details panel: description, tech, tags, metadata, link. It opens on a click, at the right edge, and a click on empty canvas closes it. For a shape a double-click enters it waits 300 ms, so it does not come under the second click; what it would cover slides aside.
 
 ### CLI and agents

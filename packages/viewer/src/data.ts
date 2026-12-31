@@ -21,8 +21,11 @@ export interface Place {
   selected?: string;
 }
 
+/** The page a link without a file means: the first one that is not blank. */
+const rootFile = (bundle: ViewerBundle) => (bundle.diagrams.find((d) => !d.modulesOnly) ?? bundle.diagrams[0])?.file;
+
 export function readHash(bundle: ViewerBundle): Place {
-  const root = bundle.diagrams[0]?.file ?? '';
+  const root = rootFile(bundle) ?? '';
   let h = '';
   try {
     h = decodeURIComponent(location.hash.slice(1));
@@ -41,7 +44,7 @@ export function readHash(bundle: ViewerBundle): Place {
 }
 
 export function writeHash(bundle: ViewerBundle, p: Place): void {
-  const root = bundle.diagrams[0]?.file;
+  const root = rootFile(bundle);
   const loc = p.file === root ? p.view : `${p.file}::${p.view}`;
   const h = loc + (p.selected ? `/${p.selected}` : '');
   const next = h ? `#${encodeURIComponent(h).replace(/%2F/g, '/').replace(/%3A/g, ':')}` : ' ';
